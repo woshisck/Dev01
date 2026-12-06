@@ -9,7 +9,7 @@ import {
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readChangedPaths, readGit, readOpened, readP4, parseGitTree, parseP4Tags } from '../v2-readonly/read-live.mjs';
-import { classifyImpact, classifyV2, planTerminal, UHT_PROJECT } from '../v2-readonly/planner.mjs';
+import { classifyExcludedChange, classifyImpact, classifyV2, planTerminal, UHT_PROJECT } from '../v2-readonly/planner.mjs';
 import { textEncoding } from '../strict-mirror-planner/strict-plan.mjs';
 import { recoveryActionsDigest, validateRecoveryReview, validateApprovedOpenedOverlaps, gitNetworkArgs } from './recovery-evidence.mjs';
 
@@ -492,6 +492,40 @@ function finishTransaction(state, journal, codeCL, archiveRevision, archiveChang
   renameSync(join(STATE_ROOT, 'active.json'), join(STATE_ROOT, 'receipts', `${journal.gitCommit}.json`));
 }
 
+function p4Json(args) {
+  const { stdout, stderr } = p4(['-ztag', '-Mj', ...args]);
+  assert(!stderr.length, 'ReceiptHistoryQueryWarning');
+  return decode(stdout).trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+}
+
+// Inspect submitted history, including deletes and moves. Terminal tree parity
+// alone would also accept code that changed twice and returned to its original bytes.
+export function receiptProjectChanges(submittedCL, head, query = p4Json) {
+  assert(head >= submittedCL, 'ReceiptProjectHeadRegressed');
+  const accepted = new Set([submittedCL]);
+  if (head === submittedCL) return accepted;
+  const changes = query(['changes', '-s', 'submitted', `${DEPOT}/...@${submittedCL + 1},${head}`]);
+  for (const change of changes) {
+    const cl = Number(change.change);
+    assert(change.status === 'submitted' && Number.isSafeInteger(cl) &&
+      cl > submittedCL && cl <= head && !accepted.has(cl), 'ReceiptHistoryUnreadable');
+    const details = query(['describe', '-s', String(cl)]);
+    const row = details[0];
+    assert(details.length === 1 && row.change === String(cl) && row.status === 'submitted' &&
+      row.depotFile0, 'ReceiptChangeUnreadable');
+    for (const [key, depotFile] of Object.entries(row)) {
+      if (!/^depotFile\d+$/.test(key)) continue;
+      const path = depotFile.slice(DEPOT.length + 1);
+      assert(depotFile.startsWith(`${DEPOT}/`) && /^(?:Content\/|Plugins\/.+?\/Content\/)/i.test(path) &&
+        !classifyV2(path).eligible && classifyExcludedChange(path) === 'asset-skip',
+      `ReceiptNonAssetChange:CL${cl}:${depotFile}`);
+    }
+    accepted.add(cl);
+  }
+  assert(accepted.has(head), 'ReceiptHistoryIncomplete');
+  return accepted;
+}
+
 function resumeSubmitted(state, journal) {
   assert(journal.gitCommit && SHA.test(journal.gitCommit) &&
     journal.engineCL === state.engineCL && journal.buildId === state.buildId,
@@ -511,7 +545,8 @@ function resumeSubmitted(state, journal) {
   const submittedCL = journal.state === 'submit-started' ? journal.change : journal.submittedCL;
   assert(Number.isSafeInteger(submittedCL) && submittedCL > journal.baseP4Head,
     'SubmittedChangeIdentityMissing');
-  assert(p4Head() === submittedCL, 'P4HeadChangedBeforePCBReceipt');
+  const head = p4Head();
+  const projectChanges = receiptProjectChanges(submittedCL, head);
   const actions = journal.actions.map((item) => ({ action: item.action, path: item.path,
     depot: `${DEPOT}/${item.path}`, type: item.type,
     bytes: item.action === 'delete' ? null : rawBlob(journal.gitCommit, item.path, item) }));
@@ -523,6 +558,7 @@ function resumeSubmitted(state, journal) {
   }
   if (journal.state === 'submitted-metadata') {
     assert(priorPcbMatches(state), 'PriorPCBNotVerified');
+    assert(p4Head() === head, 'ReceiptProjectHeadMoved');
     finishTransaction(state, journal, state.codeCL, state.archiveRevision, state.archiveChange);
     report('VerifiedNoSharedChanges', 'RecoveredMetadataSubmission', { GitCommit: journal.gitCommit,
       P4Change: submittedCL, P4Submitted: true });
@@ -533,7 +569,7 @@ function resumeSubmitted(state, journal) {
     const buildStatusPath = 'C:\\BuildAgent\\Dev01\\state\\auto_ugs_build_status.json';
     if (existsSync(buildStatusPath)) {
       const buildStatus = JSON.parse(readFileSync(buildStatusPath, 'utf8'));
-      if (buildStatus.result === 'failed' && buildStatus.project_cl === submittedCL &&
+      if (buildStatus.result === 'failed' && projectChanges.has(buildStatus.project_cl) &&
         buildStatus.code_cl === submittedCL) {
         report('Blocked', 'ProductionPCBFailed', { GitCommit: journal.gitCommit,
           P4Change: submittedCL, CodeCL: submittedCL });
@@ -550,12 +586,16 @@ function resumeSubmitted(state, journal) {
     return;
   }
   assert(meta.rev > state.archiveRevision, 'PCBRevisionDidNotAdvance');
-  const verified = p4(['verify', '-q', ARCHIVE]);
+  const verified = p4(['verify', '-q', `${ARCHIVE}#${meta.rev}`]);
   assert(verified.stdout.length === 0 && verified.stderr.length === 0, 'PCBVerifyNotQuiet');
   const build = JSON.parse(readFileSync('C:\\BuildAgent\\Dev01\\state\\completed_build.json', 'utf8'));
-  assert(build.status === 'complete' && build.project_cl === submittedCL &&
+  assert(build.status === 'complete' && projectChanges.has(build.project_cl) &&
     build.code_cl === submittedCL && build.engine_cl === state.engineCL &&
     build.engine_build_id === state.buildId, 'BuildReceiptMismatch');
+  assertEngine(state);
+  const currentArchive = archiveMeta();
+  assert(currentArchive.rev === meta.rev && currentArchive.change === meta.change && p4Head() === head,
+    'ReleaseMovedDuringPCBVerify');
   finishTransaction(state, journal, submittedCL, meta.rev, meta.change);
   report('VerifiedNoSharedChanges', 'SubmittedAndPCBVerified', { GitCommit: journal.gitCommit,
     P4Change: submittedCL, CodeCL: submittedCL, ArchiveRevision: meta.rev,

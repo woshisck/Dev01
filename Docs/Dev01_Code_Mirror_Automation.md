@@ -31,6 +31,13 @@ advances only after the new PCB revision, UGS CodeCL, EngineCL, BuildId, cloud
 build receipt, and `p4 verify -q` all match. Docs/Lua/config-only changes reuse
 the existing matching PCB. Unknown code-impact paths pause for review.
 
+If artists submit assets while a PCB is building, the project changelist can
+advance past the code changelist. The worker inspects every intervening project
+changelist and accepts only recognized assets under project or plugin Content.
+The build receipt can identify any of those project revisions. Its CodeCL must
+still identify the original code submission. A mixed changelist or unreadable
+history pauses the transaction for review.
+
 For routine inspection on the cloud server:
 
 ```powershell

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { receiptProjectChanges } from './auto-sync.mjs';
 import { recoveryActionsDigest, normalizedRecoveryActions, sha256, validateRecoveryReview, validateApprovedOpenedOverlaps, gitNetworkArgs } from './recovery-evidence.mjs';
 
 function fixture() {
@@ -33,6 +34,41 @@ function openedFixture(action='edit') {
   f.review.pins.actionsSha256=recoveryActionsDigest(f.actions);f.review.approvedOpenedOverlaps=[row];
   refreshReview(f);return f;
 }
+
+function receiptQuery(byChange) {
+  return ([command, , arg]) => {
+    if (command === 'changes') return Object.keys(byChange).map((change) => ({ change, status: 'submitted' }));
+    assert.equal(command, 'describe');
+    const row = { change: arg, status: 'submitted' };
+    byChange[arg].forEach((path, index) => { row[`depotFile${index}`] = path; });
+    return [row];
+  };
+}
+
+test('PCB receipts accept the submitted project or a later asset-only project at the same CodeCL', () => {
+  const query = receiptQuery({
+    191: ['//Dev01/main/Content/Fog.umap'],
+    195: ['//Dev01/main/Plugins/Art/Content/Player/Materials/Coat.uasset'],
+  });
+  assert.deepEqual([...receiptProjectChanges(190, 195, query)], [190, 191, 195]);
+  assert.deepEqual([...receiptProjectChanges(190, 190, () => assert.fail())], [190]);
+});
+
+test('an intermediate mixed changelist blocks the receipt even if a later change restores parity', () => {
+  for (const path of ['Source/A.cpp', 'Docs/Mirror.md', 'Build/UnrealGameSync.ini', 'Plugins/X/Source/tmp.png']) {
+    const query = receiptQuery({
+      191: ['//Dev01/main/Content/A.uasset', `//Dev01/main/${path}`],
+      195: ['//Dev01/main/Content/A.uasset'],
+    });
+    assert.throws(() => receiptProjectChanges(190, 195, query), /ReceiptNonAssetChange:CL191/);
+  }
+});
+
+test('receipts reject missing change details, incomplete history, and a regressed head', () => {
+  assert.throws(() => receiptProjectChanges(190, 191, receiptQuery({ 191: [] })), /ReceiptChangeUnreadable/);
+  assert.throws(() => receiptProjectChanges(190, 195, receiptQuery({})), /ReceiptHistoryIncomplete/);
+  assert.throws(() => receiptProjectChanges(190, 189, receiptQuery({})), /ReceiptProjectHeadRegressed/);
+});
 test('reviewed nonexclusive text overlaps retain exact external owner and preimage',()=>{const f=openedFixture();assert.doesNotThrow(()=>validateRecoveryReview(f));assert.doesNotThrow(()=>validateApprovedOpenedOverlaps(f.review.approvedOpenedOverlaps,structuredClone(f.review.approvedOpenedOverlaps)));});
 test('a different external owner or a new opened file stops recovery',()=>{const f=openedFixture();const actual=structuredClone(f.review.approvedOpenedOverlaps);actual[0].client='different_client';assert.throws(()=>validateApprovedOpenedOverlaps(f.review.approvedOpenedOverlaps,actual),/RecoveryOpenedOwnershipChanged/);assert.throws(()=>validateApprovedOpenedOverlaps(f.review.approvedOpenedOverlaps,[...actual,...actual]),/RecoveryOpenedOwnershipChanged/);});
 test('exclusive text and binary external overlaps cannot be approved',()=>{const f=openedFixture();f.review.approvedOpenedOverlaps[0].type='text+l';f.review.approvedOpenedOverlaps[0].serverType='text+l';refreshReview(f);assert.throws(()=>validateRecoveryReview(f),/RecoveryOpenedApprovalDisallowed/);});
