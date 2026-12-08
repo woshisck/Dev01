@@ -45,6 +45,7 @@
 | 尸体吞噬 / 肢解（Devour / Dismember）开发方案 | [CorpseDevourDismember_Plan](01_策划需求与版本方案/核心方案/01_开发方案/关卡/CorpseDevourDismember_Plan.md) |
 | 尸体吞噬 / 肢解进度记录（Lua 吞噬 Buff、改动文件、测试清单） | [CorpseDevour_WorkReport](05_完成记录与任务看板/验收与报告/CorpseDevour_WorkReport.md) |
 | 换鼠标光标图片 | [硬件鼠标光标配置说明](03_策划配置与制作手册/核心配置说明/UI/硬件鼠标光标配置说明.md) |
+| 使用 YogVision 插件（视野迷雾、灵视、体积雾 Actor、控制台命令） | [YogVision_Guide](Rendering/YogVision_Guide.md) |
 
 ## 维护规则
 
