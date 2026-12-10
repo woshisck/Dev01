@@ -51,7 +51,9 @@
 		{
 			"Name": "YogLookDev",
 			"Enabled": true,
-			"TargetAllowList": [ "Editor" ]
+			"TargetAllowList": [
+				"Editor"
+			]
 		},
 		{
 			"Name": "DevKitLuaRules",
@@ -67,7 +69,7 @@
 		{
 			"Name": "UnLua",
 			"Enabled": true
-    	},
+		},
 		{
 			"Name": "LuaProtobuf",
 			"Enabled": true
@@ -259,6 +261,22 @@
 		},
 		{
 			"Name": "AIModuleToolset",
+			"Enabled": true
+		},
+		{
+			"Name": "MeshPartitionWater",
+			"Enabled": true
+		},
+		{
+			"Name": "PCGWaterInterop",
+			"Enabled": true
+		},
+		{
+			"Name": "WaterAdvanced",
+			"Enabled": true
+		},
+		{
+			"Name": "WaterExtras",
 			"Enabled": true
 		}
 	]

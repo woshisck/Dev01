@@ -1,0 +1,7 @@
+---,Npc,DisplayName,Description,Wants,Reward,RepReward,TrustReward,FailRepPenalty,FailTrustPenalty,MinRep,MinTrust,Condition,DurationDays,Weight,bRepeatable,Notes
+Vex_SpiceRun,Vex,"Spice Run","Three doses of spice. Keep it away from the patrols.","Spice:3","Credits:150",5,3,5,2,-100,-100,,2,1.0,True,
+Vex_Stims,Vex,"Stim Shipment","Two stim packs for a buyer on the lower deck.","StimPack:2","Credits:220",6,3,6,2,10,-100,,2,1.0,True,Needs Syndicate rep 10
+Vex_Permit,Vex,"Paper Trail","A forged cargo permit. Security is tightening the decks.","ForgedPermit:1","Credits:400",10,5,10,5,-100,-100,,3,0.0,False,Story only: offered from dialogue
+Mara_Parts,Mara,"Hull Patch","Spare parts for the hangar repairs.","SpareParts:5","Credits:60",3,2,3,1,-100,-100,,2,1.0,True,
+Mara_Food,Mara,"Rations","Food for the night shift.","Food:10","Credits:40",2,1,2,1,-100,-100,,1,1.0,True,
+Mara_Meds,Mara,"Quiet Medicine","Med supplies, no questions asked.","MedSupplies:2","Credits:90",4,3,4,2,10,5,,2,1.0,True,Needs Crew rep 10 and trust 5

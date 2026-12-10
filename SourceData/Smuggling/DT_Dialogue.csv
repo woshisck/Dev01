@@ -1,0 +1,38 @@
+---,Conversation,Type,Parent,Speaker,Text,Next,Condition,Effects,Notes
+Vex_Entry_Hostile,Vex,Entry,,,,Vex_Hostile,"Rep:Syndicate<-20",,Burned the Syndicate
+Vex_Entry_First,Vex,Entry,,,,Vex_Intro,"!Flag:Story.Smuggle.MetVex",,First meeting
+Vex_Entry_Default,Vex,Entry,,,,Vex_Hub,,,
+Vex_Hostile,Vex,Line,,,"You've got some nerve showing your face here.",End,,,
+Vex_Intro,Vex,Line,,,"New face. You look like someone who moves things quietly.",Vex_Intro2,,"Flag:Story.Smuggle.MetVex",
+Vex_Intro2,Vex,Line,,Player,"Depends what's paying.",Vex_Hub,,,
+Vex_Hub,Vex,Line,,,"So. Business?",,,,Choices below
+Vex_Hub_Work,Vex,Choice,Vex_Hub,,"Got any work?",Vex_Work,,,
+Vex_Hub_Deliver,Vex,Choice,Vex_Hub,,"I have your goods.",Vex_Delivered,CanDeliver,Deliver,
+Vex_Hub_Permit,Vex,Choice,Vex_Hub,,"I hear you need papers.",Vex_Permit,"Trust>=5; !DemandDone:Vex_Permit; !DemandActive:Vex_Permit","Offer:Vex_Permit",Unlocks the story demand
+Vex_Hub_Bye,Vex,Choice,Vex_Hub,,"Later.",End,,,
+Vex_Work,Vex,Line,,,"Take a look. Don't keep me waiting.",Vex_Hub,,OpenDemands,
+Vex_Delivered,Vex,Line,,,"Pleasure doing business.",Vex_Hub,,,
+Vex_Permit,Vex,Line,,,"Security's tightening the cargo decks. Bring me a forged permit and you'll be paid well. It's on my list.",Vex_Hub,,,
+Mara_Entry_First,Mara,Entry,,,,Mara_Intro,"!Flag:Story.Smuggle.MetMara",,
+Mara_Entry_Contraband,Mara,Entry,,,,Mara_Warn,Contraband,,Player is carrying contraband
+Mara_Entry_Default,Mara,Entry,,,,Mara_Hub,,,
+Mara_Intro,Mara,Line,,,"You're the new hauler? Good. The hangar always needs something.",Mara_Hub,,"Flag:Story.Smuggle.MetMara",
+Mara_Warn,Mara,Line,,,"Is that spice I smell? Get it off my deck before Hale sees it.",Mara_Hub,,Trust-1,
+Mara_Hub,Mara,Line,,,"What do you need?",,,,
+Mara_Hub_Work,Mara,Choice,Mara_Hub,,"Anything I can help with?",Mara_Work,,,
+Mara_Hub_Deliver,Mara,Choice,Mara_Hub,,"Here's what you asked for.",Mara_Thanks,CanDeliver,Deliver,
+Mara_Hub_Bye,Mara,Choice,Mara_Hub,,"See you around.",End,,,
+Mara_Work,Mara,Line,,,"Here's the list.",Mara_Hub,,OpenDemands,
+Mara_Thanks,Mara,Line,,,"Thanks. That keeps the lights on.",Mara_Hub,,,
+Hale_Entry_Contraband,Hale,Entry,,,,Hale_Suspicious,Contraband,,Inspection
+Hale_Entry_Default,Hale,Entry,,,,Hale_Clean,,,
+Hale_Clean,Hale,Line,,,"Move along. The cargo decks are under watch.",End,,,
+Hale_Suspicious,Hale,Line,,,"Hold it. What's in the bag?",,,,
+Hale_Sus_Surrender,Hale,Choice,Hale_Suspicious,,"Take it. I don't want trouble.",Hale_Confiscated,,"Confiscate; Rep:Security+5; Rep:Syndicate-5",
+Hale_Sus_Bribe,Hale,Choice,Hale_Suspicious,,"Here's something for your trouble. (50 Credits)",Hale_Bribed,"Item:Credits>=50","Take:Credits:50; Trust+3; Flag:Story.Smuggle.BribedHale",
+Hale_Sus_LieTrusted,Hale,Choice,Hale_Suspicious,,"Nothing, officer.",Hale_Lie,"Trust>=10",Trust-2,Works only if Hale trusts you
+Hale_Sus_LieCaught,Hale,Choice,Hale_Suspicious,,"Nothing, officer.",Hale_Caught,"!Trust>=10","Confiscate; Rep:Security-10",
+Hale_Confiscated,Hale,Line,,,"Smart choice.",End,,,
+Hale_Bribed,Hale,Line,,,"I didn't see anything.",End,,,
+Hale_Lie,Hale,Line,,,"...Fine. Don't let me catch you twice.",End,,,
+Hale_Caught,Hale,Line,,,"Nice try. I'll take that.",End,,,

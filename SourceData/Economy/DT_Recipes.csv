@@ -1,0 +1,5 @@
+---,DisplayName,Building,Inputs,Outputs,DurationMinutes,MinDay,StartHour,EndHour,Notes
+GatherGas,"Extract Gas",GasExtractor,,"Gas:1",60,1,0,24,Free extraction; one game hour per unit
+SawPlank,"Saw Planks",Sawmill,"Wood:2","Plank:1",30,1,0,24,
+SmeltIron,"Smelt Iron",Smelter,"IronOre:2; Gas:1","IronIngot:1",120,2,0,24,Unlocks on day 2
+GrowFood,"Grow Food",Farm,,"Food:3",240,1,6,18,Daytime only

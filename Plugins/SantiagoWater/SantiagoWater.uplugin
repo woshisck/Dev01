@@ -1,0 +1,30 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.0",
+	"FriendlyName": "Santiago FFT Water",
+	"Description": "GPU FFT ocean (port of GodotOceanWaves): compute-shader wave simulation, Single Layer Water material, wave queries for gameplay, shore foam.",
+	"Category": "Water",
+	"CreatedBy": "Santiago",
+	"CanContainContent": true,
+	"IsBetaVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "SantiagoOcean",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		},
+		{
+			"Name": "SantiagoWater",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "PCG",
+			"Enabled": true
+		}
+	]
+}

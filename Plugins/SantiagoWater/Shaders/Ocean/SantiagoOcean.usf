@@ -1,0 +1,321 @@
+// FFT ocean (Tessendorf) compute shaders, ported from GodotOceanWaves (https://github.com/2Retr0/GodotOceanWaves, MIT).
+//
+// Per cascade and frame:  SpectrumCS (only when the wave settings change) -> ModulateCS -> FFTCS -> TransposeCS -> FFTCS
+// -> UnpackCS writes the displacement and normal/foam render targets. BakeCS then samples all cascades into a small
+// height/slope grid that the CPU reads back for gameplay.
+//
+// Units are metres and seconds, like the original. Texel x (u) maps to world X and texel y (v) to world Y.
+// Wave travel direction is opposite to WindAngle (the C++ adds 180 degrees so its WindDirection means "waves go this way").
+
+#include "/Engine/Public/Platform.ush"
+
+#define OCEAN_PI    3.14159265358979
+#define OCEAN_G     9.81
+#define NUM_SPECTRA 4
+#define NUM_CASCADES 3
+
+#ifndef FFT_SIZE
+#define FFT_SIZE 256
+#endif
+
+uint MapSize;
+uint CascadeIndex;
+
+// Spectrum texel index for (cascade, texel).
+uint TexelIndex(uint2 Id)
+{
+	return (CascadeIndex * MapSize + Id.y) * MapSize + Id.x;
+}
+
+// FFT buffer layout per cascade: 2 regions (ping-pong) x NUM_SPECTRA layers x MapSize^2 complex values.
+uint FFTIndex(uint2 Id, uint Region, uint Layer)
+{
+	return ((CascadeIndex * 2 + Region) * NUM_SPECTRA + Layer) * MapSize * MapSize + Id.y * MapSize + Id.x;
+}
+
+float2 MulComplex(float2 A, float2 B)
+{
+	return float2(A.x * B.x - A.y * B.y, A.x * B.y + A.y * B.x);
+}
+
+float2 ConjComplex(float2 X)
+{
+	return float2(X.x, -X.y);
+}
+
+float2 ExpComplex(float X)
+{
+	float S, C;
+	sincos(X, S, C);
+	return float2(C, S);
+}
+
+// tanh() overflows to NaN on some GPUs for large arguments; it is 1 to float precision past 20 anyway.
+float SafeTanh(float X)
+{
+	return tanh(min(X, 20.0));
+}
+
+// ================================================================ Spectrum (JONSWAP + TMA depth + Hasselmann spreading)
+int2 Seed;
+float TileLength;
+float Alpha;
+float PeakFrequency;
+float WindSpeed;
+float WindAngle;
+float Depth;
+float Swell;
+float Detail;
+float Spread;
+RWStructuredBuffer<float4> RWSpectrum;
+
+// Source: https://www.shadertoy.com/view/Xt3cDn
+float2 OceanHash(uint2 X)
+{
+	uint H32 = X.y + 374761393u + X.x * 3266489917u;
+	H32 = 2246822519u * (H32 ^ (H32 >> 15));
+	H32 = 3266489917u * (H32 ^ (H32 >> 13));
+	const uint N = H32 ^ (H32 >> 16);
+	const uint2 Rz = uint2(N, N * 48271u);
+	return float2((Rz >> 1) & uint2(0x7FFFFFFFu, 0x7FFFFFFFu)) / float(0x7FFFFFFF);
+}
+
+// Box-Muller: uniform -> bivariate normal.
+float2 Gaussian(float2 U)
+{
+	const float R = sqrt(-2.0 * log(max(U.x, 1e-7)));
+	return R * ExpComplex(2.0 * OCEAN_PI * U.y);
+}
+
+// Dispersion relation and its derivative with respect to k.
+float2 DispersionRelation(float K)
+{
+	const float A = K * Depth;
+	const float B = SafeTanh(A);
+	const float W = sqrt(OCEAN_G * K * B);
+	const float DW = 0.5 * OCEAN_G * (B + A * (1.0 - B * B)) / W;
+	return float2(W, DW);
+}
+
+float LonguetHigginsNormalization(float S)
+{
+	const float A = sqrt(S);
+	return (S < 0.4) ? (0.5 / OCEAN_PI) + S * (0.220636 + S * (-0.109 + S * 0.090)) : rsqrt(OCEAN_PI) * (A * 0.5 + (1.0 / max(A, 1e-6)) * 0.0625);
+}
+
+float LonguetHigginsFunction(float S, float Theta)
+{
+	return LonguetHigginsNormalization(S) * pow(max(abs(cos(Theta * 0.5)), 1e-6), 2.0 * S);
+}
+
+float HasselmannDirectionalSpread(float W, float WP, float Theta)
+{
+	const float P = W / WP;
+	const float S = (W <= WP) ? 6.97 * pow(abs(P), 4.06) : 9.77 * pow(abs(P), -2.33 - 1.45 * (WindSpeed * WP / OCEAN_G - 1.17));
+	const float SXi = 16.0 * SafeTanh(WP / W) * Swell * Swell;
+	return LonguetHigginsFunction(S + SXi, Theta - WindAngle);
+}
+
+float TMASpectrum(float W, float WP)
+{
+	const float Beta = 1.25;
+	const float Gamma = 3.3;
+	const float Sigma = (W <= WP) ? 0.07 : 0.09;
+	const float R = exp(-(W - WP) * (W - WP) / (2.0 * Sigma * Sigma * WP * WP));
+	const float Jonswap = (Alpha * OCEAN_G * OCEAN_G) / pow(W, 5.0) * exp(-Beta * pow(WP / W, 4.0)) * pow(Gamma, R);
+
+	const float WH = min(W * sqrt(Depth / OCEAN_G), 2.0);
+	const float DepthAttenuation = (WH <= 1.0) ? 0.5 * WH * WH : 1.0 - 0.5 * (2.0 - WH) * (2.0 - WH);
+	return Jonswap * DepthAttenuation;
+}
+
+float2 SpectrumAmplitude(int2 Id)
+{
+	const float DK = 2.0 * OCEAN_PI / TileLength;
+	const float2 KVec = (float2(Id) - float(MapSize) * 0.5) * DK;
+	const float K = length(KVec) + 1e-6;
+	const float Theta = atan2(KVec.x, KVec.y);
+
+	const float2 Dispersion = DispersionRelation(K);
+	const float W = Dispersion.x;
+	const float WNorm = Dispersion.y / K * DK * DK;
+	const float S = TMASpectrum(W, PeakFrequency);
+	const float D = lerp(0.5 / OCEAN_PI, HasselmannDirectionalSpread(W, PeakFrequency, Theta), 1.0 - Spread) * exp(-(1.0 - Detail) * (1.0 - Detail) * K * K);
+	return Gaussian(OceanHash(uint2(Id + Seed))) * sqrt(max(2.0 * S * D * WNorm, 0.0));
+}
+
+[numthreads(8, 8, 1)]
+void SpectrumCS(uint3 DispatchId : SV_DispatchThreadID)
+{
+	const int2 Id0 = int2(DispatchId.xy);
+	const int2 Id1 = (int2(MapSize, MapSize) - Id0) % int(MapSize); // -k
+
+	// Pack the spectrum at k and the conjugate at -k for the modulation stage.
+	RWSpectrum[TexelIndex(DispatchId.xy)] = float4(SpectrumAmplitude(Id0), ConjComplex(SpectrumAmplitude(Id1)));
+}
+
+// ================================================================ Modulate in time + displacement/gradient spectra
+float Time;
+StructuredBuffer<float4> Spectrum;
+RWStructuredBuffer<float2> RWFFTData;
+
+[numthreads(8, 8, 1)]
+void ModulateCS(uint3 DispatchId : SV_DispatchThreadID)
+{
+	const uint2 Id = DispatchId.xy;
+	const float2 KVec = (float2(Id) - float(MapSize) * 0.5) * 2.0 * OCEAN_PI / TileLength;
+	const float K = length(KVec) + 1e-6;
+	const float2 KUnit = KVec / K;
+
+	const float4 H0 = Spectrum[TexelIndex(Id)]; // xy = h0(k), zw = conj(h0(-k))
+	const float2 Modulation = ExpComplex(sqrt(OCEAN_G * K * SafeTanh(K * Depth)) * Time);
+	const float2 H = MulComplex(H0.xy, Modulation) + MulComplex(H0.zw, ConjComplex(Modulation));
+	const float2 HInv = float2(-H.y, H.x); // i * h
+
+	// The 2D FFT below transposes its output, so k is used .yx here (same as the original).
+	const float2 Hx = HInv * KUnit.y;
+	const float2 Hy = H;
+	const float2 Hz = HInv * KUnit.x;
+	const float2 DHyDx = HInv * KVec.y;
+	const float2 DHyDz = HInv * KVec.x;
+	const float2 DHxDx = -H * KVec.y * KUnit.y;
+	const float2 DHzDz = -H * KVec.x * KUnit.x;
+	const float2 DHzDx = -H * KVec.y * KUnit.x;
+
+	// Every output is real-valued after the inverse FFT, so two are packed into one complex signal.
+	RWFFTData[FFTIndex(Id, 0, 0)] = float2(Hx.x - Hy.y, Hx.y + Hy.x);
+	RWFFTData[FFTIndex(Id, 0, 1)] = float2(Hz.x - DHyDx.y, Hz.y + DHyDx.x);
+	RWFFTData[FFTIndex(Id, 0, 2)] = float2(DHyDz.x - DHxDx.y, DHyDz.y + DHxDx.x);
+	RWFFTData[FFTIndex(Id, 0, 3)] = float2(DHzDz.x - DHzDx.y, DHzDz.y + DHzDx.x);
+}
+
+// ================================================================ Inverse FFT along rows (Stockham, one row per group)
+groupshared float2 RowShared[2 * FFT_SIZE];
+
+// Dispatch (1, MapSize, NUM_SPECTRA). Reads region 0, writes region 1.
+[numthreads(FFT_SIZE, 1, 1)]
+void FFTCS(uint3 GroupId : SV_GroupID, uint3 GroupThreadId : SV_GroupThreadID)
+{
+	const uint Col = GroupThreadId.x;
+	const uint Row = GroupId.y;
+	const uint Layer = GroupId.z;
+	const uint NumStages = firstbithigh(uint(FFT_SIZE));
+
+	RowShared[Col] = RWFFTData[FFTIndex(uint2(Col, Row), 0, Layer)];
+	for (uint Stage = 0; Stage < NumStages; ++Stage)
+	{
+		GroupMemoryBarrierWithGroupSync();
+		const uint ReadBase = (Stage & 1) * FFT_SIZE;
+		const uint WriteBase = FFT_SIZE - ReadBase;
+
+		// Butterfly factors computed inline (the original precomputes them into a buffer).
+		const uint Stride = 1u << Stage;
+		const uint J = Col & (Stride - 1);
+		const uint Q = Col >> Stage;
+		const uint R0 = Stride * (Q >> 1) + J;
+		const float2 Twiddle = ((Q & 1) ? -1.0 : 1.0) * ExpComplex(OCEAN_PI * float(J) / float(Stride));
+
+		RowShared[WriteBase + Col] = RowShared[ReadBase + R0] + MulComplex(RowShared[ReadBase + R0 + FFT_SIZE / 2], Twiddle);
+	}
+	// Each thread reads back only the element it wrote itself, so no barrier is needed here.
+	RWFFTData[FFTIndex(uint2(Col, Row), 1, Layer)] = RowShared[(NumStages & 1) * FFT_SIZE + Col];
+}
+
+// ================================================================ Transpose region 1 -> region 0
+// Dispatch (MapSize / 8, MapSize / 8, NUM_SPECTRA).
+[numthreads(8, 8, 1)]
+void TransposeCS(uint3 DispatchId : SV_DispatchThreadID)
+{
+	RWFFTData[FFTIndex(DispatchId.xy, 0, DispatchId.z)] = RWFFTData[FFTIndex(DispatchId.yx, 1, DispatchId.z)];
+}
+
+// ================================================================ Unpack -> displacement and normal/foam maps
+float Whitecap;
+float FoamGrowRate;
+float FoamDecayRate;
+StructuredBuffer<float2> FFTData;
+RWStructuredBuffer<float> RWFoam;
+RWTexture2D<float4> RWDisplacement;
+RWTexture2D<float4> RWNormal;
+
+[numthreads(8, 8, 1)]
+void UnpackCS(uint3 DispatchId : SV_DispatchThreadID)
+{
+	const uint2 Id = DispatchId.xy;
+	// Multiplying by (-1)^(x+y) is the ifftshift for a spectrum centred on texel MapSize/2.
+	const float SignShift = ((Id.x ^ Id.y) & 1) ? -1.0 : 1.0;
+	const float2 L0 = FFTData[FFTIndex(Id, 1, 0)] * SignShift;
+	const float2 L1 = FFTData[FFTIndex(Id, 1, 1)] * SignShift;
+	const float2 L2 = FFTData[FFTIndex(Id, 1, 2)] * SignShift;
+	const float2 L3 = FFTData[FFTIndex(Id, 1, 3)] * SignShift;
+
+	const float Hx = L0.x;
+	const float Hy = L0.y;
+	const float Hz = L1.x;
+	const float DHyDx = L1.y;
+	const float DHyDz = L2.x;
+	const float DHxDx = L2.y;
+	const float DHzDz = L3.x;
+	const float DHzDx = L3.y;
+
+	// xyz = (along world X, up, along world Y), metres.
+	RWDisplacement[Id] = float4(Hx, Hy, Hz, 0.0);
+
+	// Foam builds up where the surface folds (Jacobian below Whitecap) and decays over time.
+	const float Jacobian = (1.0 + DHxDx) * (1.0 + DHzDz) - DHzDx * DHzDx;
+	const float FoamFactor = -min(0.0, Jacobian - Whitecap);
+	const uint FoamIndex = TexelIndex(Id);
+	const float Foam = saturate(RWFoam[FoamIndex] * exp(-FoamDecayRate) + FoamFactor * FoamGrowRate);
+	RWFoam[FoamIndex] = Foam;
+
+	const float2 Gradient = float2(DHyDx, DHyDz) / (1.0 + abs(float2(DHxDx, DHzDz)));
+	RWNormal[Id] = float4(Gradient, DHxDx, Foam);
+}
+
+// ================================================================ Gameplay bake: height/slope/foam grid for CPU readback
+float2 BakeOrigin;   // world XY (m) of the grid's min corner
+float2 BakeCellSize; // m
+uint BakeResolution;
+float4 CascadeScales[NUM_CASCADES]; // x = 1 / tile length (1/m), y = displacement scale
+Texture2D<float4> Displacement0;
+Texture2D<float4> Displacement1;
+Texture2D<float4> Displacement2;
+Texture2D<float4> Normal0;
+Texture2D<float4> Normal1;
+Texture2D<float4> Normal2;
+SamplerState WrapSampler;
+RWStructuredBuffer<float4> RWBake;
+
+float3 SampleDisplacement(float2 P)
+{
+	return Displacement0.SampleLevel(WrapSampler, P * CascadeScales[0].x, 0).xyz * CascadeScales[0].y
+		+ Displacement1.SampleLevel(WrapSampler, P * CascadeScales[1].x, 0).xyz * CascadeScales[1].y
+		+ Displacement2.SampleLevel(WrapSampler, P * CascadeScales[2].x, 0).xyz * CascadeScales[2].y;
+}
+
+[numthreads(8, 8, 1)]
+void BakeCS(uint3 DispatchId : SV_DispatchThreadID)
+{
+	if (any(DispatchId.xy >= BakeResolution))
+	{
+		return;
+	}
+
+	// The surface also moves sideways, so find the undisplaced point Q that ends up over P (fixed-point iteration).
+	const float2 P = BakeOrigin + (float2(DispatchId.xy) + 0.5) * BakeCellSize;
+	float2 Q = P;
+	for (int Iteration = 0; Iteration < 4; ++Iteration)
+	{
+		Q = P - SampleDisplacement(Q).xz;
+	}
+	const float Height = SampleDisplacement(Q).y;
+
+	// Slope of the displaced geometry: gradients weighted by the displacement scale (normal-only cascades don't tilt the boat).
+	const float4 N0 = Normal0.SampleLevel(WrapSampler, Q * CascadeScales[0].x, 0);
+	const float4 N1 = Normal1.SampleLevel(WrapSampler, Q * CascadeScales[1].x, 0);
+	const float4 N2 = Normal2.SampleLevel(WrapSampler, Q * CascadeScales[2].x, 0);
+	const float2 Slope = N0.xy * CascadeScales[0].y + N1.xy * CascadeScales[1].y + N2.xy * CascadeScales[2].y;
+	const float Foam = saturate(N0.w + N1.w + N2.w);
+
+	RWBake[DispatchId.y * BakeResolution + DispatchId.x] = float4(Height, Slope, Foam);
+}

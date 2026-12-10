@@ -1,0 +1,4 @@
+---,DisplayName,StartRep,MinRep,MaxRep,Notes
+Crew,"Ark Crew",0,-100,100,Ordinary crew and civilians
+Security,"Ark Security",10,-100,100,Patrols the cargo decks; hates contraband
+Syndicate,"The Syndicate",0,-100,100,Black-market network below deck

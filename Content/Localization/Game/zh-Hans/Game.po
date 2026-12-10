@@ -1,0 +1,2171 @@
+﻿# Game Chinese (Simplified) translation.
+# Fill out your copyright notice in the Description page of Project Settings.
+# 
+msgid ""
+msgstr ""
+"Project-Id-Version: Game\n"
+"POT-Creation-Date: 2026-12-09 15:06\n"
+"PO-Revision-Date: 2026-12-09 15:06\n"
+"Language-Team: \n"
+"Language: zh-Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. Key:	84EC757B49C3BED6508EB6A7BB879286
+#. SourceLocation:	/Game/Building/DA_Build_Gas.DA_Build_Gas.Description
+#: /Game/Building/DA_Build_Gas.DA_Build_Gas.Description
+msgctxt ",84EC757B49C3BED6508EB6A7BB879286"
+msgid "description -- Gas Station"
+msgstr ""
+
+#. Key:	3F5CEB5B428DEE9E04B8288EB2E04887
+#. SourceLocation:	/Game/Building/DA_Build_Gas.DA_Build_Gas.DisplayName
+#: /Game/Building/DA_Build_Gas.DA_Build_Gas.DisplayName
+msgctxt ",3F5CEB5B428DEE9E04B8288EB2E04887"
+msgid "Gas Station"
+msgstr ""
+
+#. Key:	Credits_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Credits.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Credits.DisplayName
+msgctxt "DT_YogItem,Credits_DisplayName"
+msgid "Credits"
+msgstr ""
+
+#. Key:	Food_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Food.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Food.DisplayName
+msgctxt "DT_YogItem,Food_DisplayName"
+msgid "Food"
+msgstr ""
+
+#. Key:	ForgedPermit_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.ForgedPermit.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.ForgedPermit.DisplayName
+msgctxt "DT_YogItem,ForgedPermit_DisplayName"
+msgid "Forged Permit"
+msgstr ""
+
+#. Key:	Gas_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Gas.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Gas.DisplayName
+msgctxt "DT_YogItem,Gas_DisplayName"
+msgid "Gas"
+msgstr ""
+
+#. Key:	IronIngot_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.IronIngot.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.IronIngot.DisplayName
+msgctxt "DT_YogItem,IronIngot_DisplayName"
+msgid "Iron Ingot"
+msgstr ""
+
+#. Key:	IronOre_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.IronOre.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.IronOre.DisplayName
+msgctxt "DT_YogItem,IronOre_DisplayName"
+msgid "Iron Ore"
+msgstr ""
+
+#. Key:	MedSupplies_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.MedSupplies.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.MedSupplies.DisplayName
+msgctxt "DT_YogItem,MedSupplies_DisplayName"
+msgid "Med Supplies"
+msgstr ""
+
+#. Key:	Plank_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Plank.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Plank.DisplayName
+msgctxt "DT_YogItem,Plank_DisplayName"
+msgid "Plank"
+msgstr ""
+
+#. Key:	SpareParts_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.SpareParts.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.SpareParts.DisplayName
+msgctxt "DT_YogItem,SpareParts_DisplayName"
+msgid "Spare Parts"
+msgstr ""
+
+#. Key:	Spice_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Spice.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Spice.DisplayName
+msgctxt "DT_YogItem,Spice_DisplayName"
+msgid "Spice"
+msgstr ""
+
+#. Key:	StimPack_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.StimPack.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.StimPack.DisplayName
+msgctxt "DT_YogItem,StimPack_DisplayName"
+msgid "Stim Pack"
+msgstr ""
+
+#. Key:	Stone_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Stone.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Stone.DisplayName
+msgctxt "DT_YogItem,Stone_DisplayName"
+msgid "Stone"
+msgstr ""
+
+#. Key:	Wood_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogItem.DT_YogItem.Wood.DisplayName
+#: /Game/Building/DT_YogItem.DT_YogItem.Wood.DisplayName
+msgctxt "DT_YogItem,Wood_DisplayName"
+msgid "Wood"
+msgstr ""
+
+#. Key:	GatherGas_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogRecipe.DT_YogRecipe.GatherGas.DisplayName
+#: /Game/Building/DT_YogRecipe.DT_YogRecipe.GatherGas.DisplayName
+msgctxt "YogRecipe,GatherGas_DisplayName"
+msgid "Extract Gas"
+msgstr ""
+
+#. Key:	GrowFood_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogRecipe.DT_YogRecipe.GrowFood.DisplayName
+#: /Game/Building/DT_YogRecipe.DT_YogRecipe.GrowFood.DisplayName
+msgctxt "YogRecipe,GrowFood_DisplayName"
+msgid "Grow Food"
+msgstr ""
+
+#. Key:	SawPlank_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogRecipe.DT_YogRecipe.SawPlank.DisplayName
+#: /Game/Building/DT_YogRecipe.DT_YogRecipe.SawPlank.DisplayName
+msgctxt "YogRecipe,SawPlank_DisplayName"
+msgid "Saw Planks"
+msgstr ""
+
+#. Key:	SmeltIron_DisplayName
+#. SourceLocation:	/Game/Building/DT_YogRecipe.DT_YogRecipe.SmeltIron.DisplayName
+#: /Game/Building/DT_YogRecipe.DT_YogRecipe.SmeltIron.DisplayName
+msgctxt "YogRecipe,SmeltIron_DisplayName"
+msgid "Smelt Iron"
+msgstr ""
+
+#. Key:	99A1B2744C763B31BA2F918815BE3FB8
+#. SourceLocation:	/Game/Building/IA_ToggleItemBackpack.IA_ToggleItemBackpack.ActionDescription
+#: /Game/Building/IA_ToggleItemBackpack.IA_ToggleItemBackpack.ActionDescription
+msgctxt ",99A1B2744C763B31BA2F918815BE3FB8"
+msgid "Open / close the item backpack (building maps)"
+msgstr ""
+
+#. Key:	Mara_Food_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Food.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Food.Description
+msgctxt "DT_Demands,Mara_Food_Description"
+msgid "Food for the night shift."
+msgstr ""
+
+#. Key:	Mara_Food_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Food.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Food.DisplayName
+msgctxt "DT_Demands,Mara_Food_DisplayName"
+msgid "Rations"
+msgstr ""
+
+#. Key:	Mara_Meds_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Meds.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Meds.Description
+msgctxt "DT_Demands,Mara_Meds_Description"
+msgid "Med supplies, no questions asked."
+msgstr ""
+
+#. Key:	Mara_Meds_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Meds.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Meds.DisplayName
+msgctxt "DT_Demands,Mara_Meds_DisplayName"
+msgid "Quiet Medicine"
+msgstr ""
+
+#. Key:	Mara_Parts_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Parts.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Parts.Description
+msgctxt "DT_Demands,Mara_Parts_Description"
+msgid "Spare parts for the hangar repairs."
+msgstr ""
+
+#. Key:	Mara_Parts_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Parts.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Mara_Parts.DisplayName
+msgctxt "DT_Demands,Mara_Parts_DisplayName"
+msgid "Hull Patch"
+msgstr ""
+
+#. Key:	Vex_Permit_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Permit.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Permit.Description
+msgctxt "DT_Demands,Vex_Permit_Description"
+msgid "A forged cargo permit. Security is tightening the decks."
+msgstr ""
+
+#. Key:	Vex_Permit_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Permit.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Permit.DisplayName
+msgctxt "DT_Demands,Vex_Permit_DisplayName"
+msgid "Paper Trail"
+msgstr ""
+
+#. Key:	Vex_SpiceRun_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_SpiceRun.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_SpiceRun.Description
+msgctxt "DT_Demands,Vex_SpiceRun_Description"
+msgid "Three doses of spice. Keep it away from the patrols."
+msgstr ""
+
+#. Key:	Vex_SpiceRun_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_SpiceRun.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_SpiceRun.DisplayName
+msgctxt "DT_Demands,Vex_SpiceRun_DisplayName"
+msgid "Spice Run"
+msgstr ""
+
+#. Key:	Vex_Stims_Description
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Stims.Description
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Stims.Description
+msgctxt "DT_Demands,Vex_Stims_Description"
+msgid "Two stim packs for a buyer on the lower deck."
+msgstr ""
+
+#. Key:	Vex_Stims_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Stims.DisplayName
+#: /Game/Building/Smuggling/DT_Demands.DT_Demands.Vex_Stims.DisplayName
+msgctxt "DT_Demands,Vex_Stims_DisplayName"
+msgid "Stim Shipment"
+msgstr ""
+
+#. Key:	Hale_Bribed_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Bribed.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Bribed.Text
+msgctxt "DT_Dialogue,Hale_Bribed_Text"
+msgid "I didn't see anything."
+msgstr ""
+
+#. Key:	Hale_Caught_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Caught.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Caught.Text
+msgctxt "DT_Dialogue,Hale_Caught_Text"
+msgid "Nice try. I'll take that."
+msgstr ""
+
+#. Key:	Hale_Clean_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Clean.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Clean.Text
+msgctxt "DT_Dialogue,Hale_Clean_Text"
+msgid "Move along. The cargo decks are under watch."
+msgstr ""
+
+#. Key:	Hale_Confiscated_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Confiscated.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Confiscated.Text
+msgctxt "DT_Dialogue,Hale_Confiscated_Text"
+msgid "Smart choice."
+msgstr ""
+
+#. Key:	Hale_Lie_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Lie.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Lie.Text
+msgctxt "DT_Dialogue,Hale_Lie_Text"
+msgid "...Fine. Don't let me catch you twice."
+msgstr ""
+
+#. Key:	Hale_Sus_Bribe_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_Bribe.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_Bribe.Text
+msgctxt "DT_Dialogue,Hale_Sus_Bribe_Text"
+msgid "Here's something for your trouble. (50 Credits)"
+msgstr ""
+
+#. Key:	Hale_Sus_LieCaught_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_LieCaught.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_LieCaught.Text
+msgctxt "DT_Dialogue,Hale_Sus_LieCaught_Text"
+msgid "Nothing, officer."
+msgstr ""
+
+#. Key:	Hale_Sus_LieTrusted_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_LieTrusted.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_LieTrusted.Text
+msgctxt "DT_Dialogue,Hale_Sus_LieTrusted_Text"
+msgid "Nothing, officer."
+msgstr ""
+
+#. Key:	Hale_Sus_Surrender_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_Surrender.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Sus_Surrender.Text
+msgctxt "DT_Dialogue,Hale_Sus_Surrender_Text"
+msgid "Take it. I don't want trouble."
+msgstr ""
+
+#. Key:	Hale_Suspicious_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Suspicious.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Hale_Suspicious.Text
+msgctxt "DT_Dialogue,Hale_Suspicious_Text"
+msgid "Hold it. What's in the bag?"
+msgstr ""
+
+#. Key:	Mara_Hub_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub.Text
+msgctxt "DT_Dialogue,Mara_Hub_Text"
+msgid "What do you need?"
+msgstr ""
+
+#. Key:	Mara_Hub_Bye_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Bye.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Bye.Text
+msgctxt "DT_Dialogue,Mara_Hub_Bye_Text"
+msgid "See you around."
+msgstr ""
+
+#. Key:	Mara_Hub_Deliver_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Deliver.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Deliver.Text
+msgctxt "DT_Dialogue,Mara_Hub_Deliver_Text"
+msgid "Here's what you asked for."
+msgstr ""
+
+#. Key:	Mara_Hub_Work_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Work.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Hub_Work.Text
+msgctxt "DT_Dialogue,Mara_Hub_Work_Text"
+msgid "Anything I can help with?"
+msgstr ""
+
+#. Key:	Mara_Intro_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Intro.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Intro.Text
+msgctxt "DT_Dialogue,Mara_Intro_Text"
+msgid "You're the new hauler? Good. The hangar always needs something."
+msgstr ""
+
+#. Key:	Mara_Thanks_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Thanks.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Thanks.Text
+msgctxt "DT_Dialogue,Mara_Thanks_Text"
+msgid "Thanks. That keeps the lights on."
+msgstr ""
+
+#. Key:	Mara_Warn_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Warn.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Warn.Text
+msgctxt "DT_Dialogue,Mara_Warn_Text"
+msgid "Is that spice I smell? Get it off my deck before Hale sees it."
+msgstr ""
+
+#. Key:	Mara_Work_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Work.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Mara_Work.Text
+msgctxt "DT_Dialogue,Mara_Work_Text"
+msgid "Here's the list."
+msgstr ""
+
+#. Key:	Vex_Delivered_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Delivered.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Delivered.Text
+msgctxt "DT_Dialogue,Vex_Delivered_Text"
+msgid "Pleasure doing business."
+msgstr ""
+
+#. Key:	Vex_Hostile_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hostile.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hostile.Text
+msgctxt "DT_Dialogue,Vex_Hostile_Text"
+msgid "You've got some nerve showing your face here."
+msgstr ""
+
+#. Key:	Vex_Hub_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub.Text
+msgctxt "DT_Dialogue,Vex_Hub_Text"
+msgid "So. Business?"
+msgstr ""
+
+#. Key:	Vex_Hub_Bye_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Bye.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Bye.Text
+msgctxt "DT_Dialogue,Vex_Hub_Bye_Text"
+msgid "Later."
+msgstr ""
+
+#. Key:	Vex_Hub_Deliver_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Deliver.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Deliver.Text
+msgctxt "DT_Dialogue,Vex_Hub_Deliver_Text"
+msgid "I have your goods."
+msgstr ""
+
+#. Key:	Vex_Hub_Permit_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Permit.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Permit.Text
+msgctxt "DT_Dialogue,Vex_Hub_Permit_Text"
+msgid "I hear you need papers."
+msgstr ""
+
+#. Key:	Vex_Hub_Work_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Work.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Hub_Work.Text
+msgctxt "DT_Dialogue,Vex_Hub_Work_Text"
+msgid "Got any work?"
+msgstr ""
+
+#. Key:	Vex_Intro_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Intro.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Intro.Text
+msgctxt "DT_Dialogue,Vex_Intro_Text"
+msgid "New face. You look like someone who moves things quietly."
+msgstr ""
+
+#. Key:	Vex_Intro2_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Intro2.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Intro2.Text
+msgctxt "DT_Dialogue,Vex_Intro2_Text"
+msgid "Depends what's paying."
+msgstr ""
+
+#. Key:	Vex_Permit_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Permit.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Permit.Text
+msgctxt "DT_Dialogue,Vex_Permit_Text"
+msgid "Security's tightening the cargo decks. Bring me a forged permit and you'll be paid well. It's on my list."
+msgstr ""
+
+#. Key:	Vex_Work_Text
+#. SourceLocation:	/Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Work.Text
+#: /Game/Building/Smuggling/DT_Dialogue.DT_Dialogue.Vex_Work.Text
+msgctxt "DT_Dialogue,Vex_Work_Text"
+msgid "Take a look. Don't keep me waiting."
+msgstr ""
+
+#. Key:	Crew_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Factions.DT_Factions.Crew.DisplayName
+#: /Game/Building/Smuggling/DT_Factions.DT_Factions.Crew.DisplayName
+msgctxt "DT_Factions,Crew_DisplayName"
+msgid "Ark Crew"
+msgstr ""
+
+#. Key:	Security_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Factions.DT_Factions.Security.DisplayName
+#: /Game/Building/Smuggling/DT_Factions.DT_Factions.Security.DisplayName
+msgctxt "DT_Factions,Security_DisplayName"
+msgid "Ark Security"
+msgstr ""
+
+#. Key:	Syndicate_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Factions.DT_Factions.Syndicate.DisplayName
+#: /Game/Building/Smuggling/DT_Factions.DT_Factions.Syndicate.DisplayName
+msgctxt "DT_Factions,Syndicate_DisplayName"
+msgid "The Syndicate"
+msgstr ""
+
+#. Key:	Hale_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Npcs.DT_Npcs.Hale.DisplayName
+#: /Game/Building/Smuggling/DT_Npcs.DT_Npcs.Hale.DisplayName
+msgctxt "DT_Npcs,Hale_DisplayName"
+msgid "Officer Hale"
+msgstr ""
+
+#. Key:	Mara_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Npcs.DT_Npcs.Mara.DisplayName
+#: /Game/Building/Smuggling/DT_Npcs.DT_Npcs.Mara.DisplayName
+msgctxt "DT_Npcs,Mara_DisplayName"
+msgid "Mara"
+msgstr ""
+
+#. Key:	Vex_DisplayName
+#. SourceLocation:	/Game/Building/Smuggling/DT_Npcs.DT_Npcs.Vex.DisplayName
+#: /Game/Building/Smuggling/DT_Npcs.DT_Npcs.Vex.DisplayName
+msgctxt "DT_Npcs,Vex_DisplayName"
+msgid "Vex"
+msgstr ""
+
+#. Key:	8CDC3E40451BACCCC615419603BBDEFD
+#. SourceLocation:	/Game/Building/WBP_BuildMenu.WBP_BuildMenu_C:WidgetTree.TextBlock_48.Text
+#: /Game/Building/WBP_BuildMenu.WBP_BuildMenu_C:WidgetTree.TextBlock_48.Text
+msgctxt ",8CDC3E40451BACCCC615419603BBDEFD"
+msgid "refresh build"
+msgstr ""
+
+#. Key:	THSwordCombo
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(11)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(11)
+msgctxt "WeaponSkill,THSwordCombo"
+msgid "双手剑连段"
+msgstr ""
+
+#. Key:	Thrust
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(114)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(114)
+msgctxt "WeaponSkill,Thrust"
+msgid "突刺"
+msgstr ""
+
+#. Key:	ThrustDescription
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(115)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(115)
+msgctxt "WeaponSkill,ThrustDescription"
+msgid "单段突进攻击战技。使用一个专属蒙太奇；位移、伤害、破韧等差异参数应配置在该战技的 C++ GA/专属 DA 中。"
+msgstr ""
+
+#. Key:	THSwordComboDescription
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(12)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(12)
+msgctxt "WeaponSkill,THSwordComboDescription"
+msgid "多段连续战技。连段窗口内按顺序推进第 1～4 段；每一段都从该战技专属动作数据中读取对应蒙太奇，未配置的下一段不会触发。"
+msgstr ""
+
+#. Key:	Block
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(98)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(98)
+msgctxt "WeaponSkill,Block"
+msgid "格挡"
+msgstr ""
+
+#. Key:	BlockDescription
+#. SourceLocation:	Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(99)
+#: Source/DevKit/Private/AbilitySystem/Abilities/GA_WeaponSkillTypes.cpp(99)
+msgctxt "WeaponSkill,BlockDescription"
+msgid "按住进入格挡、松开结束。当前专属动作数据配置格挡蒙太奇；减伤、精力消耗和格挡效果等差异参数应继续放在该战技的 C++ GA/专属 DA 中扩展。"
+msgstr ""
+
+#. Key:	ImportStorage
+#. SourceLocation:	Source/DevKit/Private/Building/YogBuildingBase.cpp(44)
+#: Source/DevKit/Private/Building/YogBuildingBase.cpp(44)
+msgctxt "YogBuilding,ImportStorage"
+msgid "Import"
+msgstr ""
+
+#. Key:	ExportStorage
+#. SourceLocation:	Source/DevKit/Private/Building/YogBuildingBase.cpp(47)
+#: Source/DevKit/Private/Building/YogBuildingBase.cpp(47)
+msgctxt "YogBuilding,ExportStorage"
+msgid "Export"
+msgstr ""
+
+#. Key:	DevouredEnemy
+#. SourceLocation:	Source/DevKit/Private/Character/EnemyCharacterBase.cpp(921)
+#: Source/DevKit/Private/Character/EnemyCharacterBase.cpp(921)
+msgctxt "EnemyCorpse,DevouredEnemy"
+msgid "Devour enemy {0}"
+msgstr ""
+
+#. Key:	DisplayName
+#. SourceLocation:	Source/DevKit/Private/Inventory/YogItemBackpackComponent.cpp(14)
+#: Source/DevKit/Private/Inventory/YogItemBackpackComponent.cpp(14)
+msgctxt "YogItemBackpack,DisplayName"
+msgid "Backpack"
+msgstr ""
+
+#. Key:	InventoryFull
+#. SourceLocation:	Source/DevKit/Private/Map/RewardPickup.cpp(51)
+#: Source/DevKit/Private/Map/RewardPickup.cpp(51)
+msgctxt "RewardPickup,InventoryFull"
+msgid "Inventory is full"
+msgstr ""
+
+#. Key:	PlayerSpeaker
+#. SourceLocation:	Source/DevKit/Private/Smuggling/YogConversationSubsystem.cpp(460)
+#: Source/DevKit/Private/Smuggling/YogConversationSubsystem.cpp(460)
+msgctxt "YogConversation,PlayerSpeaker"
+msgid "You"
+msgstr ""
+
+#. Key:	DebugSpeaker
+#. SourceLocation:	Source/DevKit/Private/System/YogBubbleSubsystem.cpp(640)
+#: Source/DevKit/Private/System/YogBubbleSubsystem.cpp(640)
+msgctxt "YogBubble,DebugSpeaker"
+msgid "GM"
+msgstr ""
+
+#. Key:	GraphicsLumenLiteToggle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1000)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1000)
+msgctxt "DevKitFrontend,GraphicsLumenLiteToggle"
+msgid "Lumen Lite"
+msgstr ""
+
+#. Key:	GraphicsBatchProxyToggle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1020)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1020)
+msgctxt "DevKitFrontend,GraphicsBatchProxyToggle"
+msgid "Batch Proxies"
+msgstr ""
+
+#. Key:	GraphicsQualityMinus
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1046)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1046)
+msgctxt "DevKitFrontend,GraphicsQualityMinus"
+msgid "-"
+msgstr ""
+
+#. Key:	GraphicsQualityPlus
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1073)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1073)
+msgctxt "DevKitFrontend,GraphicsQualityPlus"
+msgid "+"
+msgstr ""
+
+#. Key:	GraphicsShadowQuality
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1083)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1083)
+msgctxt "DevKitFrontend,GraphicsShadowQuality"
+msgid "Shadows"
+msgstr ""
+
+#. Key:	GraphicsGIQuality
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1084)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1084)
+msgctxt "DevKitFrontend,GraphicsGIQuality"
+msgid "GI"
+msgstr ""
+
+#. Key:	GraphicsReflectionQuality
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1085)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1085)
+msgctxt "DevKitFrontend,GraphicsReflectionQuality"
+msgid "Reflections"
+msgstr ""
+
+#. Key:	GraphicsTextureQuality
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1086)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1086)
+msgctxt "DevKitFrontend,GraphicsTextureQuality"
+msgid "Textures"
+msgstr ""
+
+#. Key:	PerformanceSettingsTitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1127)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1127)
+msgctxt "DevKitFrontend,PerformanceSettingsTitle"
+msgid "Graphics"
+msgstr ""
+
+#. Key:	PerformanceSettingsSubtitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1136)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1136)
+msgctxt "DevKitFrontend,PerformanceSettingsSubtitle"
+msgid "Performance profile and runtime graphics settings."
+msgstr ""
+
+#. Key:	PerformanceSettingsApplyCustom
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1173)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1173)
+msgctxt "DevKitFrontend,PerformanceSettingsApplyCustom"
+msgid "Apply Custom"
+msgstr ""
+
+#. Key:	PerformanceSettingsBack
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(1185)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(1185)
+msgctxt "DevKitFrontend,PerformanceSettingsBack"
+msgid "Back"
+msgstr ""
+
+#. Key:	LoadingTitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(252)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(252)
+msgctxt "DevKitFrontend,LoadingTitle"
+msgid "Loading"
+msgstr ""
+
+#. Key:	PreparingTitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(510)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(510)
+msgctxt "DevKitFrontend,PreparingTitle"
+msgid "Preparing"
+msgstr ""
+
+#. Key:	PreparingSubtitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(511)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(511)
+msgctxt "DevKitFrontend,PreparingSubtitle"
+msgid "Loading the first level"
+msgstr ""
+
+#. Key:	ReturningTitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(709)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(709)
+msgctxt "DevKitFrontend,ReturningTitle"
+msgid "Returning"
+msgstr ""
+
+#. Key:	ReturningSubtitle
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(710)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(710)
+msgctxt "DevKitFrontend,ReturningSubtitle"
+msgid "Opening title screen"
+msgstr ""
+
+#. Key:	GraphicsCurrentProfile
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(912)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(912)
+msgctxt "DevKitFrontend,GraphicsCurrentProfile"
+msgid "Current: {0}"
+msgstr ""
+
+#. Key:	GraphicsResolutionScaleValue
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(931)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(931)
+msgctxt "DevKitFrontend,GraphicsResolutionScaleValue"
+msgid "Resolution Scale: {0}%"
+msgstr ""
+
+#. Key:	GraphicsFrameLimitValue
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(967)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(967)
+msgctxt "DevKitFrontend,GraphicsFrameLimitValue"
+msgid "Frame Limit: {0}"
+msgstr ""
+
+#. Key:	GraphicsFrameLimitUnlimited
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(968)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(968)
+msgctxt "DevKitFrontend,GraphicsFrameLimitUnlimited"
+msgid "Frame Limit: Unlimited"
+msgstr ""
+
+#. Key:	GraphicsFps30
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(977)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(977)
+msgctxt "DevKitFrontend,GraphicsFps30"
+msgid "30"
+msgstr ""
+
+#. Key:	GraphicsFps40
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(978)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(978)
+msgctxt "DevKitFrontend,GraphicsFps40"
+msgid "40"
+msgstr ""
+
+#. Key:	GraphicsFps60
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(979)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(979)
+msgctxt "DevKitFrontend,GraphicsFps60"
+msgid "60"
+msgstr ""
+
+#. Key:	GraphicsFps120
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(980)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(980)
+msgctxt "DevKitFrontend,GraphicsFps120"
+msgid "120"
+msgstr ""
+
+#. Key:	GraphicsFpsUnlimited
+#. SourceLocation:	Source/DevKit/Private/System/YogGameInstanceBase.cpp(981)
+#: Source/DevKit/Private/System/YogGameInstanceBase.cpp(981)
+msgctxt "DevKitFrontend,GraphicsFpsUnlimited"
+msgid "Unlimited"
+msgstr ""
+
+#. Key:	CombatItemPickedUp
+#. SourceLocation:	Source/DevKit/Private/System/YogLootSubsystem.cpp(34)
+#: Source/DevKit/Private/System/YogLootSubsystem.cpp(34)
+msgctxt "Loot,CombatItemPickedUp"
+msgid "Pick up {0}"
+msgstr ""
+
+#. Key:	ProfileEpic
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(535)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(535)
+msgctxt "DevKitPerformance,ProfileEpic"
+msgid "Epic"
+msgstr ""
+
+#. Key:	ProfileHigh
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(537)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(537)
+msgctxt "DevKitPerformance,ProfileHigh"
+msgid "High"
+msgstr ""
+
+#. Key:	ProfileMid
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(539)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(539)
+msgctxt "DevKitPerformance,ProfileMid"
+msgid "Mid"
+msgstr ""
+
+#. Key:	ProfileLow
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(541)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(541)
+msgctxt "DevKitPerformance,ProfileLow"
+msgid "Low"
+msgstr ""
+
+#. Key:	ProfileCustom
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(544)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(544)
+msgctxt "DevKitPerformance,ProfileCustom"
+msgid "Custom"
+msgstr ""
+
+#. Key:	TargetEpic
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(553)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(553)
+msgctxt "DevKitPerformance,TargetEpic"
+msgid "Epic"
+msgstr ""
+
+#. Key:	TargetHigh
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(555)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(555)
+msgctxt "DevKitPerformance,TargetHigh"
+msgid "High"
+msgstr ""
+
+#. Key:	TargetMid
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(557)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(557)
+msgctxt "DevKitPerformance,TargetMid"
+msgid "Mid"
+msgstr ""
+
+#. Key:	TargetLow
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(559)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(559)
+msgctxt "DevKitPerformance,TargetLow"
+msgid "Low"
+msgstr ""
+
+#. Key:	TargetCustom
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(562)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(562)
+msgctxt "DevKitPerformance,TargetCustom"
+msgid "Custom"
+msgstr ""
+
+#. Key:	ProfileEpicDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(571)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(571)
+msgctxt "DevKitPerformance,ProfileEpicDesc"
+msgid "Highest PC quality. Source assets are preferred, with full VT atlas and material-light budgets."
+msgstr ""
+
+#. Key:	ProfileHighDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(574)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(574)
+msgctxt "DevKitPerformance,ProfileHighDesc"
+msgid "High PC quality. Source assets remain common, with selective proxies and high VT atlas budgets."
+msgstr ""
+
+#. Key:	ProfileMidDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(577)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(577)
+msgctxt "DevKitPerformance,ProfileMidDesc"
+msgid "Default recommended tier. Batch proxies and baked surfaces are preferred where validated."
+msgstr ""
+
+#. Key:	ProfileLowDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(580)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(580)
+msgctxt "DevKitPerformance,ProfileLowDesc"
+msgid "Low-power tier. Batch proxies, baked surfaces, low material budgets, and minimal dynamic overlay."
+msgstr ""
+
+#. Key:	ProfileCustomDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(584)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(584)
+msgctxt "DevKitPerformance,ProfileCustomDesc"
+msgid "User-controlled custom graphics settings."
+msgstr ""
+
+#. Key:	TargetEpicDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(594)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(594)
+msgctxt "DevKitPerformance,TargetEpicDesc"
+msgid "Epic target. Highest visual budget and source-biased environment selection."
+msgstr ""
+
+#. Key:	TargetHighDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(597)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(597)
+msgctxt "DevKitPerformance,TargetHighDesc"
+msgid "High target. High visual budget with selective generated proxy use."
+msgstr ""
+
+#. Key:	TargetMidDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(600)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(600)
+msgctxt "DevKitPerformance,TargetMidDesc"
+msgid "Mid target. Recommended default with proxy and baked-surface preference."
+msgstr ""
+
+#. Key:	TargetLowDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(603)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(603)
+msgctxt "DevKitPerformance,TargetLowDesc"
+msgid "Low target. Lowest runtime budget with generated proxy and baked-surface preference."
+msgstr ""
+
+#. Key:	TargetCustomDesc
+#. SourceLocation:	Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(607)
+#: Source/DevKit/Private/System/YogPerformanceSettingsLibrary.cpp(607)
+msgctxt "DevKitPerformance,TargetCustomDesc"
+msgid "User-controlled custom graphics settings."
+msgstr ""
+
+#. Key:	PanelOpened
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(135)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(135)
+msgctxt "YogRuntimeGMSubsystem,PanelOpened"
+msgid "Runtime GM 面板已打开。"
+msgstr ""
+
+#. Key:	PanelClosed
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(180)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(180)
+msgctxt "YogRuntimeGMSubsystem,PanelClosed"
+msgid "Runtime GM 面板已关闭。"
+msgstr ""
+
+#. Key:	GiveWeaponNoPlayer
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(188)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(188)
+msgctxt "YogRuntimeGMSubsystem,GiveWeaponNoPlayer"
+msgid "给武器失败：找不到玩家角色。"
+msgstr ""
+
+#. Key:	GiveWeaponNoWeapon
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(195)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(195)
+msgctxt "YogRuntimeGMSubsystem,GiveWeaponNoWeapon"
+msgid "给武器失败：Project Settings -> Game -> Yog Runtime GM 未配置 WeaponDefinition。"
+msgstr ""
+
+#. Key:	GiveWeaponSuccess
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(201)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(201)
+msgctxt "YogRuntimeGMSubsystem,GiveWeaponSuccess"
+msgid "已给予玩家武器：{0}。"
+msgstr ""
+
+#. Key:	SpawnNoPlayer
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(212)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(212)
+msgctxt "YogRuntimeGMSubsystem,SpawnNoPlayer"
+msgid "刷敌失败：找不到玩家角色。"
+msgstr ""
+
+#. Key:	SpawnNoEnemyData
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(219)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(219)
+msgctxt "YogRuntimeGMSubsystem,SpawnNoEnemyData"
+msgid "刷敌失败：Project Settings -> Game -> Yog Runtime GM 未配置有效 EnemyData。"
+msgstr ""
+
+#. Key:	SpawnSuccess
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(244)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(244)
+msgctxt "YogRuntimeGMSubsystem,SpawnSuccess"
+msgid "已刷出 {0}/{1} 个敌人：{2}。"
+msgstr ""
+
+#. Key:	Ready
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(32)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(32)
+msgctxt "YogRuntimeGMSubsystem,Ready"
+msgid "Runtime GM 就绪。"
+msgstr ""
+
+#. Key:	ResetNoWorld
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(322)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(322)
+msgctxt "YogRuntimeGMSubsystem,ResetNoWorld"
+msgid "重置失败：找不到 World。"
+msgstr ""
+
+#. Key:	ResetSuccess
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(348)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(348)
+msgctxt "YogRuntimeGMSubsystem,ResetSuccess"
+msgid "已重置玩家/存活敌人的生命、护甲、护盾和当前动作状态：{0} 个角色。"
+msgstr ""
+
+#. Key:	Disabled
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(40)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(40)
+msgctxt "YogRuntimeGMSubsystem,Disabled"
+msgid "Runtime GM 已在 Project Settings 中关闭。"
+msgstr ""
+
+#. Key:	NoPlayerController
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(47)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(47)
+msgctxt "YogRuntimeGMSubsystem,NoPlayerController"
+msgid "Runtime GM 打开失败：找不到 PlayerController。"
+msgstr ""
+
+#. Key:	WidgetCreateFailed
+#. SourceLocation:	Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(89)
+#: Source/DevKit/Private/System/YogRuntimeGMSubsystem.cpp(89)
+msgctxt "YogRuntimeGMSubsystem,WidgetCreateFailed"
+msgid "Runtime GM 打开失败：Widget 创建失败。"
+msgstr ""
+
+#. Key:	ClockFormat
+#. SourceLocation:	Source/DevKit/Private/Time/YogGameClockSubsystem.cpp(200)
+#: Source/DevKit/Private/Time/YogGameClockSubsystem.cpp(200)
+msgctxt "YogGameClock,ClockFormat"
+msgid "Day {0}  {1}:{2}"
+msgstr ""
+
+#. Key:	SwapOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1287)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1287)
+msgctxt "Backpack,SwapOK"
+msgid "宸蹭簰鎹細{0} 鈫?{1}"
+msgstr ""
+
+#. Key:	MoveOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1304)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1304)
+msgctxt "Backpack,MoveOK"
+msgid "宸茬Щ鍔細{0}"
+msgstr ""
+
+#. Key:	MoveFail
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1310)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1310)
+msgctxt "Backpack,MoveFail"
+msgid "鏃犳硶鏀剧疆锛氱洰鏍囦綅缃鍗犵敤"
+msgstr ""
+
+#. Key:	PendingFull
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1597)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1597)
+msgctxt "Backpack,PendingFull"
+msgid "Pending rune list is full."
+msgstr ""
+
+#. Key:	UnplaceOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1610)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1610)
+msgctxt "Backpack,UnplaceOK"
+msgid "宸插彇鍥烇細{0}"
+msgstr ""
+
+#. Key:	PendingPlaceOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1643)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1643)
+msgctxt "Backpack,PendingPlaceOK"
+msgid "宸叉斁缃細{0}"
+msgstr ""
+
+#. Key:	PendingPlaceFail
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1648)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1648)
+msgctxt "Backpack,PendingPlaceFail"
+msgid "Could not place rune here."
+msgstr ""
+
+#. Key:	SwapFail
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1745)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(1745)
+msgctxt "Backpack,SwapFail"
+msgid "Could not swap these runes."
+msgstr ""
+
+#. Key:	GrabOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2421)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2421)
+msgctxt "Backpack,GrabOK"
+msgid "宸叉姄鍙栫鏂囷紝绉诲姩鍏夋爣鍚庢寜纭鏀剧疆"
+msgstr ""
+
+#. Key:	GrabEmpty
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2425)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2425)
+msgctxt "Backpack,GrabEmpty"
+msgid "No rune in this cell."
+msgstr ""
+
+#. Key:	GrabCancelled
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2505)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2505)
+msgctxt "Backpack,GrabCancelled"
+msgid "Grab cancelled."
+msgstr ""
+
+#. Key:	PendingGrabEmpty
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2607)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2607)
+msgctxt "Backpack,PendingGrabEmpty"
+msgid "No rune in this pending slot."
+msgstr ""
+
+#. Key:	PendingGrabOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2614)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2614)
+msgctxt "Backpack,PendingGrabOK"
+msgid "Pending rune grabbed."
+msgstr ""
+
+#. Key:	PendingMoved
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2632)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(2632)
+msgctxt "Backpack,PendingMoved"
+msgid "Pending rune moved."
+msgstr ""
+
+#. Key:	HintMove
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(388)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(388)
+msgctxt "Backpack,HintMove"
+msgid "Move {0}\nClick a destination cell to place it."
+msgstr ""
+
+#. Key:	HintPlace
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(394)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(394)
+msgctxt "Backpack,HintPlace"
+msgid "Place {0}\nChoose an empty grid cell."
+msgstr ""
+
+#. Key:	HintIdle
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(399)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(399)
+msgctxt "Backpack,HintIdle"
+msgid "Select a rune or grid cell to edit your backpack."
+msgstr ""
+
+#. Key:	PreviewLock
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(554)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(554)
+msgctxt "Backpack,PreviewLock"
+msgid "Preview mode: backpack editing is locked."
+msgstr ""
+
+#. Key:	CombatLock
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(555)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(555)
+msgctxt "Backpack,CombatLock"
+msgid "Backpack editing is locked during combat."
+msgstr ""
+
+#. Key:	PlaceOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(585)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(585)
+msgctxt "Backpack,PlaceOK"
+msgid "宸叉斁缃細{0}"
+msgstr ""
+
+#. Key:	PlaceFail
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(591)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(591)
+msgctxt "Backpack,PlaceFail"
+msgid "Could not place rune here."
+msgstr ""
+
+#. Key:	RemoveEmpty
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(640)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(640)
+msgctxt "Backpack,RemoveEmpty"
+msgid "No rune in this cell."
+msgstr ""
+
+#. Key:	RemoveOK
+#. SourceLocation:	Source/DevKit/Private/UI/BackpackScreenWidget.cpp(652)
+#: Source/DevKit/Private/UI/BackpackScreenWidget.cpp(652)
+msgctxt "Backpack,RemoveOK"
+msgid "宸茬Щ闄わ細{0}"
+msgstr ""
+
+#. Key:	UnnamedRune
+#. SourceLocation:	Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(58)
+#: Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(58)
+msgctxt "CurrentRoomBuff,UnnamedRune"
+msgid "未命名符文"
+msgstr ""
+
+#. Key:	EffectNameDesc
+#. SourceLocation:	Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(81)
+#: Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(81)
+msgctxt "CurrentRoomBuff,EffectNameDesc"
+msgid "- {0}: {1}"
+msgstr ""
+
+#. Key:	EffectNameOnly
+#. SourceLocation:	Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(88)
+#: Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(88)
+msgctxt "CurrentRoomBuff,EffectNameOnly"
+msgid "- {0}"
+msgstr ""
+
+#. Key:	EffectDescOnly
+#. SourceLocation:	Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(94)
+#: Source/DevKit/Private/UI/CurrentRoomBuffWidget.cpp(94)
+msgctxt "CurrentRoomBuff,EffectDescOnly"
+msgid "- {0}"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(125)
+#: Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(125)
+msgctxt "LootTypeChoice,Title"
+msgid "Choose your reward"
+msgstr ""
+
+#. Key:	Rune
+#. SourceLocation:	Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(28)
+#: Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(28)
+msgctxt "LootTypeChoice,Rune"
+msgid "Rune"
+msgstr ""
+
+#. Key:	Gold
+#. SourceLocation:	Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(30)
+#: Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(30)
+msgctxt "LootTypeChoice,Gold"
+msgid "Gold x{0}"
+msgstr ""
+
+#. Key:	Material
+#. SourceLocation:	Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(32)
+#: Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(32)
+msgctxt "LootTypeChoice,Material"
+msgid "Material x{0}"
+msgstr ""
+
+#. Key:	WeaponSkill
+#. SourceLocation:	Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(34)
+#: Source/DevKit/Private/UI/LootTypeChoiceWidget.cpp(34)
+msgctxt "LootTypeChoice,WeaponSkill"
+msgid "Weapon Skill"
+msgstr ""
+
+#. Key:	LevelFmt
+#. SourceLocation:	Source/DevKit/Private/UI/MetaNodeCardWidgetBase.cpp(44)
+#: Source/DevKit/Private/UI/MetaNodeCardWidgetBase.cpp(44)
+msgctxt "MetaNode,LevelFmt"
+msgid "{0}/{1}"
+msgstr ""
+
+#. Key:	ControlDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(151)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(151)
+msgctxt "PauseMenu,ControlDesc"
+msgid "Controller and keyboard input reference."
+msgstr ""
+
+#. Key:	DisplayDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(163)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(163)
+msgctxt "PauseMenu,DisplayDesc"
+msgid "Display settings entry."
+msgstr ""
+
+#. Key:	SoundDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(169)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(169)
+msgctxt "PauseMenu,SoundDesc"
+msgid "Sound settings entry."
+msgstr ""
+
+#. Key:	SaveComplete
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(192)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(192)
+msgctxt "PauseMenu,SaveComplete"
+msgid "Game saved."
+msgstr ""
+
+#. Key:	SaveUnavailable
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(193)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(193)
+msgctxt "PauseMenu,SaveUnavailable"
+msgid "Save data is not available."
+msgstr ""
+
+#. Key:	ResumeDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(287)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(287)
+msgctxt "PauseMenu,ResumeDesc"
+msgid "Return to the current run."
+msgstr ""
+
+#. Key:	SaveDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(303)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(303)
+msgctxt "PauseMenu,SaveDesc"
+msgid "Save the current run state."
+msgstr ""
+
+#. Key:	QuitDesc
+#. SourceLocation:	Source/DevKit/Private/UI/PauseMenuWidget.cpp(307)
+#: Source/DevKit/Private/UI/PauseMenuWidget.cpp(307)
+msgctxt "PauseMenu,QuitDesc"
+msgid "Quit the game and back to the Main Menu."
+msgstr ""
+
+#. Key:	EntryLabelCount
+#. SourceLocation:	Source/DevKit/Private/UI/PlayerCommonInfoWidget.cpp(121)
+#: Source/DevKit/Private/UI/PlayerCommonInfoWidget.cpp(121)
+msgctxt "PlayerCommonInfoWidget,EntryLabelCount"
+msgid "{0} {1}"
+msgstr ""
+
+#. Key:	GoldCostFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(134)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(134)
+msgctxt "RuneInfoCard,GoldCostFmt"
+msgid "{0} G"
+msgstr ""
+
+#. Key:	LvText
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(168)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(168)
+msgctxt "RuneInfoCard,LvText"
+msgid "Lv.{0}"
+msgstr ""
+
+#. Key:	TemporaryLockWarningWithKeywordsFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(211)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(211)
+msgctxt "RuneInfoCard,TemporaryLockWarningWithKeywordsFmt"
+msgid "{0}\n\n{1}"
+msgstr ""
+
+#. Key:	EffectKeywordMarkupFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(319)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(319)
+msgctxt "RuneInfoCard,EffectKeywordMarkupFmt"
+msgid "<key>{0}</key>"
+msgstr ""
+
+#. Key:	EffectKeywordSeparator
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(324)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(324)
+msgctxt "RuneInfoCard,EffectKeywordSeparator"
+msgid " · "
+msgstr ""
+
+#. Key:	TemporaryFinisherLockWarningFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(42)
+#: Source/DevKit/Private/UI/RuneInfoCardWidget.cpp(42)
+msgctxt "RuneInfoCard,TemporaryFinisherLockWarningFmt"
+msgid "<key>终结技未解锁：{0}/{1}</key>\n还需完成 {2} 场战斗。锁定期间结算此牌不会触发终结技。"
+msgstr ""
+
+#. Key:	PickupHintConfirm
+#. SourceLocation:	Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(180)
+#: Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(180)
+msgctxt "RuneRewardFloat,PickupHintConfirm"
+msgid "确认拾取"
+msgstr ""
+
+#. Key:	GoldRewardFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(48)
+#: Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(48)
+msgctxt "RuneRewardFloat,GoldRewardFmt"
+msgid "Gold x{0}"
+msgstr ""
+
+#. Key:	MaterialRewardFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(55)
+#: Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(55)
+msgctxt "RuneRewardFloat,MaterialRewardFmt"
+msgid "Material x{0}"
+msgstr ""
+
+#. Key:	WeaponSkillChargesFmt
+#. SourceLocation:	Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(69)
+#: Source/DevKit/Private/UI/RuneRewardFloatWidget.cpp(69)
+msgctxt "RuneRewardFloat,WeaponSkillChargesFmt"
+msgid "{0} x{1}"
+msgstr ""
+
+#. Key:	Buff
+#. SourceLocation:	Source/DevKit/Private/UI/RuneTooltipWidget.cpp(18)
+#: Source/DevKit/Private/UI/RuneTooltipWidget.cpp(18)
+msgctxt "Tooltip,Buff"
+msgid "增益"
+msgstr ""
+
+#. Key:	Debuff
+#. SourceLocation:	Source/DevKit/Private/UI/RuneTooltipWidget.cpp(19)
+#: Source/DevKit/Private/UI/RuneTooltipWidget.cpp(19)
+msgctxt "Tooltip,Debuff"
+msgid "减益"
+msgstr ""
+
+#. Key:	MissingRune
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(23)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(23)
+msgctxt "SacrificeSelection,MissingRune"
+msgid "献祭符文"
+msgstr ""
+
+#. Key:	NoDeckCards
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(287)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(287)
+msgctxt "SacrificeSelection,NoDeckCards"
+msgid "当前卡组没有可献祭的卡牌。"
+msgstr ""
+
+#. Key:	CostFailed
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(334)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(334)
+msgctxt "SacrificeSelection,CostFailed"
+msgid "献祭代价未能支付。"
+msgstr ""
+
+#. Key:	GrantFailed
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(340)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(340)
+msgctxt "SacrificeSelection,GrantFailed"
+msgid "献祭符文未能授予。"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(402)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(402)
+msgctxt "SacrificeSelection,Title"
+msgid "献祭圣坛"
+msgstr ""
+
+#. Key:	Desc
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(405)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(405)
+msgctxt "SacrificeSelection,Desc"
+msgid "选择一个代价，获得全局献祭符文。"
+msgstr ""
+
+#. Key:	Confirm
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(443)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(443)
+msgctxt "SacrificeSelection,Confirm"
+msgid "确认献祭"
+msgstr ""
+
+#. Key:	Cancel
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(444)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(444)
+msgctxt "SacrificeSelection,Cancel"
+msgid "取消"
+msgstr ""
+
+#. Key:	MissingRuneEffect
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(45)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(45)
+msgctxt "SacrificeSelection,MissingRuneEffect"
+msgid "获得后立即生效。"
+msgstr ""
+
+#. Key:	SelectedHeader
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(461)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(461)
+msgctxt "SacrificeSelection,SelectedHeader"
+msgid "将获得：{0}"
+msgstr ""
+
+#. Key:	DefaultHeader
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(467)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(467)
+msgctxt "SacrificeSelection,DefaultHeader"
+msgid "献祭奖励：{0}"
+msgstr ""
+
+#. Key:	CostDeckSelected
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(513)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(513)
+msgctxt "SacrificeSelection,CostDeckSelected"
+msgid "献祭卡牌：{0}"
+msgstr ""
+
+#. Key:	NoRuneIntro
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(52)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(52)
+msgctxt "SacrificeSelection,NoRuneIntro"
+msgid "选择一个代价，获得献祭符文。"
+msgstr ""
+
+#. Key:	OptionFormat
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(552)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(552)
+msgctxt "SacrificeSelection,OptionFormat"
+msgid "{0}\n{1}"
+msgstr ""
+
+#. Key:	RuneIntroFormat
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(56)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(56)
+msgctxt "SacrificeSelection,RuneIntroFormat"
+msgid "{0}\n{1}"
+msgstr ""
+
+#. Key:	PassiveHint
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(65)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(65)
+msgctxt "SacrificeSelection,PassiveHint"
+msgid "教程提示：这是被动卡牌。确认献祭后会直接生效，不需要放进攻击卡组，也不需要手动打出。"
+msgstr ""
+
+#. Key:	DefaultCardHint
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(68)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(68)
+msgctxt "SacrificeSelection,DefaultCardHint"
+msgid "教程提示：确认前请先阅读卡牌效果和献祭代价。"
+msgstr ""
+
+#. Key:	MissingCard
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(75)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(75)
+msgctxt "SacrificeSelection,MissingCard"
+msgid "未知卡牌"
+msgstr ""
+
+#. Key:	CostDeck
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(85)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(85)
+msgctxt "SacrificeSelection,CostDeck"
+msgid "献祭卡组中的一张卡牌"
+msgstr ""
+
+#. Key:	CostAttack
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(87)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(87)
+msgctxt "SacrificeSelection,CostAttack"
+msgid "攻击力增加 15%，受到的伤害增加 20%"
+msgstr ""
+
+#. Key:	CostCrit
+#. SourceLocation:	Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(89)
+#: Source/DevKit/Private/UI/SacrificeSelectionWidget.cpp(89)
+msgctxt "SacrificeSelection,CostCrit"
+msgid "暴击概率降低 50%，暴击伤害增加 50%"
+msgstr ""
+
+#. Key:	AlreadyPurchased
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(188)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(188)
+msgctxt "ShopSelection,AlreadyPurchased"
+msgid "已售出"
+msgstr ""
+
+#. Key:	NotEnoughGold
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(211)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(211)
+msgctxt "ShopSelection,NotEnoughGold"
+msgid "金币不足：需要 {0} G"
+msgstr ""
+
+#. Key:	PurchaseSuccess
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(227)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(227)
+msgctxt "ShopSelection,PurchaseSuccess"
+msgid "已购买：{0}"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(252)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(252)
+msgctxt "ShopSelection,Title"
+msgid "商店"
+msgstr ""
+
+#. Key:	Close
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(275)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(275)
+msgctxt "ShopSelection,Close"
+msgid "关闭"
+msgstr ""
+
+#. Key:	GoldFmt
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(309)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(309)
+msgctxt "ShopSelection,GoldFmt"
+msgid "当前金币：{0} G"
+msgstr ""
+
+#. Key:	SoldOut
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(333)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(333)
+msgctxt "ShopSelection,SoldOut"
+msgid "已售出"
+msgstr ""
+
+#. Key:	CostFmt
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(334)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(334)
+msgctxt "ShopSelection,CostFmt"
+msgid "{0} G"
+msgstr ""
+
+#. Key:	ItemFmt
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(337)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(337)
+msgctxt "ShopSelection,ItemFmt"
+msgid "{0}\n{1}"
+msgstr ""
+
+#. Key:	MissingRune
+#. SourceLocation:	Source/DevKit/Private/UI/ShopSelectionWidget.cpp(356)
+#: Source/DevKit/Private/UI/ShopSelectionWidget.cpp(356)
+msgctxt "ShopSelection,MissingRune"
+msgid "未知符文"
+msgstr ""
+
+#. Key:	InitialCombatDeckHeader
+#. SourceLocation:	Source/DevKit/Private/UI/WeaponFloatWidget.cpp(287)
+#: Source/DevKit/Private/UI/WeaponFloatWidget.cpp(287)
+msgctxt "WeaponFloatWidget,InitialCombatDeckHeader"
+msgid "初始卡牌"
+msgstr ""
+
+#. Key:	NoInitialCombatDeck
+#. SourceLocation:	Source/DevKit/Private/UI/WeaponFloatWidget.cpp(350)
+#: Source/DevKit/Private/UI/WeaponFloatWidget.cpp(350)
+msgctxt "WeaponFloatWidget,NoInitialCombatDeck"
+msgid "未配置初始卡牌"
+msgstr ""
+
+#. Key:	PickupHint
+#. SourceLocation:	Source/DevKit/Private/UI/WeaponFloatWidget.cpp(488)
+#: Source/DevKit/Private/UI/WeaponFloatWidget.cpp(488)
+msgctxt "WeaponFloatWidget,PickupHint"
+msgid "按 <input action=\"Interact\"/> 拾取武器"
+msgstr ""
+
+#. Key:	ScrollCardHint
+#. SourceLocation:	Source/DevKit/Private/UI/WeaponFloatWidget.cpp(492)
+#: Source/DevKit/Private/UI/WeaponFloatWidget.cpp(492)
+msgctxt "WeaponFloatWidget,ScrollCardHint"
+msgid "滚轮 / ↑↓ / 十字键上下 查看卡牌"
+msgstr ""
+
+#. Key:	CombinedWeaponFloatHint
+#. SourceLocation:	Source/DevKit/Private/UI/WeaponFloatWidget.cpp(505)
+#: Source/DevKit/Private/UI/WeaponFloatWidget.cpp(505)
+msgctxt "WeaponFloatWidget,CombinedWeaponFloatHint"
+msgid "{0}\n{1}"
+msgstr ""
+
+#. Key:	Import
+#. SourceLocation:	Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(78)
+#: Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(78)
+msgctxt "YogBuildingPort,Import"
+msgid "Import"
+msgstr ""
+
+#. Key:	Export
+#. SourceLocation:	Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(79)
+#: Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(79)
+msgctxt "YogBuildingPort,Export"
+msgid "Export"
+msgstr ""
+
+#. Key:	PortTitle
+#. SourceLocation:	Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(81)
+#: Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(81)
+msgctxt "YogBuildingPort,PortTitle"
+msgid "{0} - {1}"
+msgstr ""
+
+#. Key:	ImportHint
+#. SourceLocation:	Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(84)
+#: Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(84)
+msgctxt "YogBuildingPort,ImportHint"
+msgid "Drag materials here from your backpack"
+msgstr ""
+
+#. Key:	ExportHint
+#. SourceLocation:	Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(85)
+#: Source/DevKit/Private/UI/YogBuildingPortWidget.cpp(85)
+msgctxt "YogBuildingPort,ExportHint"
+msgid "Drag products into your backpack"
+msgstr ""
+
+#. Key:	ChoiceLabel
+#. SourceLocation:	Source/DevKit/Private/UI/YogConversationWidget.cpp(106)
+#: Source/DevKit/Private/UI/YogConversationWidget.cpp(106)
+msgctxt "YogConversation,ChoiceLabel"
+msgid "{0}. {1}"
+msgstr ""
+
+#. Key:	BoardTitle
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(275)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(275)
+msgctxt "YogDemandBoard,BoardTitle"
+msgid "{0} - Demands"
+msgstr ""
+
+#. Key:	OffersHeader
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(277)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(277)
+msgctxt "YogDemandBoard,OffersHeader"
+msgid "Offers"
+msgstr ""
+
+#. Key:	NoOffers
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(280)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(280)
+msgctxt "YogDemandBoard,NoOffers"
+msgid "Nothing on offer right now. Check back tomorrow."
+msgstr ""
+
+#. Key:	OfferRow
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(284)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(284)
+msgctxt "YogDemandBoard,OfferRow"
+msgid "{0}{1}\n   Wants: {2}\n   Pays: {3}   (+{4} rep)"
+msgstr ""
+
+#. Key:	AcceptButton
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(288)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(288)
+msgctxt "YogDemandBoard,AcceptButton"
+msgid "Accept"
+msgstr ""
+
+#. Key:	JobsHeader
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(298)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(298)
+msgctxt "YogDemandBoard,JobsHeader"
+msgid "Your jobs ({0} / {1} held in total)"
+msgstr ""
+
+#. Key:	NoJobs
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(302)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(302)
+msgctxt "YogDemandBoard,NoJobs"
+msgid "You have no accepted jobs for this person."
+msgstr ""
+
+#. Key:	DueDay
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(308)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(308)
+msgctxt "YogDemandBoard,DueDay"
+msgid "   Due: day {0}"
+msgstr ""
+
+#. Key:	JobRow
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(310)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(310)
+msgctxt "YogDemandBoard,JobRow"
+msgid "{0}{1}\n   Bring: {2}\n   Pays: {3}{4}"
+msgstr ""
+
+#. Key:	DeliverButton
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(315)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(315)
+msgctxt "YogDemandBoard,DeliverButton"
+msgid "Deliver"
+msgstr ""
+
+#. Key:	AbandonButton
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(323)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(323)
+msgctxt "YogDemandBoard,AbandonButton"
+msgid "Abandon"
+msgstr ""
+
+#. Key:	CloseButton
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(333)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(333)
+msgctxt "YogDemandBoard,CloseButton"
+msgid "Close"
+msgstr ""
+
+#. Key:	ItemCount
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(34)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(34)
+msgctxt "YogDemandBoard,ItemCount"
+msgid "{0} x {1}"
+msgstr ""
+
+#. Key:	ItemListSeparator
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(36)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(36)
+msgctxt "YogDemandBoard,ItemListSeparator"
+msgid ", "
+msgstr ""
+
+#. Key:	ItemsNothing
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(36)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(36)
+msgctxt "YogDemandBoard,ItemsNothing"
+msgid "nothing"
+msgstr ""
+
+#. Key:	ContrabandTag
+#. SourceLocation:	Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(41)
+#: Source/DevKit/Private/UI/YogDemandBoardWidget.cpp(41)
+msgctxt "YogDemandBoard,ContrabandTag"
+msgid "[CONTRABAND] "
+msgstr ""
+
+#. Key:	StartGame
+#. SourceLocation:	Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(210)
+#: Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(210)
+msgctxt "DevKitFrontend,StartGame"
+msgid "Start"
+msgstr ""
+
+#. Key:	ContinueGame
+#. SourceLocation:	Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(211)
+#: Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(211)
+msgctxt "DevKitFrontend,ContinueGame"
+msgid "Continue"
+msgstr ""
+
+#. Key:	Options
+#. SourceLocation:	Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(212)
+#: Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(212)
+msgctxt "DevKitFrontend,Options"
+msgid "Options"
+msgstr ""
+
+#. Key:	QuitGame
+#. SourceLocation:	Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(213)
+#: Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(213)
+msgctxt "DevKitFrontend,QuitGame"
+msgid "Quit"
+msgstr ""
+
+#. Key:	MainMenuInputPrompt
+#. SourceLocation:	Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(230)
+#: Source/DevKit/Private/UI/YogEntryMenuWidget.cpp(230)
+msgctxt "DevKitFrontend,MainMenuInputPrompt"
+msgid "A Select    D-Pad / Left Stick Navigate"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(256)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(256)
+msgctxt "GameOver,Title"
+msgid "Game Over"
+msgstr ""
+
+#. Key:	Subtitle
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(267)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(267)
+msgctxt "GameOver,Subtitle"
+msgid "Your run has ended."
+msgstr ""
+
+#. Key:	Revive
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(281)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(281)
+msgctxt "GameOver,Revive"
+msgid "Revive"
+msgstr ""
+
+#. Key:	ReturnToHub
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(282)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(282)
+msgctxt "GameOver,ReturnToHub"
+msgid "Return to Hub"
+msgstr ""
+
+#. Key:	ReturnToTitle
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(283)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(283)
+msgctxt "GameOver,ReturnToTitle"
+msgid "回到主界面"
+msgstr ""
+
+#. Key:	ReturnToMainCity
+#. SourceLocation:	Source/DevKit/Private/UI/YogGameOverWidget.cpp(319)
+#: Source/DevKit/Private/UI/YogGameOverWidget.cpp(319)
+msgctxt "GameOver,ReturnToMainCity"
+msgid "回到主城"
+msgstr ""
+
+#. Key:	QualityLabel
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(126)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(126)
+msgctxt "DevKitGraphicsSettings,QualityLabel"
+msgid "{0}: {1} ({2})"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(326)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(326)
+msgctxt "DevKitGraphicsSettings,Title"
+msgid "Graphics Settings"
+msgstr ""
+
+#. Key:	TierEpic
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(331)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(331)
+msgctxt "DevKitGraphicsSettings,TierEpic"
+msgid "Epic"
+msgstr ""
+
+#. Key:	TierHigh
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(332)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(332)
+msgctxt "DevKitGraphicsSettings,TierHigh"
+msgid "High"
+msgstr ""
+
+#. Key:	TierMid
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(333)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(333)
+msgctxt "DevKitGraphicsSettings,TierMid"
+msgid "Mid"
+msgstr ""
+
+#. Key:	TierLow
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(334)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(334)
+msgctxt "DevKitGraphicsSettings,TierLow"
+msgid "Low"
+msgstr ""
+
+#. Key:	Fps30
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(354)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(354)
+msgctxt "DevKitGraphicsSettings,Fps30"
+msgid "30"
+msgstr ""
+
+#. Key:	Fps40
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(355)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(355)
+msgctxt "DevKitGraphicsSettings,Fps40"
+msgid "40"
+msgstr ""
+
+#. Key:	Fps60
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(356)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(356)
+msgctxt "DevKitGraphicsSettings,Fps60"
+msgid "60"
+msgstr ""
+
+#. Key:	Fps120
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(357)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(357)
+msgctxt "DevKitGraphicsSettings,Fps120"
+msgid "120"
+msgstr ""
+
+#. Key:	FpsUnlimited
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(358)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(358)
+msgctxt "DevKitGraphicsSettings,FpsUnlimited"
+msgid "Unlimited"
+msgstr ""
+
+#. Key:	ApplyCustom
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(414)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(414)
+msgctxt "DevKitGraphicsSettings,ApplyCustom"
+msgid "Apply Custom"
+msgstr ""
+
+#. Key:	Back
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(415)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(415)
+msgctxt "DevKitGraphicsSettings,Back"
+msgid "Back"
+msgstr ""
+
+#. Key:	CurrentProfile
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(541)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(541)
+msgctxt "DevKitGraphicsSettings,CurrentProfile"
+msgid "Current: {0}"
+msgstr ""
+
+#. Key:	ResolutionScale
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(547)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(547)
+msgctxt "DevKitGraphicsSettings,ResolutionScale"
+msgid "Resolution Scale: {0}%"
+msgstr ""
+
+#. Key:	FrameLimit
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(553)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(553)
+msgctxt "DevKitGraphicsSettings,FrameLimit"
+msgid "Frame Limit: {0}"
+msgstr ""
+
+#. Key:	FrameLimitUnlimited
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(554)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(554)
+msgctxt "DevKitGraphicsSettings,FrameLimitUnlimited"
+msgid "Frame Limit: Unlimited"
+msgstr ""
+
+#. Key:	ModelQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(570)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(570)
+msgctxt "DevKitGraphicsSettings,ModelQuality"
+msgid "Model Quality"
+msgstr ""
+
+#. Key:	ShadowQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(574)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(574)
+msgctxt "DevKitGraphicsSettings,ShadowQuality"
+msgid "Shadow Quality"
+msgstr ""
+
+#. Key:	ReflectionQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(578)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(578)
+msgctxt "DevKitGraphicsSettings,ReflectionQuality"
+msgid "Reflection Quality"
+msgstr ""
+
+#. Key:	TextureQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(582)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(582)
+msgctxt "DevKitGraphicsSettings,TextureQuality"
+msgid "Texture Quality"
+msgstr ""
+
+#. Key:	MaterialQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(586)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(586)
+msgctxt "DevKitGraphicsSettings,MaterialQuality"
+msgid "Material Quality"
+msgstr ""
+
+#. Key:	DynamicLightQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(590)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(590)
+msgctxt "DevKitGraphicsSettings,DynamicLightQuality"
+msgid "Dynamic Light Quality"
+msgstr ""
+
+#. Key:	MaterialLightQuality
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(595)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(595)
+msgctxt "DevKitGraphicsSettings,MaterialLightQuality"
+msgid "Material Light Quality: {0} ({1} lights)"
+msgstr ""
+
+#. Key:	QualityEpic
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(84)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(84)
+msgctxt "DevKitGraphicsSettings,QualityEpic"
+msgid "Epic"
+msgstr ""
+
+#. Key:	QualityHigh
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(86)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(86)
+msgctxt "DevKitGraphicsSettings,QualityHigh"
+msgid "High"
+msgstr ""
+
+#. Key:	QualityMid
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(88)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(88)
+msgctxt "DevKitGraphicsSettings,QualityMid"
+msgid "Mid"
+msgstr ""
+
+#. Key:	QualityLow
+#. SourceLocation:	Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(91)
+#: Source/DevKit/Private/UI/YogGraphicsSettingsWidgetBase.cpp(91)
+msgctxt "DevKitGraphicsSettings,QualityLow"
+msgid "Low"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/YogItemContainerWidget.cpp(188)
+#: Source/DevKit/Private/UI/YogItemContainerWidget.cpp(188)
+msgctxt "YogItemContainer,Title"
+msgid "{0}  {1} / {2}"
+msgstr ""
+
+#. Key:	Hint
+#. SourceLocation:	Source/DevKit/Private/UI/YogItemContainerWidget.cpp(19)
+#: Source/DevKit/Private/UI/YogItemContainerWidget.cpp(19)
+msgctxt "YogItemContainer,Hint"
+msgid "Drag to move  |  Shift + drag to split  |  Drag outside to drop on the ground"
+msgstr ""
+
+#. Key:	Tooltip
+#. SourceLocation:	Source/DevKit/Private/UI/YogItemSlotWidget.cpp(159)
+#: Source/DevKit/Private/UI/YogItemSlotWidget.cpp(159)
+msgctxt "YogItemSlot,Tooltip"
+msgid "{0} x{1}"
+msgstr ""
+
+#. Key:	Title
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(143)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(143)
+msgctxt "YogRuntimeGM,Title"
+msgid "运行时 GM 面板"
+msgstr ""
+
+#. Key:	SpawnCount
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(151)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(151)
+msgctxt "YogRuntimeGM,SpawnCount"
+msgid "刷敌数量"
+msgstr ""
+
+#. Key:	SpawnRadius
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(165)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(165)
+msgctxt "YogRuntimeGM,SpawnRadius"
+msgid "刷敌半径"
+msgstr ""
+
+#. Key:	GiveWeapon
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(179)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(179)
+msgctxt "YogRuntimeGM,GiveWeapon"
+msgid "给予配置武器"
+msgstr ""
+
+#. Key:	SpawnEnemies
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(180)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(180)
+msgctxt "YogRuntimeGM,SpawnEnemies"
+msgid "生成配置敌人"
+msgstr ""
+
+#. Key:	Reset
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(181)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(181)
+msgctxt "YogRuntimeGM,Reset"
+msgid "重置玩家 / 敌人"
+msgstr ""
+
+#. Key:	Close
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(182)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(182)
+msgctxt "YogRuntimeGM,Close"
+msgid "关闭"
+msgstr ""
+
+#. Key:	Summary
+#. SourceLocation:	Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(213)
+#: Source/DevKit/Private/UI/YogRuntimeGMWidget.cpp(213)
+msgctxt "YogRuntimeGM,Summary"
+msgid "武器：{0}\n敌人：{1}\n按 F12 打开/关闭此面板。资产在 Project Settings > Game > Yog Runtime GM 中配置。"
+msgstr ""
+
+#. Key:	UpgradeTerminal
+#. SourceLocation:	Source/DevKit/Private/World/HubFacilityActor.cpp(20)
+#: Source/DevKit/Private/World/HubFacilityActor.cpp(20)
+msgctxt "HubFacility,UpgradeTerminal"
+msgid "升级终端"
+msgstr ""
+
+#. Key:	PanelTitle
+#. SourceLocation:	Source/DevKit/Public/UI/CurrentRoomBuffWidget.h(35)
+#: Source/DevKit/Public/UI/CurrentRoomBuffWidget.h(35)
+msgctxt "CurrentRoomBuff,PanelTitle"
+msgid "当前关卡敌人符文"
+msgstr ""
+
+#. Key:	EmptyText
+#. SourceLocation:	Source/DevKit/Public/UI/CurrentRoomBuffWidget.h(38)
+#: Source/DevKit/Public/UI/CurrentRoomBuffWidget.h(38)
+msgctxt "CurrentRoomBuff,EmptyText"
+msgid "本关无敌人符文"
+msgstr ""
+

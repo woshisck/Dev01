@@ -1,0 +1,14 @@
+---,DisplayName,Category,Icon,PickupMesh,PickupScale,MaxStack,bContraband,Notes
+Wood,"Wood",Raw,,,1.0,99,False,
+Stone,"Stone",Raw,,,1.0,99,False,
+IronOre,"Iron Ore",Raw,,,1.0,50,False,
+Gas,"Gas",Raw,,,1.0,20,False,Extracted by GasExtractor
+Plank,"Plank",Material,,,1.0,99,False,
+IronIngot,"Iron Ingot",Material,,,1.0,50,False,
+Food,"Food",Consumable,,,1.0,20,False,
+Credits,"Credits",Currency,,,1.0,9999,False,Payment for demands
+SpareParts,"Spare Parts",Material,,,1.0,50,False,
+MedSupplies,"Med Supplies",Consumable,,,1.0,20,False,
+Spice,"Spice",Contraband,,,1.0,20,True,Smuggled narcotic
+StimPack,"Stim Pack",Contraband,,,1.0,10,True,Unlicensed combat stimulant
+ForgedPermit,"Forged Permit",Contraband,,,1.0,5,True,Fake cargo-deck clearance

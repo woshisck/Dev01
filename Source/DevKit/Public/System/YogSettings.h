@@ -9,8 +9,11 @@ class UDataTable;
 class UEnemyHitImpactData;
 class UWhiffVFXData;
 class ARewardPickup;
+class UStaticMesh;
 class URewardLootTableDataAsset;
 class UDevourOfferDataAsset;
+class UYogConversationWidget;
+class UYogDemandBoardWidget;
 
 /**
  * Project Settings → Game → Yog
@@ -58,4 +61,68 @@ public:
 	// Rune pool and card count used by any reward pickup that has no LootTable of its own.
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Reward")
 	TSoftObjectPtr<URewardLootTableDataAsset> DefaultRewardLootTable;
+
+	// DataTable of FYogItemRow. Row names are the item ids recipes and the item backpack refer to.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogItemRow"))
+	TSoftObjectPtr<UDataTable> ItemTable;
+
+	// DataTable of FYogRecipeRow, loaded by UYogRecipeSubsystem.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogRecipeRow"))
+	TSoftObjectPtr<UDataTable> RecipeTable;
+
+	// Items the player's item backpack starts with, in recipe item-list format: "Wood:20; Stone:10".
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy")
+	FString StartingStock;
+
+	// Ground mesh for items whose row has no PickupMesh. Empty = a small engine cube.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy|Ground Items")
+	TSoftObjectPtr<UStaticMesh> DefaultPickupMesh;
+
+	// A player pawn this close (horizontally) to a ground item collects it.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy|Ground Items", meta = (ClampMin = "10.0", Units = "cm"))
+	float GroundItemPickupRadius = 100.f;
+
+	// Seconds a freshly dropped item waits before it can be collected.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Economy|Ground Items", meta = (ClampMin = "0.0", Units = "s"))
+	float GroundItemPickupDelay = 0.4f;
+
+	// Real seconds in one game day at time scale 1.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Time", meta = (ClampMin = "10.0", Units = "s"))
+	float DayLengthSeconds = 300.f;
+
+	// Hour of day 1 the clock starts at.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Time", meta = (ClampMin = "0", ClampMax = "23"))
+	int32 StartHour = 6;
+
+	// Highest fast-forward multiplier the player may pick (1x .. MaxTimeScale x).
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Time", meta = (ClampMin = "1", ClampMax = "20"))
+	int32 MaxTimeScale = 5;
+
+	// DataTable of FYogFactionRow, loaded by UYogReputationSubsystem.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogFactionRow"))
+	TSoftObjectPtr<UDataTable> FactionTable;
+
+	// DataTable of FYogNpcRow, loaded by UYogReputationSubsystem.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogNpcRow"))
+	TSoftObjectPtr<UDataTable> NpcTable;
+
+	// DataTable of FYogDemandRow, loaded by UYogDemandSubsystem.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogDemandRow"))
+	TSoftObjectPtr<UDataTable> DemandTable;
+
+	// DataTable of FYogDialogueRow, loaded by UYogConversationSubsystem.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling", meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogDialogueRow"))
+	TSoftObjectPtr<UDataTable> DialogueTable;
+
+	// Most demands the player may have accepted at once.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling", meta = (ClampMin = "1"))
+	int32 MaxActiveDemands = 5;
+
+	// Conversation lines are speech bubbles; this widget only draws the answer list. Empty = built-in layout.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling|UI")
+	TSoftClassPtr<UYogConversationWidget> ConversationWidgetClass;
+
+	// Empty = built-in layout.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling|UI")
+	TSoftClassPtr<UYogDemandBoardWidget> DemandBoardWidgetClass;
 };
