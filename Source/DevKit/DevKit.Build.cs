@@ -52,6 +52,8 @@ public class DevKit : ModuleRules
                 "StateTreeModule",
                 "GameplayStateTreeModule",
                 "CelesLightRuntime",
+                // Public because AYogFishableWater derives from ASantiagoWaterVolume in its header
+                "SantiagoWater",
                 // Public because AYogRoomDirector implements IUnLuaInterface in its header
                 "UnLua",
 

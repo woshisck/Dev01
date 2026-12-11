@@ -1040,6 +1040,7 @@ void AYogPlayerControllerBase::SetGameplayCursorUsesMouse(bool bUsesMouse)
 
 void AYogPlayerControllerBase::Attack(const FInputActionValue& Value)
 {
+	if (PrimaryActionHandler.IsBound() && PrimaryActionHandler.Execute(true)) return;
 	if (IsGameplayInputBlocked()) return;
 	CancelInteractHold();
 	if (APlayerCharacterBase* player = Cast<APlayerCharacterBase>(this->GetPawn()))
@@ -1081,6 +1082,7 @@ void AYogPlayerControllerBase::Attack(const FInputActionValue& Value)
 
 void AYogPlayerControllerBase::AttackReleased(const FInputActionValue& Value)
 {
+	if (PrimaryActionHandler.IsBound() && PrimaryActionHandler.Execute(false)) return;
 	if (APlayerCharacterBase* player = Cast<APlayerCharacterBase>(this->GetPawn()))
 	{
 		UAbilitySystemComponent* ASC = player->GetASC();

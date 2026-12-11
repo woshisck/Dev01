@@ -278,6 +278,10 @@
 		{
 			"Name": "WaterExtras",
 			"Enabled": true
+		},
+		{
+			"Name": "SantiagoWater",
+			"Enabled": true
 		}
 	]
 }

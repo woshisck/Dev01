@@ -224,6 +224,14 @@ public:
 	 */
 	FSimpleMulticastDelegate OnInteractPressedRaw;
 
+	/**
+	 * First refusal on the attack input (LMB) press and release, before either becomes combat input.
+	 * Return true to consume the event. Runs ahead of the IsGameplayInputBlocked() gate, so the owner
+	 * must check that itself. Single owner: whoever binds it must unbind it when done.
+	 */
+	DECLARE_DELEGATE_RetVal_OneParam(bool, FPrimaryActionHandler, bool /*bPressed*/);
+	FPrimaryActionHandler PrimaryActionHandler;
+
 	void SetGameplayCursorControlActive(bool bActive);
 	void ApplyGameplayInputModeForCurrentInputType();
 

@@ -12,3 +12,7 @@ MedSupplies,"Med Supplies",Consumable,,,1.0,20,False,
 Spice,"Spice",Contraband,,,1.0,20,True,Smuggled narcotic
 StimPack,"Stim Pack",Contraband,,,1.0,10,True,Unlicensed combat stimulant
 ForgedPermit,"Forged Permit",Contraband,,,1.0,5,True,Fake cargo-deck clearance
+Minnow,"Minnow",Fish,,,1.0,20,False,Common catch
+Carp,"Carp",Fish,,,1.0,20,False,
+GoldenCarp,"Golden Carp",Fish,,,1.0,5,False,Rare catch
+StormEel,"Storm Eel",Fish,,,1.0,10,False,Only bites in rough water

@@ -14,6 +14,9 @@ class URewardLootTableDataAsset;
 class UDevourOfferDataAsset;
 class UYogConversationWidget;
 class UYogDemandBoardWidget;
+class UYogFishingHudWidget;
+class UNiagaraSystem;
+class USoundBase;
 
 /**
  * Project Settings → Game → Yog
@@ -125,4 +128,85 @@ public:
 	// Empty = built-in layout.
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Smuggling|UI")
 	TSoftClassPtr<UYogDemandBoardWidget> DemandBoardWidgetClass;
+
+	// ---- Fishing ----
+
+	// A straight tube along Z. One full copy is stretched over each of the rod's 6 segments, so keep it plain:
+	// taper comes from RodBaseRadius / RodTipRadius, not from the mesh. Empty = engine cylinder.
+	// Spline-deformed materials need "Used with Spline Meshes" enabled to render in packaged builds.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	TSoftObjectPtr<UStaticMesh> RodSegmentMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+
+	// Same idea for the fishing line (10 segments). Empty = engine cylinder.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	TSoftObjectPtr<UStaticMesh> LineSegmentMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+
+	// The float on the water. Any mesh roughly 100 uu across (it is scaled to FloatRadius). Empty = engine sphere.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	TSoftObjectPtr<UStaticMesh> FloatMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+
+	// Socket on the player's skeletal mesh the rod grows from. If it does not exist the rod starts at the chest.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	FName RodSocketName = TEXT("hand_r");
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "20.0", Units = "cm"))
+	float RodLength = 220.f;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "0.1", Units = "cm"))
+	float RodBaseRadius = 2.5f;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "0.1", Units = "cm"))
+	float RodTipRadius = 0.8f;
+
+	// How steeply the rod points up when relaxed, 0 = along the ground.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "0.0", ClampMax = "85.0", Units = "deg"))
+	float RodPitchDegrees = 50.f;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "0.05", Units = "cm"))
+	float LineRadius = 0.4f;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod", meta = (ClampMin = "1.0", Units = "cm"))
+	float FloatRadius = 7.f;
+
+	// Applied to a material parameter named "Color" (the engine basic-shape material has one).
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	FLinearColor RodColor = FLinearColor(0.25f, 0.14f, 0.07f);
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	FLinearColor LineColor = FLinearColor(0.9f, 0.9f, 0.9f);
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Rod")
+	FLinearColor FloatColor = FLinearColor(0.9f, 0.1f, 0.1f);
+
+	// Played where the float lands. Empty = nothing.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<UNiagaraSystem> LandSplashVFX;
+
+	// Played at the float when a fish bites.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<UNiagaraSystem> BiteSplashVFX;
+
+	// Played at the float when the fish is caught.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<UNiagaraSystem> CatchSplashVFX;
+
+	// Added to the caught fish's yaw while it is reeled in, so a mesh whose head is not on +X still faces the player.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects", meta = (Units = "deg"))
+	float CaughtFishYawOffset = 0.f;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<USoundBase> CastSound;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<USoundBase> LandSound;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<USoundBase> BiteSound;
+
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|Effects")
+	TSoftObjectPtr<USoundBase> CatchSound;
+
+	// Hint, status text, catch toast and cursor ring. Empty = built-in layout.
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "Fishing|UI")
+	TSoftClassPtr<UYogFishingHudWidget> FishingHudWidgetClass;
 };
