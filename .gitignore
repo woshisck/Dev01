@@ -2050,3 +2050,4 @@ Dev01_Workflow.bat
 !/Tools/SyncBridge/config.example.json
 !/Tools/SyncBridge/syncbridge.py
 !/Tools/SyncBridge/tests/test_syncbridge.py
+/Plugins/UnLua/Source/UnLuaDefaultParamCollectorUbtPlugin/obj
