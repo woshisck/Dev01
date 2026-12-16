@@ -17,6 +17,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogYogTrade, Log, All);
 
 static constexpr int32 YogTrade_WidgetZOrder = 25;
 
+// What a trader with unlimited cash can add to its offer; keeps the totals far from int32 overflow.
+static constexpr int32 YogTrade_UnlimitedGoldCap = 999999;
+
 static UYogRunEconomySubsystem* YogTrade_GetEconomy(const UObject* WorldContextObject)
 {
 	const UWorld* World = WorldContextObject ? WorldContextObject->GetWorld() : nullptr;
@@ -50,6 +53,9 @@ UYogTradeComponent::UYogTradeComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 	Columns = 6;
 	Rows = 4;
+	DisplayName = FText::GetEmpty();
+	// A trader's stock must not be filled with the player's starting items.
+	bSeedStartingStock = false;
 	// The stock is changed by deals only; the player never drops items straight into it.
 	bPlayerCanInsert = false;
 	bCanDropOnGround = false;
@@ -63,6 +69,12 @@ UYogTradeComponent* UYogTradeComponent::FindTradeOn(const AActor* Actor)
 
 void UYogTradeComponent::BeginPlay()
 {
+	if (bIsPlayerBackpack)
+	{
+		bPlayerCanInsert = true;
+		bCanDropOnGround = true;
+	}
+
 	Super::BeginPlay();
 
 	LiveBudget = Budget;
@@ -150,21 +162,77 @@ FText UYogTradeComponent::DescribeResult(EYogTradeResult Result)
 	case EYogTradeResult::TraderNoBudget:  return NSLOCTEXT("YogTrade", "TraderNoBudget", "They cannot afford that.");
 	case EYogTradeResult::TraderFull:      return NSLOCTEXT("YogTrade", "TraderFull", "They have no room for that.");
 	case EYogTradeResult::NoPlayer:        return NSLOCTEXT("YogTrade", "NoPlayer", "Trade is unavailable.");
+	case EYogTradeResult::OfferTooLow:     return NSLOCTEXT("YogTrade", "OfferTooLow", "Your offer is worth less than theirs.");
+	case EYogTradeResult::OfferFull:       return NSLOCTEXT("YogTrade", "OfferFull", "The offer has no free cell.");
+	case EYogTradeResult::NotAccepted:     return NSLOCTEXT("YogTrade", "NotAccepted", "They do not take that.");
 	}
 	return FText::GetEmpty();
 }
 
-// ---- The order ----
+// ---- Offers ----
+
+static TArray<FYogItemAmount> YogTrade_CollectGrid(const UYogItemContainerComponent* Grid)
+{
+	TArray<FYogItemAmount> Lines;
+	if (!Grid)
+	{
+		return Lines;
+	}
+	for (int32 Index = 0; Index < Grid->GetSlotCount(); ++Index)
+	{
+		const FYogItemStack Stack = Grid->GetSlot(Index);
+		YogTrade_AddAmount(Lines, Stack.Item, Stack.Count);
+	}
+	return Lines;
+}
+
+static void YogTrade_EmptyGrid(UYogItemContainerComponent* Grid)
+{
+	for (const FYogItemAmount& Line : YogTrade_CollectGrid(Grid))
+	{
+		Grid->RemoveItem(Line.Item, Line.Count);
+	}
+}
+
+UYogItemContainerComponent* UYogTradeComponent::MakeOfferGrid(const FText& Name)
+{
+	UYogItemContainerComponent* Grid = NewObject<UYogItemContainerComponent>(GetOwner(), NAME_None, RF_Transient);
+	Grid->Columns = FMath::Max(1, SendColumns);
+	Grid->Rows = FMath::Max(1, SendRows);
+	Grid->DisplayName = Name;
+	// Code fills both grids from the shelves; the player never drags into them.
+	Grid->bPlayerCanInsert = false;
+	Grid->bCanDropOnGround = false;
+	Grid->EnsureSlots();
+	Grid->OnSlotChanged.AddDynamic(this, &UYogTradeComponent::HandleOfferGridChanged);
+	return Grid;
+}
+
+void UYogTradeComponent::ReleaseOfferGrid(TObjectPtr<UYogItemContainerComponent>& Grid)
+{
+	if (Grid)
+	{
+		Grid->OnSlotChanged.RemoveDynamic(this, &UYogTradeComponent::HandleOfferGridChanged);
+		Grid = nullptr;
+	}
+}
+
+void UYogTradeComponent::HandleOfferGridChanged(int32 SlotIndex)
+{
+	if (!bSettling)
+	{
+		OnTradeChanged.Broadcast();
+	}
+}
 
 int32 UYogTradeComponent::GetReceiveCount(FName Item) const
 {
-	const FYogItemAmount* Entry = ReceiveOrder.FindByPredicate([Item](const FYogItemAmount& Line) { return Line.Item == Item; });
-	return Entry ? Entry->Count : 0;
+	return ReceiveGrid ? ReceiveGrid->GetCount(Item) : 0;
 }
 
 int32 UYogTradeComponent::AddToReceive(FName Item, int32 Count)
 {
-	if (!bTradingEnabled || Item.IsNone() || Count <= 0)
+	if (!bTradingEnabled || !ReceiveGrid || Item.IsNone() || Count <= 0)
 	{
 		return 0;
 	}
@@ -183,61 +251,147 @@ int32 UYogTradeComponent::AddToReceive(FName Item, int32 Count)
 	{
 		return 0;
 	}
-
-	YogTrade_AddAmount(ReceiveOrder, Item, Allowed);
-	OnTradeChanged.Broadcast();
-	return Allowed;
+	return Allowed - ReceiveGrid->AddItem(Item, Allowed);
 }
 
 int32 UYogTradeComponent::RemoveFromReceive(FName Item, int32 Count)
 {
-	if (Count <= 0)
+	if (!ReceiveGrid || Count <= 0)
 	{
 		return 0;
 	}
-	const int32 Index = ReceiveOrder.IndexOfByPredicate([Item](const FYogItemAmount& Line) { return Line.Item == Item; });
-	if (Index == INDEX_NONE)
+	const int32 Removed = FMath::Min(Count, ReceiveGrid->GetCount(Item));
+	if (Removed <= 0 || !ReceiveGrid->RemoveItem(Item, Removed))
 	{
 		return 0;
 	}
-
-	const int32 Removed = FMath::Min(Count, ReceiveOrder[Index].Count);
-	ReceiveOrder[Index].Count -= Removed;
-	if (ReceiveOrder[Index].Count <= 0)
-	{
-		ReceiveOrder.RemoveAt(Index);
-	}
-	OnTradeChanged.Broadcast();
 	return Removed;
 }
 
 void UYogTradeComponent::ClearReceive()
 {
-	if (ReceiveOrder.IsEmpty())
+	if (!ReceiveGrid)
 	{
 		return;
 	}
-	ReceiveOrder.Reset();
+	{
+		TGuardValue<bool> Guard(bSettling, true);
+		YogTrade_EmptyGrid(ReceiveGrid);
+	}
 	OnTradeChanged.Broadcast();
 }
 
-TArray<FYogItemAmount> UYogTradeComponent::CollectSendGrid() const
+int32 UYogTradeComponent::AddToSend(FName Item, int32 Count)
 {
-	TArray<FYogItemAmount> Sent;
-	if (!SendGrid)
+	UYogItemContainerComponent* Backpack = UYogItemBackpackComponent::GetPlayerBackpack(this);
+	if (!bTradingEnabled || !SendGrid || !Backpack || Item.IsNone() || Count <= 0)
 	{
-		return Sent;
+		return 0;
 	}
-	for (int32 Index = 0; Index < SendGrid->GetSlotCount(); ++Index)
+	if (!AllowedItems.IsEmpty() && !AllowedItems.Contains(Item))
 	{
-		const FYogItemStack Stack = SendGrid->GetSlot(Index);
-		YogTrade_AddAmount(Sent, Stack.Item, Stack.Count);
+		return 0;
 	}
-	return Sent;
+	const int32 Want = FMath::Min(Count, Backpack->GetCount(Item));
+	if (Want <= 0)
+	{
+		return 0;
+	}
+
+	int32 Moved = 0;
+	{
+		TGuardValue<bool> Guard(bSettling, true);
+		Moved = Want - SendGrid->AddItem(Item, Want);
+		if (Moved > 0)
+		{
+			Backpack->RemoveItem(Item, Moved);
+		}
+	}
+	if (Moved > 0)
+	{
+		OnTradeChanged.Broadcast();
+	}
+	return Moved;
 }
 
-void UYogTradeComponent::HandleSendGridChanged(int32 SlotIndex)
+int32 UYogTradeComponent::RemoveFromSend(FName Item, int32 Count)
 {
+	UYogItemContainerComponent* Backpack = UYogItemBackpackComponent::GetPlayerBackpack(this);
+	if (!SendGrid || !Backpack || Count <= 0)
+	{
+		return 0;
+	}
+	const int32 Want = FMath::Min(Count, SendGrid->GetCount(Item));
+	if (Want <= 0)
+	{
+		return 0;
+	}
+
+	int32 Moved = 0;
+	{
+		TGuardValue<bool> Guard(bSettling, true);
+		if (!SendGrid->RemoveItem(Item, Want))
+		{
+			return 0;
+		}
+		const int32 Leftover = Backpack->AddItem(Item, Want);
+		if (Leftover > 0)
+		{
+			// The bag filled up meanwhile; whatever does not fit stays on the table.
+			SendGrid->AddItem(Item, Leftover);
+		}
+		Moved = Want - Leftover;
+	}
+	OnTradeChanged.Broadcast();
+	return Moved;
+}
+
+void UYogTradeComponent::ClearOffers()
+{
+	if (!bTradeOpen)
+	{
+		return;
+	}
+	{
+		TGuardValue<bool> Guard(bSettling, true);
+		ReturnSentItems();
+		YogTrade_EmptyGrid(ReceiveGrid);
+	}
+	YourGold = 0;
+	TheirGold = 0;
+	OnTradeChanged.Broadcast();
+}
+
+int32 UYogTradeComponent::GetMaxYourGold() const
+{
+	const UYogRunEconomySubsystem* Economy = YogTrade_GetEconomy(this);
+	return Economy ? FMath::Max(0, Economy->GetGold()) : 0;
+}
+
+int32 UYogTradeComponent::GetMaxTheirGold() const
+{
+	return LiveBudget >= 0 ? LiveBudget : YogTrade_UnlimitedGoldCap;
+}
+
+void UYogTradeComponent::SetYourGold(int32 Amount)
+{
+	const int32 Clamped = FMath::Clamp(Amount, 0, GetMaxYourGold());
+	if (!bTradeOpen || Clamped == YourGold)
+	{
+		return;
+	}
+	YourGold = Clamped;
+	OnTradeChanged.Broadcast();
+}
+
+void UYogTradeComponent::SetTheirGold(int32 Amount)
+{
+	const int32 Clamped = FMath::Clamp(Amount, 0, GetMaxTheirGold());
+	if (!bTradeOpen || Clamped == TheirGold)
+	{
+		return;
+	}
+	TheirGold = Clamped;
 	OnTradeChanged.Broadcast();
 }
 
@@ -246,8 +400,10 @@ void UYogTradeComponent::HandleSendGridChanged(int32 SlotIndex)
 FYogTradeDeal UYogTradeComponent::EvaluateDeal() const
 {
 	FYogTradeDeal Deal;
-	Deal.Receive = ReceiveOrder;
-	Deal.Send = CollectSendGrid();
+	Deal.Receive = YogTrade_CollectGrid(ReceiveGrid);
+	Deal.Send = YogTrade_CollectGrid(SendGrid);
+	Deal.YourGold = YourGold;
+	Deal.TheirGold = TheirGold;
 
 	if (!bTradingEnabled)
 	{
@@ -276,11 +432,16 @@ FYogTradeDeal UYogTradeComponent::EvaluateDeal() const
 	{
 		SendValue += static_cast<int64>(GetSellPrice(Line.Item)) * Line.Count;
 	}
+	const int64 YourTotal = SendValue + YourGold;
+	const int64 TheirTotal = ReceiveValue + TheirGold;
 	Deal.ReceiveValue = YogTrade_ClampValue(ReceiveValue);
 	Deal.SendValue = YogTrade_ClampValue(SendValue);
-	Deal.Net = YogTrade_ClampValue(ReceiveValue - SendValue);
+	Deal.YourTotal = YogTrade_ClampValue(YourTotal);
+	Deal.TheirTotal = YogTrade_ClampValue(TheirTotal);
+	Deal.Surplus = YogTrade_ClampValue(YourTotal - TheirTotal);
+	Deal.Net = YogTrade_ClampValue(static_cast<int64>(YourGold) - TheirGold);
 
-	if (Deal.Receive.IsEmpty() && Deal.Send.IsEmpty())
+	if (Deal.Receive.IsEmpty() && Deal.Send.IsEmpty() && YourGold <= 0 && TheirGold <= 0)
 	{
 		Deal.Result = EYogTradeResult::EmptyDeal;
 		return Deal;
@@ -293,18 +454,25 @@ FYogTradeDeal UYogTradeComponent::EvaluateDeal() const
 		Deal.Result = EYogTradeResult::NoPlayer;
 		return Deal;
 	}
-	if (Deal.Net > 0 && Economy->GetGold() < Deal.Net)
+
+	// The whole deal in one line: the trader accepts when its side is not worth more than yours.
+	if (YourTotal < TheirTotal)
+	{
+		Deal.Result = EYogTradeResult::OfferTooLow;
+		return Deal;
+	}
+	if (YourGold > Economy->GetGold())
 	{
 		Deal.Result = EYogTradeResult::NotEnoughGold;
 		return Deal;
 	}
-	if (Deal.Net < 0 && LiveBudget >= 0 && LiveBudget < -static_cast<int64>(Deal.Net))
+	if (LiveBudget >= 0 && TheirGold > LiveBudget)
 	{
 		Deal.Result = EYogTradeResult::TraderNoBudget;
 		return Deal;
 	}
 
-	// The sent items already left the bag, so the space they freed counts.
+	// Your items already left the bag, so the space they freed counts.
 	if (!Backpack->CanFitAll(Deal.Receive))
 	{
 		Deal.Result = EYogTradeResult::NoSpace;
@@ -342,49 +510,55 @@ EYogTradeResult UYogTradeComponent::ConfirmDeal()
 	UYogItemContainerComponent* Backpack = UYogItemBackpackComponent::GetPlayerBackpack(this);
 
 	// Gold first: it is the one step that can still be refused, and refusing it leaves everything untouched.
-	if (Deal.Net > 0 && !Economy->SpendGold(Deal.Net))
+	if (Deal.YourGold > 0 && !Economy->SpendGold(Deal.YourGold))
 	{
 		return EYogTradeResult::NotEnoughGold;
 	}
 
-	for (const FYogItemAmount& Line : Deal.Receive)
 	{
-		if (!IsUnlimited(Line.Item) && !RemoveItem(Line.Item, Line.Count))
+		TGuardValue<bool> Guard(bSettling, true);
+
+		for (const FYogItemAmount& Line : Deal.Receive)
 		{
-			UE_LOG(LogYogTrade, Warning, TEXT("DEAL at '%s': stock of %s changed during settlement."),
-				*GetNameSafe(GetOwner()), *Line.Item.ToString());
+			if (!IsUnlimited(Line.Item) && !RemoveItem(Line.Item, Line.Count))
+			{
+				UE_LOG(LogYogTrade, Warning, TEXT("DEAL at '%s': stock of %s changed during settlement."),
+					*GetNameSafe(GetOwner()), *Line.Item.ToString());
+			}
+			const int32 Leftover = Backpack->AddItem(Line.Item, Line.Count);
+			if (Leftover > 0)
+			{
+				UE_LOG(LogYogTrade, Warning, TEXT("DEAL at '%s': backpack refused %d x %s after the space check."),
+					*GetNameSafe(GetOwner()), Leftover, *Line.Item.ToString());
+			}
+			ReceiveGrid->RemoveItem(Line.Item, Line.Count);
 		}
-		const int32 Leftover = Backpack->AddItem(Line.Item, Line.Count);
-		if (Leftover > 0)
+
+		for (const FYogItemAmount& Line : Deal.Send)
 		{
-			UE_LOG(LogYogTrade, Warning, TEXT("DEAL at '%s': backpack refused %d x %s after the space check."),
-				*GetNameSafe(GetOwner()), Leftover, *Line.Item.ToString());
+			int32 Taken = Line.Count;
+			if (!IsUnlimited(Line.Item))
+			{
+				Taken = Line.Count - AddItem(Line.Item, Line.Count);
+			}
+			SendGrid->RemoveItem(Line.Item, Taken);
 		}
 	}
 
-	for (const FYogItemAmount& Line : Deal.Send)
+	if (Deal.TheirGold > 0)
 	{
-		int32 Taken = Line.Count;
-		if (!IsUnlimited(Line.Item))
-		{
-			Taken = Line.Count - AddItem(Line.Item, Line.Count);
-		}
-		SendGrid->RemoveItem(Line.Item, Taken);
-	}
-
-	if (Deal.Net < 0)
-	{
-		Economy->AddGold(-Deal.Net);
+		Economy->AddGold(Deal.TheirGold);
 	}
 	if (LiveBudget >= 0)
 	{
 		LiveBudget = FMath::Max(0, YogTrade_ClampValue(static_cast<int64>(LiveBudget) + Deal.Net));
 	}
-	ReceiveOrder.Reset();
+	YourGold = 0;
+	TheirGold = 0;
 
-	UE_LOG(LogYogTrade, Log, TEXT("DEAL at '%s': received %d line(s) worth %d, sent %d line(s) worth %d, net %d Gold. Gold now %d."),
-		*GetNameSafe(GetOwner()), Deal.Receive.Num(), Deal.ReceiveValue, Deal.Send.Num(), Deal.SendValue, Deal.Net,
-		Economy->GetGold());
+	UE_LOG(LogYogTrade, Log, TEXT("DEAL at '%s': your offer %d (items %d + Gold %d), their offer %d (items %d + Gold %d). Gold now %d."),
+		*GetNameSafe(GetOwner()), Deal.YourTotal, Deal.SendValue, Deal.YourGold, Deal.TheirTotal, Deal.ReceiveValue,
+		Deal.TheirGold, Economy->GetGold());
 	OnDealCompleted.Broadcast(Deal);
 	OnTradeChanged.Broadcast();
 	return EYogTradeResult::Ok;
@@ -431,17 +605,10 @@ bool UYogTradeComponent::OpenTrade(APlayerCharacterBase* Player)
 		return false;
 	}
 
-	SendGrid = NewObject<UYogItemContainerComponent>(GetOwner(), NAME_None, RF_Transient);
-	SendGrid->Columns = FMath::Max(1, SendColumns);
-	SendGrid->Rows = FMath::Max(1, SendRows);
-	SendGrid->DisplayName = NSLOCTEXT("YogTrade", "SendGridName", "Your offer");
-	SendGrid->bPlayerCanInsert = true;
-	SendGrid->bCanDropOnGround = false;
-	SendGrid->AllowedItems = AllowedItems;
-	SendGrid->EnsureSlots();
-	SendGrid->OnSlotChanged.AddDynamic(this, &UYogTradeComponent::HandleSendGridChanged);
-
-	ReceiveOrder.Reset();
+	SendGrid = MakeOfferGrid(NSLOCTEXT("YogTrade", "SendGridName", "Your offer"));
+	ReceiveGrid = MakeOfferGrid(NSLOCTEXT("YogTrade", "ReceiveGridName", "Their offer"));
+	YourGold = 0;
+	TheirGold = 0;
 	bTradeOpen = true;
 	HeldController = PC;
 	TradeWidget->SetTrader(this);
@@ -473,12 +640,14 @@ void UYogTradeComponent::ReturnSentItems()
 	{
 		return;
 	}
+	TGuardValue<bool> Guard(bSettling, true);
 	UYogItemContainerComponent* Backpack = UYogItemBackpackComponent::GetPlayerBackpack(this);
 	const APlayerController* PC = HeldController.Get();
 	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
 
-	for (const FYogItemAmount& Line : CollectSendGrid())
+	for (const FYogItemAmount& Line : YogTrade_CollectGrid(SendGrid))
 	{
+		SendGrid->RemoveItem(Line.Item, Line.Count);
 		int32 Leftover = Backpack ? Backpack->AddItem(Line.Item, Line.Count) : Line.Count;
 		if (Leftover <= 0)
 		{
@@ -510,12 +679,10 @@ void UYogTradeComponent::CloseTrade()
 	bTradeOpen = false;
 
 	ReturnSentItems();
-	if (SendGrid)
-	{
-		SendGrid->OnSlotChanged.RemoveDynamic(this, &UYogTradeComponent::HandleSendGridChanged);
-		SendGrid = nullptr;
-	}
-	ReceiveOrder.Reset();
+	ReleaseOfferGrid(SendGrid);
+	ReleaseOfferGrid(ReceiveGrid);
+	YourGold = 0;
+	TheirGold = 0;
 
 	if (TradeWidget)
 	{

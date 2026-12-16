@@ -254,6 +254,12 @@ void AYogBuildPlayerController::CloseBuildMenu()
 	ReopenPortUnderPawn();
 }
 
+UYogItemBackpackComponent* AYogBuildPlayerController::GetActiveItemBackpack() const
+{
+	UYogItemBackpackComponent* Found = UYogItemBackpackComponent::FindOnPlayer(this, GetPawn());
+	return Found ? Found : ItemBackpack.Get();
+}
+
 bool AYogBuildPlayerController::IsItemBackpackOpen() const
 {
 	return ItemBackpackWidget && ItemBackpackWidget->IsInViewport();
@@ -285,7 +291,7 @@ void AYogBuildPlayerController::OpenItemBackpack()
 	// The full backpack screen replaces the port screen; both show the same backpack.
 	CloseAnyBuildingPort();
 
-	ItemBackpackWidget->SetContainer(ItemBackpack);
+	ItemBackpackWidget->SetContainer(GetActiveItemBackpack());
 	ItemBackpackWidget->AddToViewport(10);
 	SetBlockGameInput(true);
 }
@@ -340,7 +346,7 @@ void AYogBuildPlayerController::OpenBuildingPort(AYogBuildingBase* Building, EYo
 		return;
 	}
 
-	BuildingPortWidget->ShowPort(Building, Port, ItemBackpack);
+	BuildingPortWidget->ShowPort(Building, Port, GetActiveItemBackpack());
 	if (!BuildingPortWidget->IsInViewport())
 	{
 		BuildingPortWidget->AddToViewport(9);

@@ -18,6 +18,12 @@ enum class EYogTradeResult : uint8
 	TraderNoBudget,
 	TraderFull,
 	NoPlayer,
+	/** The player's side is worth less than the trader's side. */
+	OfferTooLow,
+	/** An offer grid has no free cell left. */
+	OfferFull,
+	/** The trader does not take this item (AllowedItems). */
+	NotAccepted,
 };
 
 /**
@@ -51,28 +57,55 @@ struct DEVKIT_API FYogTradePrice
 };
 
 /**
- * One deal as the panel shows it, and as it is settled on confirm. Receive is what the player takes
- * from the trader, Send is what the player puts in the sending grid. Net is Gold only: positive =
- * the player pays it, negative = the trader pays it. The two lists are kept apart; Net is never a
- * unit price.
+ * One deal as the panel shows it, and as it is settled on confirm. Each side puts items and Gold on
+ * the table, and everything has a value in Gold, so the deal is one comparison:
+ *   YourTotal  = SendValue    + YourGold     (your items, at what the trader pays for them, plus your Gold)
+ *   TheirTotal = ReceiveValue + TheirGold    (their items, at what you pay for them, plus their Gold)
+ * The deal goes through when YourTotal >= TheirTotal (the trader is not shortchanged) and both
+ * offers fit. A surplus is a gift to the trader.
  */
 USTRUCT(BlueprintType)
 struct DEVKIT_API FYogTradeDeal
 {
 	GENERATED_BODY()
 
+	/** Their offer: the items the player takes from the trader. */
 	UPROPERTY(BlueprintReadOnly, Category = "Trade")
 	TArray<FYogItemAmount> Receive;
 
+	/** Your offer: the items the player puts on the table. */
 	UPROPERTY(BlueprintReadOnly, Category = "Trade")
 	TArray<FYogItemAmount> Send;
 
+	/** Gold value of the items in Receive, at the buy prices. */
 	UPROPERTY(BlueprintReadOnly, Category = "Trade")
 	int32 ReceiveValue = 0;
 
+	/** Gold value of the items in Send, at the sell prices. */
 	UPROPERTY(BlueprintReadOnly, Category = "Trade")
 	int32 SendValue = 0;
 
+	/** Gold the player adds to their offer. */
+	UPROPERTY(BlueprintReadOnly, Category = "Trade")
+	int32 YourGold = 0;
+
+	/** Gold the trader adds to their offer. */
+	UPROPERTY(BlueprintReadOnly, Category = "Trade")
+	int32 TheirGold = 0;
+
+	/** SendValue + YourGold. */
+	UPROPERTY(BlueprintReadOnly, Category = "Trade")
+	int32 YourTotal = 0;
+
+	/** ReceiveValue + TheirGold. */
+	UPROPERTY(BlueprintReadOnly, Category = "Trade")
+	int32 TheirTotal = 0;
+
+	/** YourTotal - TheirTotal. Negative = the player's offer is short by that much; positive = a gift. */
+	UPROPERTY(BlueprintReadOnly, Category = "Trade")
+	int32 Surplus = 0;
+
+	/** Gold the player's wallet loses: YourGold - TheirGold. Negative = the player comes out ahead in Gold. */
 	UPROPERTY(BlueprintReadOnly, Category = "Trade")
 	int32 Net = 0;
 

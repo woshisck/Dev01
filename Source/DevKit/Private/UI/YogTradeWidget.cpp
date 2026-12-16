@@ -8,6 +8,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/SizeBox.h"
+#include "Components/SpinBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -23,9 +24,59 @@
 
 #define LOCTEXT_NAMESPACE "YogTradeWidget"
 
-static constexpr float Trade_TradeSlotSize = 40.f;
-static constexpr float Trade_BagSlotSize = 30.f;
-static constexpr float Trade_SummaryWidth = 330.f;
+static constexpr float Trade_GridSlotSize = 44.f;
+static constexpr float Trade_PanelWidth = 400.f;
+static constexpr float Trade_SwapSize = 64.f;
+
+static FLinearColor Trade_Hex(uint8 R, uint8 G, uint8 B, uint8 A = 255)
+{
+	return FLinearColor::FromSRGBColor(FColor(R, G, B, A));
+}
+
+static const FLinearColor Trade_BackFill = Trade_Hex(11, 12, 15, 245);
+static const FLinearColor Trade_ActionFill = Trade_Hex(17, 19, 24);
+static const FLinearColor Trade_YourFill = Trade_Hex(15, 24, 41);
+static const FLinearColor Trade_YourLine = Trade_Hex(47, 78, 128);
+static const FLinearColor Trade_TheirFill = Trade_Hex(15, 29, 15);
+static const FLinearColor Trade_TheirLine = Trade_Hex(53, 87, 47);
+static const FLinearColor Trade_TagFill = Trade_Hex(0, 0, 0, 110);
+static const FLinearColor Trade_ButtonFill = Trade_Hex(26, 29, 36);
+static const FLinearColor Trade_ConfirmFill = Trade_Hex(138, 106, 42);
+static const FLinearColor Trade_ConfirmText = Trade_Hex(255, 233, 184);
+static const FLinearColor Trade_Line = Trade_Hex(44, 47, 54);
+static const FLinearColor Trade_Blue = Trade_Hex(121, 166, 232);
+static const FLinearColor Trade_Green = Trade_Hex(127, 203, 110);
+static const FLinearColor Trade_Red = Trade_Hex(232, 112, 95);
+static const FLinearColor Trade_Gold = Trade_Hex(217, 179, 106);
+static const FLinearColor Trade_CoinFill = Trade_Hex(217, 168, 50);
+static const FLinearColor Trade_CoinLine = Trade_Hex(243, 210, 124);
+static const FLinearColor Trade_Dim = Trade_Hex(154, 148, 132);
+static const FLinearColor Trade_Text = Trade_Hex(232, 226, 210);
+
+static FSlateBrush Trade_RoundedBrush(const FLinearColor& Fill, const FLinearColor& Outline, float Radius)
+{
+	FSlateBrush Brush;
+	Brush.DrawAs = ESlateBrushDrawType::RoundedBox;
+	Brush.TintColor = FSlateColor(Fill);
+	Brush.OutlineSettings.RoundingType = ESlateBrushRoundingType::FixedRadius;
+	Brush.OutlineSettings.CornerRadii = FVector4(Radius, Radius, Radius, Radius);
+	Brush.OutlineSettings.Color = FSlateColor(Outline);
+	Brush.OutlineSettings.Width = 1.f;
+	return Brush;
+}
+
+namespace
+{
+	/** One row of a shelf: an item a side could still add to its offer. */
+	struct FTrade_ShelfEntry
+	{
+		FName Item;
+		/** -1 = unlimited. */
+		int32 Available = 0;
+		int32 Price = 0;
+		bool bEnabled = true;
+	};
+}
 
 static FText Trade_ItemName(const UObject* WorldContextObject, FName Item)
 {
@@ -44,6 +95,30 @@ static int32 Trade_PlayerGold(const UObject* WorldContextObject)
 	const UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
 	const UYogRunEconomySubsystem* Economy = GameInstance ? GameInstance->GetSubsystem<UYogRunEconomySubsystem>() : nullptr;
 	return Economy ? Economy->GetGold() : 0;
+}
+
+/** Sums a container's stacks per item, in first-seen order. */
+static void Trade_AddStacks(TArray<FTrade_ShelfEntry>& Entries, const UYogItemContainerComponent* Container)
+{
+	if (!Container)
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < Container->GetSlotCount(); ++Index)
+	{
+		const FYogItemStack Stack = Container->GetSlot(Index);
+		if (Stack.IsEmpty())
+		{
+			continue;
+		}
+		FTrade_ShelfEntry* Existing = Entries.FindByPredicate([&Stack](const FTrade_ShelfEntry& Entry) { return Entry.Item == Stack.Item; });
+		if (!Existing)
+		{
+			Existing = &Entries.AddDefaulted_GetRef();
+			Existing->Item = Stack.Item;
+		}
+		Existing->Available += Stack.Count;
+	}
 }
 
 void UYogTradeWidget::NativeOnInitialized()
@@ -96,24 +171,19 @@ void UYogTradeWidget::SetTrader(UYogTradeComponent* InTrader)
 	{
 		TitleLabel->SetText(InTrader->DisplayName.IsEmpty() ? LOCTEXT("DefaultTitle", "Trade") : InTrader->DisplayName);
 	}
-	if (StockGrid)
+	if (YourView.Grid)
 	{
-		StockGrid->SetSlotActivatedHandler(FYogSlotActivatedDelegate::CreateUObject(this, &UYogTradeWidget::HandleStockClicked));
-		StockGrid->SetContainer(InTrader);
-		StockGrid->SetTitle(LOCTEXT("StockTitle", "Their goods"));
-		StockGrid->SetHint(LOCTEXT("StockHint", "Click: add 1 to your order  |  Shift+click: add all  |  Right-click: take 1 back"));
+		YourView.Grid->SetSlotActivatedHandler(FYogSlotActivatedDelegate::CreateUObject(this, &UYogTradeWidget::HandleSendClicked));
+		YourView.Grid->SetContainer(InTrader->GetSendGrid());
+		YourView.Grid->SetTitle(LOCTEXT("YourItems", "Items"));
+		YourView.Grid->SetHint(LOCTEXT("YourHint", "Add items or Gold you want to offer. Click an item here to take it back."));
 	}
-	if (SendGrid)
+	if (TheirView.Grid)
 	{
-		SendGrid->SetContainer(InTrader->GetSendGrid());
-		SendGrid->SetTitle(LOCTEXT("SendTitle", "Your offer"));
-		SendGrid->SetHint(LOCTEXT("SendHint", "Drag items here from your bag to send them"));
-	}
-	if (BagGrid)
-	{
-		BagGrid->SetContainer(UYogItemBackpackComponent::GetPlayerBackpack(this));
-		BagGrid->SetTitle(LOCTEXT("BagTitle", "Your bag"));
-		BagGrid->SetHint(FText::GetEmpty());
+		TheirView.Grid->SetSlotActivatedHandler(FYogSlotActivatedDelegate::CreateUObject(this, &UYogTradeWidget::HandleReceiveClicked));
+		TheirView.Grid->SetContainer(InTrader->GetReceiveGrid());
+		TheirView.Grid->SetTitle(LOCTEXT("TheirItems", "Items"));
+		TheirView.Grid->SetHint(LOCTEXT("TheirHint", "Pick what you want from their goods. Click an item here to put it back."));
 	}
 }
 
@@ -128,9 +198,42 @@ UYogItemContainerComponent* UYogTradeWidget::GetSendContainer() const
 	return Owner ? Owner->GetSendGrid() : nullptr;
 }
 
+UYogItemContainerComponent* UYogTradeWidget::GetReceiveContainer() const
+{
+	const UYogTradeComponent* Owner = Trader.Get();
+	return Owner ? Owner->GetReceiveGrid() : nullptr;
+}
+
 void UYogTradeWidget::HandleTradeChanged()
 {
 	LastStatus = FText::GetEmpty();
+	Refresh();
+}
+
+void UYogTradeWidget::HandleYourGoldCommitted(float Value, ETextCommit::Type CommitMethod)
+{
+	if (bSyncingGold)
+	{
+		return;
+	}
+	if (UYogTradeComponent* Owner = Trader.Get())
+	{
+		Owner->SetYourGold(FMath::RoundToInt(Value));
+	}
+	// Also when the stored value did not change: the box may show an amount the clamp refused.
+	Refresh();
+}
+
+void UYogTradeWidget::HandleTheirGoldCommitted(float Value, ETextCommit::Type CommitMethod)
+{
+	if (bSyncingGold)
+	{
+		return;
+	}
+	if (UYogTradeComponent* Owner = Trader.Get())
+	{
+		Owner->SetTheirGold(FMath::RoundToInt(Value));
+	}
 	Refresh();
 }
 
@@ -145,7 +248,7 @@ void UYogTradeWidget::Refresh()
 	const int32 Gold = Trade_PlayerGold(this);
 	if (bFallbackLayout)
 	{
-		RebuildSummary(Deal, Gold);
+		RebuildDeal(Deal, Gold);
 	}
 	OnPanelRefreshed(Deal, Gold, LastStatus);
 }
@@ -167,7 +270,7 @@ void UYogTradeWidget::ClearOrder()
 {
 	if (UYogTradeComponent* Owner = Trader.Get())
 	{
-		Owner->ClearReceive();
+		Owner->ClearOffers();
 	}
 }
 
@@ -179,7 +282,7 @@ void UYogTradeWidget::ClosePanel()
 	}
 }
 
-void UYogTradeWidget::HandleStockClicked(UYogItemContainerComponent* Container, int32 SlotIndex, FKey Button, bool bShift)
+void UYogTradeWidget::HandleSendClicked(UYogItemContainerComponent* Container, int32 SlotIndex, FKey Button, bool bShift)
 {
 	UYogTradeComponent* Owner = Trader.Get();
 	if (!Owner || !Container)
@@ -187,22 +290,21 @@ void UYogTradeWidget::HandleStockClicked(UYogItemContainerComponent* Container, 
 		return;
 	}
 	const FYogItemStack Stack = Container->GetSlot(SlotIndex);
-	if (Stack.IsEmpty())
+	if (!Stack.IsEmpty())
+	{
+		Owner->RemoveFromSend(Stack.Item, bShift ? Stack.Count : 1);
+	}
+}
+
+void UYogTradeWidget::HandleReceiveClicked(UYogItemContainerComponent* Container, int32 SlotIndex, FKey Button, bool bShift)
+{
+	UYogTradeComponent* Owner = Trader.Get();
+	if (!Owner || !Container)
 	{
 		return;
 	}
-
-	if (Button == EKeys::LeftMouseButton)
-	{
-		const int32 Added = Owner->AddToReceive(Stack.Item, bShift ? Stack.Count : 1);
-		if (Added <= 0)
-		{
-			LastStatus = UYogTradeComponent::DescribeResult(
-				Owner->GetBuyPrice(Stack.Item) <= 0 && !Owner->bUnpricedItemsFree ? EYogTradeResult::NotForSale : EYogTradeResult::OutOfStock);
-			Refresh();
-		}
-	}
-	else if (Button == EKeys::RightMouseButton)
+	const FYogItemStack Stack = Container->GetSlot(SlotIndex);
+	if (!Stack.IsEmpty())
 	{
 		Owner->RemoveFromReceive(Stack.Item, bShift ? Stack.Count : 1);
 	}
@@ -221,13 +323,20 @@ UYogItemContainerWidget* UYogTradeWidget::MakeGrid(float SlotSize)
 	return Grid;
 }
 
-UTextBlock* UYogTradeWidget::AddLabel(UVerticalBox* Box, const FText& Text, const FLinearColor& Color)
+UTextBlock* UYogTradeWidget::MakeText(const FText& Text, const FLinearColor& Color, int32 FontSize, bool bBold)
 {
 	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	Label->SetText(Text);
 	Label->SetColorAndOpacity(FSlateColor(Color));
+	Label->SetFont(FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", FontSize));
+	return Label;
+}
+
+UTextBlock* UYogTradeWidget::AddLabel(UVerticalBox* Box, const FText& Text, const FLinearColor& Color, int32 FontSize)
+{
+	UTextBlock* Label = MakeText(Text, Color, FontSize);
 	Label->SetAutoWrapText(true);
-	Label->SetWrapTextAt(Trade_SummaryWidth - 20.f);
+	Label->SetWrapTextAt(Trade_PanelWidth - 60.f);
 	if (UVerticalBoxSlot* RowSlot = Box->AddChildToVerticalBox(Label))
 	{
 		RowSlot->SetPadding(FMargin(0.f, 2.f));
@@ -235,20 +344,194 @@ UTextBlock* UYogTradeWidget::AddLabel(UVerticalBox* Box, const FText& Text, cons
 	return Label;
 }
 
-UButton* UYogTradeWidget::MakeButton(const FText& Caption, TFunction<void()> Callback, bool bFixed)
+UButton* UYogTradeWidget::MakeButton(const FText& Caption, TFunction<void()> Callback, TArray<TObjectPtr<UYogUiClickProxy>>& Store)
 {
-	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Label->SetText(Caption);
-
 	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-	Button->SetBackgroundColor(FLinearColor(0.08f, 0.08f, 0.12f, 1.f));
-	Button->SetContent(Label);
+	Button->SetBackgroundColor(Trade_ButtonFill);
+	Button->SetContent(MakeText(Caption, Trade_Text, 12));
 
 	UYogUiClickProxy* Proxy = NewObject<UYogUiClickProxy>(this);
 	Proxy->Callback = MoveTemp(Callback);
 	Button->OnClicked.AddDynamic(Proxy, &UYogUiClickProxy::HandleClicked);
-	(bFixed ? ButtonProxies : RowProxies).Add(Proxy);
+	Store.Add(Proxy);
 	return Button;
+}
+
+USizeBox* UYogTradeWidget::MakePanel(float MinWidth, const FLinearColor& Fill, const FLinearColor& Outline,
+	UTextBlock*& OutTitle, UTextBlock*& OutTag, UVerticalBox*& OutBody)
+{
+	USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	Size->SetMinDesiredWidth(MinWidth);
+
+	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Frame->SetBrush(Trade_RoundedBrush(Fill, Outline, 6.f));
+	Frame->SetPadding(FMargin(0.f));
+	Size->SetContent(Frame);
+
+	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	Frame->SetContent(Column);
+
+	UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	if (UVerticalBoxSlot* HeaderSlot = Column->AddChildToVerticalBox(Header))
+	{
+		HeaderSlot->SetPadding(FMargin(18.f, 12.f));
+	}
+
+	OutTitle = MakeText(FText::GetEmpty(), Trade_Text, 16, true);
+	if (UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(OutTitle))
+	{
+		TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TitleSlot->SetVerticalAlignment(VAlign_Center);
+	}
+
+	UBorder* TagFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	TagFrame->SetBrush(Trade_RoundedBrush(Trade_TagFill, FLinearColor::Transparent, 4.f));
+	TagFrame->SetPadding(FMargin(8.f, 3.f));
+	OutTag = MakeText(FText::GetEmpty(), Trade_Dim, 11);
+	TagFrame->SetContent(OutTag);
+	if (UHorizontalBoxSlot* TagSlot = Header->AddChildToHorizontalBox(TagFrame))
+	{
+		TagSlot->SetVerticalAlignment(VAlign_Center);
+	}
+
+	USizeBox* Separator = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	Separator->SetHeightOverride(1.f);
+	UBorder* SeparatorLine = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	SeparatorLine->SetBrushColor(Outline);
+	Separator->SetContent(SeparatorLine);
+	Column->AddChildToVerticalBox(Separator);
+
+	OutBody = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	if (UVerticalBoxSlot* BodySlot = Column->AddChildToVerticalBox(OutBody))
+	{
+		BodySlot->SetPadding(FMargin(14.f, 12.f));
+	}
+	return Size;
+}
+
+USizeBox* UYogTradeWidget::BuildOfferPanel(bool bYours)
+{
+	FYogTradeOfferView& View = bYours ? YourView : TheirView;
+	const FLinearColor Accent = bYours ? Trade_Blue : Trade_Green;
+	const TWeakObjectPtr<UYogTradeWidget> WeakThis(this);
+
+	UTextBlock* Title = nullptr;
+	UTextBlock* Tag = nullptr;
+	UVerticalBox* Body = nullptr;
+	USizeBox* Panel = MakePanel(Trade_PanelWidth, bYours ? Trade_YourFill : Trade_TheirFill, bYours ? Trade_YourLine : Trade_TheirLine,
+		Title, Tag, Body);
+	Title->SetText(bYours ? LOCTEXT("YourOffer", "YOUR OFFER") : LOCTEXT("TheirOffer", "THEIR OFFER"));
+	Title->SetColorAndOpacity(FSlateColor(Accent));
+	View.TagLabel = Tag;
+
+	View.Grid = MakeGrid(Trade_GridSlotSize);
+	if (View.Grid)
+	{
+		if (UVerticalBoxSlot* GridSlot = Body->AddChildToVerticalBox(View.Grid))
+		{
+			GridSlot->SetHorizontalAlignment(HAlign_Center);
+		}
+	}
+
+	// Gold: a coin, a label and a stepper.
+	UHorizontalBox* GoldRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	if (UVerticalBoxSlot* GoldSlot = Body->AddChildToVerticalBox(GoldRow))
+	{
+		GoldSlot->SetPadding(FMargin(4.f, 12.f, 4.f, 4.f));
+	}
+
+	USizeBox* CoinSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	CoinSize->SetWidthOverride(30.f);
+	CoinSize->SetHeightOverride(30.f);
+	UBorder* Coin = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Coin->SetBrush(Trade_RoundedBrush(Trade_CoinFill, Trade_CoinLine, 15.f));
+	CoinSize->SetContent(Coin);
+	if (UHorizontalBoxSlot* CoinSlot = GoldRow->AddChildToHorizontalBox(CoinSize))
+	{
+		CoinSlot->SetVerticalAlignment(VAlign_Center);
+		CoinSlot->SetPadding(FMargin(0.f, 0.f, 12.f, 0.f));
+	}
+
+	UVerticalBox* GoldColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	GoldRow->AddChildToHorizontalBox(GoldColumn);
+	GoldColumn->AddChildToVerticalBox(MakeText(bYours ? LOCTEXT("YouAddGold", "YOU ADD GOLD") : LOCTEXT("TheyAddGold", "THEY ADD GOLD"), Trade_Dim, 10));
+
+	UHorizontalBox* Stepper = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	GoldColumn->AddChildToVerticalBox(Stepper);
+
+	const auto AddStep = [this, &Stepper, WeakThis, bYours](const FText& Caption, int32 Delta)
+	{
+		UButton* Step = MakeButton(Caption,
+			[WeakThis, bYours, Delta]()
+			{
+				const UYogTradeWidget* Widget = WeakThis.Get();
+				UYogTradeComponent* Trade = Widget ? Widget->Trader.Get() : nullptr;
+				if (!Trade)
+				{
+					return;
+				}
+				if (bYours)
+				{
+					Trade->SetYourGold(Trade->GetYourGold() + Delta);
+				}
+				else
+				{
+					Trade->SetTheirGold(Trade->GetTheirGold() + Delta);
+				}
+			}, ButtonProxies);
+		Stepper->AddChildToHorizontalBox(Step);
+	};
+
+	AddStep(LOCTEXT("StepMinus10", "-10"), -10);
+	AddStep(LOCTEXT("StepMinus1", "-"), -1);
+
+	View.GoldSpin = WidgetTree->ConstructWidget<USpinBox>(USpinBox::StaticClass());
+	View.GoldSpin->SetMinValue(0.f);
+	View.GoldSpin->SetMaxValue(0.f);
+	View.GoldSpin->SetDelta(1.f);
+	View.GoldSpin->SetMinFractionalDigits(0);
+	View.GoldSpin->SetMaxFractionalDigits(0);
+	View.GoldSpin->SetEnableSlider(false);
+	View.GoldSpin->SetJustification(ETextJustify::Center);
+	View.GoldSpin->SetMinDesiredWidth(80.f);
+	if (bYours)
+	{
+		View.GoldSpin->OnValueCommitted.AddDynamic(this, &UYogTradeWidget::HandleYourGoldCommitted);
+	}
+	else
+	{
+		View.GoldSpin->OnValueCommitted.AddDynamic(this, &UYogTradeWidget::HandleTheirGoldCommitted);
+	}
+	Stepper->AddChildToHorizontalBox(View.GoldSpin);
+
+	AddStep(LOCTEXT("StepPlus1", "+"), 1);
+	AddStep(LOCTEXT("StepPlus10", "+10"), 10);
+
+	// Total value.
+	UHorizontalBox* TotalRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	if (UVerticalBoxSlot* TotalSlot = Body->AddChildToVerticalBox(TotalRow))
+	{
+		TotalSlot->SetPadding(FMargin(4.f, 10.f, 4.f, 4.f));
+	}
+	if (UHorizontalBoxSlot* TotalNameSlot = TotalRow->AddChildToHorizontalBox(MakeText(LOCTEXT("TotalValue", "TOTAL VALUE"), Trade_Dim, 12)))
+	{
+		TotalNameSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TotalNameSlot->SetVerticalAlignment(VAlign_Center);
+	}
+	View.TotalLabel = MakeText(FText::GetEmpty(), Trade_Text, 20, true);
+	TotalRow->AddChildToHorizontalBox(View.TotalLabel);
+
+	// Shelf: what this side could still add.
+	UVerticalBox* ShelfSection = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	if (UVerticalBoxSlot* ShelfSlot = Body->AddChildToVerticalBox(ShelfSection))
+	{
+		ShelfSlot->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
+	}
+	AddLabel(ShelfSection, bYours ? LOCTEXT("YourShelf", "From your bag  (click to add 1)") : LOCTEXT("TheirShelf", "From their goods  (click to add 1)"),
+		Trade_Dim, 10);
+	View.ShelfBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	ShelfSection->AddChildToVerticalBox(View.ShelfBox);
+	return Panel;
 }
 
 void UYogTradeWidget::BuildFallbackLayout()
@@ -264,8 +547,8 @@ void UYogTradeWidget::BuildFallbackLayout()
 	// One solid backing under every grid, so a stack released in a gap counts as dropped on the UI
 	// (kept) rather than on the world (thrown on the ground).
 	UBorder* Backing = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TradeBacking"));
-	Backing->SetBrushColor(FLinearColor(0.02f, 0.02f, 0.04f, 0.94f));
-	Backing->SetPadding(FMargin(16.f));
+	Backing->SetBrush(Trade_RoundedBrush(Trade_BackFill, Trade_Line, 10.f));
+	Backing->SetPadding(FMargin(20.f));
 	Backing->SetVisibility(ESlateVisibility::Visible);
 	if (UCanvasPanelSlot* BackingSlot = Canvas->AddChildToCanvas(Backing))
 	{
@@ -278,248 +561,410 @@ void UYogTradeWidget::BuildFallbackLayout()
 	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TradeContent"));
 	Backing->SetContent(Content);
 
-	TitleLabel = AddLabel(Content, LOCTEXT("DefaultTitle", "Trade"), FLinearColor(1.f, 0.85f, 0.45f, 1.f));
-	TitleLabel->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 16));
-	GoldLabel = AddLabel(Content, FText::GetEmpty(), FLinearColor(1.f, 0.85f, 0.45f, 1.f));
-
-	UHorizontalBox* TopRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TradeTopRow"));
-	if (UVerticalBoxSlot* TopSlot = Content->AddChildToVerticalBox(TopRow))
+	TitleLabel = MakeText(LOCTEXT("DefaultTitle", "Trade"), Trade_Gold, 22, true);
+	if (UVerticalBoxSlot* TitleSlot = Content->AddChildToVerticalBox(TitleLabel))
 	{
-		TopSlot->SetPadding(FMargin(0.f, 6.f));
+		TitleSlot->SetPadding(FMargin(4.f, 0.f, 0.f, 14.f));
 	}
 
-	StockGrid = MakeGrid(Trade_TradeSlotSize);
-	if (StockGrid)
+	// The two offers, with the deal verdict between them.
+	UHorizontalBox* Offers = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TradeOffers"));
+	Content->AddChildToVerticalBox(Offers);
+
+	if (UHorizontalBoxSlot* YourSlot = Offers->AddChildToHorizontalBox(BuildOfferPanel(true)))
 	{
-		if (UHorizontalBoxSlot* StockSlot = TopRow->AddChildToHorizontalBox(StockGrid))
-		{
-			StockSlot->SetVerticalAlignment(VAlign_Top);
-			StockSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
-		}
-	}
-	SendGrid = MakeGrid(Trade_TradeSlotSize);
-	if (SendGrid)
-	{
-		if (UHorizontalBoxSlot* SendSlot = TopRow->AddChildToHorizontalBox(SendGrid))
-		{
-			SendSlot->SetVerticalAlignment(VAlign_Top);
-			SendSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
-		}
+		YourSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		YourSlot->SetVerticalAlignment(VAlign_Top);
 	}
 
-	USizeBox* SummarySize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("TradeSummarySize"));
-	SummarySize->SetMinDesiredWidth(Trade_SummaryWidth);
-	SummaryBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TradeSummary"));
-	SummarySize->SetContent(SummaryBox);
-	if (UHorizontalBoxSlot* SummarySlot = TopRow->AddChildToHorizontalBox(SummarySize))
+	USizeBox* SwapSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	SwapSize->SetWidthOverride(Trade_SwapSize);
+	SwapSize->SetHeightOverride(Trade_SwapSize);
+	SwapFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	SwapFrame->SetBrush(Trade_RoundedBrush(Trade_ActionFill, Trade_Dim, Trade_SwapSize * 0.5f));
+	SwapFrame->SetHorizontalAlignment(HAlign_Center);
+	SwapFrame->SetVerticalAlignment(VAlign_Center);
+	SwapLabel = MakeText(LOCTEXT("SwapGlyph", "<>"), Trade_Dim, 20, true);
+	SwapFrame->SetContent(SwapLabel);
+	SwapSize->SetContent(SwapFrame);
+	if (UHorizontalBoxSlot* SwapSlot = Offers->AddChildToHorizontalBox(SwapSize))
 	{
-		SummarySlot->SetVerticalAlignment(VAlign_Top);
+		SwapSlot->SetVerticalAlignment(VAlign_Center);
+		SwapSlot->SetPadding(FMargin(14.f, 0.f));
 	}
 
-	BagGrid = MakeGrid(Trade_BagSlotSize);
-	if (BagGrid)
+	if (UHorizontalBoxSlot* TheirSlot = Offers->AddChildToHorizontalBox(BuildOfferPanel(false)))
 	{
-		if (UVerticalBoxSlot* BagSlot = Content->AddChildToVerticalBox(BagGrid))
-		{
-			BagSlot->SetHorizontalAlignment(HAlign_Left);
-		}
+		TheirSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TheirSlot->SetVerticalAlignment(VAlign_Top);
+	}
+
+	// Below: what changes hands, then the verdict and the buttons.
+	UHorizontalBox* Bottom = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TradeBottom"));
+	if (UVerticalBoxSlot* BottomSlot = Content->AddChildToVerticalBox(Bottom))
+	{
+		BottomSlot->SetPadding(FMargin(0.f, 16.f, 0.f, 0.f));
+	}
+
+	USizeBox* SummarySize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	SummarySize->SetMinDesiredWidth(Trade_PanelWidth);
+	UBorder* SummaryFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	SummaryFrame->SetBrush(Trade_RoundedBrush(Trade_ActionFill, Trade_Line, 6.f));
+	SummaryFrame->SetPadding(FMargin(16.f, 12.f));
+	SummarySize->SetContent(SummaryFrame);
+	UHorizontalBox* SummaryRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	SummaryFrame->SetContent(SummaryRow);
+	if (UHorizontalBoxSlot* SummarySlot = Bottom->AddChildToHorizontalBox(SummarySize))
+	{
+		SummarySlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		SummarySlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	UVerticalBox* ReceiveColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	ReceiveColumn->AddChildToVerticalBox(MakeText(LOCTEXT("YouReceive", "YOU WILL RECEIVE"), Trade_Green, 13, true));
+	ReceiveLinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	ReceiveColumn->AddChildToVerticalBox(ReceiveLinesBox);
+	if (UHorizontalBoxSlot* ReceiveSlot = SummaryRow->AddChildToHorizontalBox(ReceiveColumn))
+	{
+		ReceiveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
+
+	UVerticalBox* GiveColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	GiveColumn->AddChildToVerticalBox(MakeText(LOCTEXT("YouGive", "YOU WILL GIVE"), Trade_Red, 13, true));
+	GiveLinesBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	GiveColumn->AddChildToVerticalBox(GiveLinesBox);
+	if (UHorizontalBoxSlot* GiveSlot = SummaryRow->AddChildToHorizontalBox(GiveColumn))
+	{
+		GiveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		GiveSlot->SetPadding(FMargin(16.f, 0.f, 0.f, 0.f));
+	}
+
+	// Keeps the two bottom boxes aligned with the two offer panels above them.
+	USizeBox* BottomGap = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	BottomGap->SetWidthOverride(Trade_SwapSize + 28.f);
+	Bottom->AddChildToHorizontalBox(BottomGap);
+
+	USizeBox* ActionSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+	ActionSize->SetMinDesiredWidth(Trade_PanelWidth);
+	UBorder* ActionFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+	ActionFrame->SetBrush(Trade_RoundedBrush(Trade_ActionFill, Trade_Line, 6.f));
+	ActionFrame->SetPadding(FMargin(16.f, 12.f));
+	ActionSize->SetContent(ActionFrame);
+	UVerticalBox* ActionColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+	ActionFrame->SetContent(ActionColumn);
+	if (UHorizontalBoxSlot* ActionSlot = Bottom->AddChildToHorizontalBox(ActionSize))
+	{
+		ActionSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		ActionSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	VerdictLabel = MakeText(FText::GetEmpty(), Trade_Dim, 12);
+	VerdictLabel->SetAutoWrapText(true);
+	VerdictLabel->SetWrapTextAt(Trade_PanelWidth - 70.f);
+	if (UVerticalBoxSlot* VerdictSlot = ActionColumn->AddChildToVerticalBox(VerdictLabel))
+	{
+		VerdictSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 8.f));
 	}
 
 	UHorizontalBox* ButtonRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TradeButtons"));
-	if (UVerticalBoxSlot* ButtonRowSlot = Content->AddChildToVerticalBox(ButtonRow))
-	{
-		ButtonRowSlot->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
-	}
+	ActionColumn->AddChildToVerticalBox(ButtonRow);
 
 	const TWeakObjectPtr<UYogTradeWidget> WeakThis(this);
-	ConfirmButton = MakeButton(LOCTEXT("Confirm", "Confirm deal"),
-		[WeakThis]()
-		{
-			if (UYogTradeWidget* Widget = WeakThis.Get())
-			{
-				Widget->ConfirmDeal();
-			}
-		}, true);
-	UButton* ClearButton = MakeButton(LOCTEXT("ClearOrder", "Clear order"),
-		[WeakThis]()
-		{
-			if (UYogTradeWidget* Widget = WeakThis.Get())
-			{
-				Widget->ClearOrder();
-			}
-		}, true);
-	UButton* CloseButton = MakeButton(LOCTEXT("Close", "Cancel and close"),
+	UButton* CancelButton = MakeButton(LOCTEXT("Cancel", "CANCEL"),
 		[WeakThis]()
 		{
 			if (UYogTradeWidget* Widget = WeakThis.Get())
 			{
 				Widget->ClosePanel();
 			}
-		}, true);
-	for (UButton* Button : { ConfirmButton.Get(), ClearButton, CloseButton })
-	{
-		if (UHorizontalBoxSlot* ButtonSlot = ButtonRow->AddChildToHorizontalBox(Button))
+		}, ButtonProxies);
+	ConfirmButton = MakeButton(LOCTEXT("Confirm", "CONFIRM TRADE"),
+		[WeakThis]()
 		{
-			ButtonSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
-		}
+			if (UYogTradeWidget* Widget = WeakThis.Get())
+			{
+				Widget->ConfirmDeal();
+			}
+		}, ButtonProxies);
+	ConfirmButton->SetBackgroundColor(Trade_ConfirmFill);
+	if (UTextBlock* ConfirmLabel = Cast<UTextBlock>(ConfirmButton->GetContent()))
+	{
+		ConfirmLabel->SetColorAndOpacity(FSlateColor(Trade_ConfirmText));
+		ConfirmLabel->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 13));
 	}
+	if (UHorizontalBoxSlot* CancelSlot = ButtonRow->AddChildToHorizontalBox(CancelButton))
+	{
+		CancelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		CancelSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		CancelSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+	if (UHorizontalBoxSlot* ConfirmSlot = ButtonRow->AddChildToHorizontalBox(ConfirmButton))
+	{
+		ConfirmSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		ConfirmSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+
+	AddLabel(ActionColumn, LOCTEXT("FinalNote", "Trade is final and cannot be undone."), Trade_Dim, 10);
 
 	bFallbackLayout = true;
 }
 
-void UYogTradeWidget::RebuildSummary(const FYogTradeDeal& Deal, int32 PlayerGold)
+void UYogTradeWidget::RebuildShelf(bool bYours)
 {
-	if (!SummaryBox || !WidgetTree)
-	{
-		return;
-	}
+	FYogTradeOfferView& View = bYours ? YourView : TheirView;
 	const UYogTradeComponent* Owner = Trader.Get();
-	if (!Owner)
+	if (!View.ShelfBox || !WidgetTree || !Owner)
 	{
 		return;
 	}
+	View.ShelfBox->ClearChildren();
 
-	SummaryBox->ClearChildren();
-	RowProxies.Reset();
-
-	const FLinearColor Gold(1.f, 0.85f, 0.45f, 1.f);
-	const FLinearColor Grey(0.7f, 0.7f, 0.72f, 1.f);
-	const FLinearColor White(0.95f, 0.95f, 0.95f, 1.f);
-	const FLinearColor Warn(1.f, 0.55f, 0.45f, 1.f);
-	const TWeakObjectPtr<UYogTradeWidget> WeakThis(this);
-	const TWeakObjectPtr<UYogTradeComponent> WeakOwner = Trader;
-
-	if (GoldLabel)
+	TArray<FTrade_ShelfEntry> Entries;
+	if (bYours)
 	{
-		FText GoldText = FText::Format(LOCTEXT("PlayerGold", "Your Gold: {0}"), FText::AsNumber(PlayerGold));
-		if (Owner->GetBudget() >= 0)
+		// Items you already put on the table left the bag, so the bag count is what is still free to add.
+		Trade_AddStacks(Entries, UYogItemBackpackComponent::GetPlayerBackpack(this));
+		for (FTrade_ShelfEntry& Entry : Entries)
 		{
-			GoldText = FText::Format(LOCTEXT("GoldAndCash", "{0}     Their cash: {1}"), GoldText, FText::AsNumber(Owner->GetBudget()));
+			Entry.Price = Owner->GetSellPrice(Entry.Item);
+			Entry.bEnabled = Owner->AllowedItems.IsEmpty() || Owner->AllowedItems.Contains(Entry.Item);
 		}
-		GoldLabel->SetText(GoldText);
 	}
-
-	// Price list, with a +1 button so unlimited-stock rows (which have no cell in the grid) can be ordered too.
-	if (!Owner->PriceList.IsEmpty())
+	else
 	{
-		AddLabel(SummaryBox, LOCTEXT("PricesHeader", "Prices"), Gold);
+		Trade_AddStacks(Entries, Owner);
 		for (const FYogTradePrice& Price : Owner->PriceList)
 		{
-			const FName Item = Price.Item;
-			const int32 Stock = Owner->GetStock(Item);
-			FText Line = Trade_ItemName(this, Item);
-			if (Price.BuyPrice > 0)
+			if (!Price.bUnlimitedStock)
 			{
-				const FText StockText = Stock < 0 ? LOCTEXT("StockUnlimited", "unlimited") : FText::AsNumber(Stock);
-				Line = FText::Format(LOCTEXT("PriceBuy", "{0}   you pay {1}  (stock {2})"), Line, FText::AsNumber(Price.BuyPrice), StockText);
+				continue;
 			}
-			if (Price.SellPrice > 0)
+			FTrade_ShelfEntry* Existing = Entries.FindByPredicate([&Price](const FTrade_ShelfEntry& Entry) { return Entry.Item == Price.Item; });
+			if (!Existing)
 			{
-				Line = FText::Format(LOCTEXT("PriceSell", "{0}   they pay {1}"), Line, FText::AsNumber(Price.SellPrice));
+				Existing = &Entries.AddDefaulted_GetRef();
+				Existing->Item = Price.Item;
 			}
-
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			SummaryBox->AddChildToVerticalBox(Row);
-			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-			Label->SetText(Line);
-			Label->SetColorAndOpacity(FSlateColor(Grey));
-			Label->SetAutoWrapText(true);
-			Label->SetWrapTextAt(Trade_SummaryWidth - 70.f);
-			if (UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label))
+			Existing->Available = -1;
+		}
+		for (FTrade_ShelfEntry& Entry : Entries)
+		{
+			if (Entry.Available >= 0)
 			{
-				LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-				LabelSlot->SetVerticalAlignment(VAlign_Center);
+				Entry.Available -= Owner->GetReceiveCount(Entry.Item);
 			}
-			if (Price.BuyPrice > 0)
-			{
-				UButton* AddButton = MakeButton(LOCTEXT("Add1", "+1"),
-					[WeakThis, WeakOwner, Item]()
-					{
-						UYogTradeWidget* Widget = WeakThis.Get();
-						UYogTradeComponent* Trade = WeakOwner.Get();
-						if (Widget && Trade && Trade->AddToReceive(Item, 1) <= 0)
-						{
-							Widget->LastStatus = UYogTradeComponent::DescribeResult(EYogTradeResult::OutOfStock);
-							Widget->Refresh();
-						}
-					}, false);
-				if (UHorizontalBoxSlot* ButtonSlot = Row->AddChildToHorizontalBox(AddButton))
-				{
-					ButtonSlot->SetPadding(FMargin(4.f, 0.f));
-				}
-			}
+			Entry.Price = Owner->GetBuyPrice(Entry.Item);
+			Entry.bEnabled = Entry.Price > 0 || Owner->bUnpricedItemsFree;
 		}
 	}
 
-	AddLabel(SummaryBox, LOCTEXT("ReceiveHeader", "You receive"), Gold);
-	if (Deal.Receive.IsEmpty())
+	const TWeakObjectPtr<UYogTradeWidget> WeakThis(this);
+	const TWeakObjectPtr<UYogTradeComponent> WeakOwner = Trader;
+	bool bAny = false;
+	for (const FTrade_ShelfEntry& Entry : Entries)
 	{
-		AddLabel(SummaryBox, LOCTEXT("None", "(nothing)"), Grey);
-	}
-	for (const FYogItemAmount& Line : Deal.Receive)
-	{
-		const FName Item = Line.Item;
+		if (Entry.Available == 0)
+		{
+			continue;
+		}
+		bAny = true;
+
+		const FName Item = Entry.Item;
+		const int32 Available = Entry.Available;
+		const auto MakeAdd = [WeakThis, WeakOwner, bYours, Item](int32 Count)
+		{
+			return [WeakThis, WeakOwner, bYours, Item, Count]()
+			{
+				UYogTradeWidget* Widget = WeakThis.Get();
+				UYogTradeComponent* Trade = WeakOwner.Get();
+				if (!Widget || !Trade)
+				{
+					return;
+				}
+				const int32 Added = bYours ? Trade->AddToSend(Item, Count) : Trade->AddToReceive(Item, Count);
+				if (Added <= 0)
+				{
+					Widget->LastStatus = UYogTradeComponent::DescribeResult(EYogTradeResult::OfferFull);
+					Widget->Refresh();
+				}
+			};
+		};
+
 		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		SummaryBox->AddChildToVerticalBox(Row);
-
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		Label->SetText(FText::Format(LOCTEXT("ReceiveLine", "{0} x{1}  =  {2} Gold"),
-			Trade_ItemName(this, Item), FText::AsNumber(Line.Count),
-			FText::AsNumber(static_cast<int64>(Owner->GetBuyPrice(Item)) * Line.Count)));
-		Label->SetColorAndOpacity(FSlateColor(White));
-		if (UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label))
+		if (UVerticalBoxSlot* RowSlot = View.ShelfBox->AddChildToVerticalBox(Row))
 		{
-			LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			LabelSlot->SetVerticalAlignment(VAlign_Center);
+			RowSlot->SetPadding(FMargin(0.f, 2.f));
 		}
-		UButton* RemoveButton = MakeButton(LOCTEXT("Remove1", "-1"),
-			[WeakOwner, Item]()
-			{
-				if (UYogTradeComponent* Trade = WeakOwner.Get())
-				{
-					Trade->RemoveFromReceive(Item, 1);
-				}
-			}, false);
-		if (UHorizontalBoxSlot* ButtonSlot = Row->AddChildToHorizontalBox(RemoveButton))
+
+		const FText Caption = Available < 0
+			? FText::Format(LOCTEXT("ShelfUnlimited", "{0}  (unlimited)"), Trade_ItemName(this, Item))
+			: FText::Format(LOCTEXT("ShelfCount", "{0}  x{1}"), Trade_ItemName(this, Item), FText::AsNumber(Available));
+		UButton* Chip = MakeButton(Caption, MakeAdd(1), ShelfProxies);
+		Chip->SetIsEnabled(Entry.bEnabled);
+		if (UHorizontalBoxSlot* ChipSlot = Row->AddChildToHorizontalBox(Chip))
 		{
-			ButtonSlot->SetPadding(FMargin(4.f, 0.f));
+			ChipSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			ChipSlot->SetHorizontalAlignment(HAlign_Fill);
+		}
+
+		FText PriceText;
+		if (!Entry.bEnabled)
+		{
+			PriceText = bYours ? LOCTEXT("NotAccepted", "not accepted") : LOCTEXT("NotForSale", "not for sale");
+		}
+		else if (Entry.Price > 0)
+		{
+			PriceText = FText::Format(LOCTEXT("ShelfPrice", "{0} Gold"), FText::AsNumber(Entry.Price));
+		}
+		else
+		{
+			PriceText = bYours ? LOCTEXT("PriceGift", "gift") : LOCTEXT("PriceFree", "free");
+		}
+		if (UHorizontalBoxSlot* PriceSlot = Row->AddChildToHorizontalBox(MakeText(PriceText, Trade_Gold, 11)))
+		{
+			PriceSlot->SetVerticalAlignment(VAlign_Center);
+			PriceSlot->SetPadding(FMargin(8.f, 0.f));
+		}
+
+		if (Available > 1 && Entry.bEnabled)
+		{
+			Row->AddChildToHorizontalBox(MakeButton(LOCTEXT("ShelfAll", "All"), MakeAdd(Available), ShelfProxies));
 		}
 	}
 
-	AddLabel(SummaryBox, LOCTEXT("SendHeader", "You send"), Gold);
-	if (Deal.Send.IsEmpty())
+	if (!bAny)
 	{
-		AddLabel(SummaryBox, LOCTEXT("None", "(nothing)"), Grey);
+		AddLabel(View.ShelfBox, bYours ? LOCTEXT("YourShelfEmpty", "Nothing left to offer.") : LOCTEXT("TheirShelfEmpty", "Nothing left to take."),
+			Trade_Dim, 11);
 	}
-	for (const FYogItemAmount& Line : Deal.Send)
+}
+
+void UYogTradeWidget::RebuildSummary(const FYogTradeDeal& Deal)
+{
+	if (!ReceiveLinesBox || !GiveLinesBox || !WidgetTree)
 	{
-		AddLabel(SummaryBox,
-			FText::Format(LOCTEXT("SendLine", "{0} x{1}  =  {2} Gold"),
-				Trade_ItemName(this, Line.Item), FText::AsNumber(Line.Count),
-				FText::AsNumber(static_cast<int64>(Owner->GetSellPrice(Line.Item)) * Line.Count)),
-			White);
+		return;
+	}
+	ReceiveLinesBox->ClearChildren();
+	GiveLinesBox->ClearChildren();
+
+	const auto Fill = [this](UVerticalBox* Box, const TArray<FYogItemAmount>& Lines, int32 GoldAmount)
+	{
+		for (const FYogItemAmount& Line : Lines)
+		{
+			AddLabel(Box, FText::Format(LOCTEXT("SummaryLine", "{0} x{1}"), Trade_ItemName(this, Line.Item), FText::AsNumber(Line.Count)), Trade_Text, 12);
+		}
+		if (GoldAmount > 0)
+		{
+			AddLabel(Box, FText::Format(LOCTEXT("SummaryGold", "{0} Gold"), FText::AsNumber(GoldAmount)), Trade_Gold, 12);
+		}
+		if (Lines.IsEmpty() && GoldAmount <= 0)
+		{
+			AddLabel(Box, LOCTEXT("SummaryNone", "-"), Trade_Dim, 12);
+		}
+	};
+	Fill(ReceiveLinesBox, Deal.Receive, Deal.TheirGold);
+	Fill(GiveLinesBox, Deal.Send, Deal.YourGold);
+}
+
+void UYogTradeWidget::RebuildDeal(const FYogTradeDeal& Deal, int32 PlayerGold)
+{
+	const UYogTradeComponent* Owner = Trader.Get();
+	if (!Owner || !WidgetTree)
+	{
+		return;
 	}
 
-	FText NetText = LOCTEXT("NetEven", "Even: no Gold changes hands");
-	if (Deal.Net > 0)
+	if (YourView.TagLabel)
 	{
-		NetText = FText::Format(LOCTEXT("NetPay", "You pay {0} Gold"), FText::AsNumber(Deal.Net));
+		YourView.TagLabel->SetText(FText::Format(LOCTEXT("YourGoldTag", "Gold {0}"), FText::AsNumber(PlayerGold)));
 	}
-	else if (Deal.Net < 0)
+	if (TheirView.TagLabel)
 	{
-		NetText = FText::Format(LOCTEXT("NetReceive", "They pay you {0} Gold"), FText::AsNumber(-Deal.Net));
+		TheirView.TagLabel->SetText(Owner->GetBudget() >= 0
+			? FText::Format(LOCTEXT("TheirCashTag", "Cash {0}"), FText::AsNumber(Owner->GetBudget()))
+			: LOCTEXT("TheirOpenTag", "Open"));
 	}
-	AddLabel(SummaryBox, NetText, Gold);
+	if (YourView.TotalLabel)
+	{
+		YourView.TotalLabel->SetText(FText::Format(LOCTEXT("TotalGold", "{0} Gold"), FText::AsNumber(Deal.YourTotal)));
+	}
+	if (TheirView.TotalLabel)
+	{
+		TheirView.TotalLabel->SetText(FText::Format(LOCTEXT("TotalGold", "{0} Gold"), FText::AsNumber(Deal.TheirTotal)));
+	}
 
+	bSyncingGold = true;
+	if (YourView.GoldSpin)
+	{
+		YourView.GoldSpin->SetMaxValue(static_cast<float>(Owner->GetMaxYourGold()));
+		YourView.GoldSpin->SetValue(static_cast<float>(Deal.YourGold));
+	}
+	if (TheirView.GoldSpin)
+	{
+		TheirView.GoldSpin->SetMaxValue(static_cast<float>(Owner->GetMaxTheirGold()));
+		TheirView.GoldSpin->SetValue(static_cast<float>(Deal.TheirGold));
+	}
+	bSyncingGold = false;
+
+	RebuildShelf(true);
+	RebuildShelf(false);
+	RebuildSummary(Deal);
+
+	// The verdict: one comparison of the two totals.
+	FText Verdict = FText::GetEmpty();
+	FLinearColor VerdictColor = Trade_Dim;
+	FLinearColor SwapColor = Trade_Dim;
 	if (!LastStatus.IsEmpty())
 	{
-		AddLabel(SummaryBox, LastStatus, White);
+		Verdict = LastStatus;
+		VerdictColor = Trade_Text;
 	}
-	else if (Deal.Result != EYogTradeResult::Ok && Deal.Result != EYogTradeResult::EmptyDeal)
+	else if (Deal.Result == EYogTradeResult::EmptyDeal)
 	{
-		AddLabel(SummaryBox, UYogTradeComponent::DescribeResult(Deal.Result), Warn);
+		Verdict = LOCTEXT("VerdictEmpty", "Add items or Gold to start a deal.");
+	}
+	else if (Deal.Result == EYogTradeResult::OfferTooLow)
+	{
+		Verdict = FText::Format(LOCTEXT("VerdictShort", "Your offer is short by {0} Gold."), FText::AsNumber(-Deal.Surplus));
+		VerdictColor = Trade_Red;
+		SwapColor = Trade_Red;
+	}
+	else if (Deal.Result == EYogTradeResult::Ok)
+	{
+		if (Deal.Surplus > 0)
+		{
+			Verdict = FText::Format(LOCTEXT("VerdictGift", "Your offer is worth {0} Gold more than theirs. The extra is a gift."), FText::AsNumber(Deal.Surplus));
+			VerdictColor = Trade_Gold;
+			SwapColor = Trade_Gold;
+		}
+		else
+		{
+			Verdict = LOCTEXT("VerdictEven", "Both offers are worth the same. Ready to trade.");
+			VerdictColor = Trade_Green;
+			SwapColor = Trade_Green;
+		}
+	}
+	else
+	{
+		Verdict = UYogTradeComponent::DescribeResult(Deal.Result);
+		VerdictColor = Trade_Red;
+		SwapColor = Trade_Red;
 	}
 
+	if (VerdictLabel)
+	{
+		VerdictLabel->SetText(Verdict);
+		VerdictLabel->SetColorAndOpacity(FSlateColor(VerdictColor));
+	}
+	if (SwapFrame)
+	{
+		SwapFrame->SetBrush(Trade_RoundedBrush(Trade_ActionFill, SwapColor, Trade_SwapSize * 0.5f));
+	}
+	if (SwapLabel)
+	{
+		SwapLabel->SetColorAndOpacity(FSlateColor(SwapColor));
+	}
 	if (ConfirmButton)
 	{
 		ConfirmButton->SetIsEnabled(Deal.Result == EYogTradeResult::Ok);

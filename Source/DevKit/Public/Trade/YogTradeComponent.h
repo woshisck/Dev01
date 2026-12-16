@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Inventory/YogItemContainerComponent.h"
+#include "Inventory/YogItemBackpackComponent.h"
 #include "Trade/YogTradeTypes.h"
 #include "YogTradeComponent.generated.h"
 
@@ -22,17 +22,21 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FYogDealCompletedSignature, const FY
  * data: a stall prices its goods, an offering shrine prices nothing and takes gifts, a demand
  * board will list what it wants (see Plans/Trade_FuturePlan).
  *
- * The panel has the trader's stock, a sending grid and the player's bag. The player drags items
- * from the bag into the sending grid and clicks stock to add it to the order; nothing changes hands
- * until Confirm. Gold balances the two lists: Net = value taken - value sent, so the player pays
- * Net when positive and the trader pays when negative. Confirm is all or nothing. Closing the panel
- * cancels: sent items go back to the bag.
+ * A deal is two offers side by side. Your offer holds items from your bag plus Gold you add; their
+ * offer holds items from the stock plus Gold they add. Everything has a value in Gold, so settling is
+ * one comparison: YourTotal >= TheirTotal (see FYogTradeDeal), and both offers fit in their grids.
+ * Items you add leave your bag at once and return if you cancel or take them back out; their items
+ * stay in the stock until Confirm. Confirm is all or nothing. Closing the panel cancels the deal.
+ *
+ * A trade component is also a backpack (it derives from UYogItemBackpackComponent). Put one on the
+ * player character and tick bIsPlayerBackpack: it then IS the player's bag, so the Tab panel, pickups,
+ * building ports, fishing and every deal use its grid and its InitialItems.
  *
  * Money moves through UYogRunEconomySubsystem and the player's goods through the item backpack.
  * Stock, prices and the trader's cash (Budget) reset on level reload.
  */
 UCLASS(ClassGroup = (Trade), meta = (BlueprintSpawnableComponent))
-class DEVKIT_API UYogTradeComponent : public UYogItemContainerComponent
+class DEVKIT_API UYogTradeComponent : public UYogItemBackpackComponent
 {
 	GENERATED_BODY()
 
@@ -51,16 +55,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trade", meta = (ClampMin = "-1"))
 	int32 Budget = -1;
 
+	/**
+	 * Tick on the player character's component: this component becomes the player's real backpack
+	 * (Tab panel, pickups, ports, production, deals), and the player may drop items into it. Leave off
+	 * on traders, where the grid is the stock.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Trade")
+	bool bIsPlayerBackpack = false;
+
+	virtual bool IsPlayerBackpack() const override { return bIsPlayerBackpack; }
+
 	/** The one switch for the trade option. Flip at runtime with SetTradingEnabled. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Trade")
 	bool bTradingEnabled = true;
 
-	/** Size of the sending grid. */
+	/** Size of both offer grids (yours and theirs). Columns x Rows cells is the most either side can put on the table. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trade", meta = (ClampMin = "1"))
 	int32 SendColumns = 5;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Trade", meta = (ClampMin = "1"))
-	int32 SendRows = 3;
+	int32 SendRows = 2;
 
 	/** Conversation effect Event:<this name> also opens the panel while the owner is the conversation partner. None = off. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Conversation")
@@ -98,25 +112,64 @@ public:
 
 	// ---- The deal ----
 
-	/** The grid the player drops items into to send them. Null while no panel is open. */
+	/** Your offer: the items the player has put on the table. Null while no panel is open. */
 	UFUNCTION(BlueprintPure, Category = "Trade")
 	UYogItemContainerComponent* GetSendGrid() const { return SendGrid; }
 
-	/** Adds up to Count of Item to the order; returns how many were added (stock limits it). */
+	/** Their offer: the items the player asked for. A draft view; the items stay in the stock until Confirm. Null while no panel is open. */
+	UFUNCTION(BlueprintPure, Category = "Trade")
+	UYogItemContainerComponent* GetReceiveGrid() const { return ReceiveGrid; }
+
+	/** Moves up to Count of Item from the player's bag into your offer; returns how many moved (the bag, the grid and AllowedItems limit it). */
+	UFUNCTION(BlueprintCallable, Category = "Trade")
+	int32 AddToSend(FName Item, int32 Count);
+
+	/** Moves up to Count of Item from your offer back into the bag; returns how many moved. */
+	UFUNCTION(BlueprintCallable, Category = "Trade")
+	int32 RemoveFromSend(FName Item, int32 Count);
+
+	/** Adds up to Count of Item to their offer; returns how many were added (stock, price and the grid limit it). */
 	UFUNCTION(BlueprintCallable, Category = "Trade")
 	int32 AddToReceive(FName Item, int32 Count);
 
-	/** Removes up to Count of Item from the order; returns how many were removed. */
+	/** Removes up to Count of Item from their offer; returns how many were removed. */
 	UFUNCTION(BlueprintCallable, Category = "Trade")
 	int32 RemoveFromReceive(FName Item, int32 Count);
 
+	/** Empties their offer's items (Gold untouched). */
 	UFUNCTION(BlueprintCallable, Category = "Trade")
 	void ClearReceive();
+
+	/** Empties both offers: your items return to the bag and both Gold amounts go to 0. */
+	UFUNCTION(BlueprintCallable, Category = "Trade")
+	void ClearOffers();
 
 	UFUNCTION(BlueprintPure, Category = "Trade")
 	int32 GetReceiveCount(FName Item) const;
 
-	/** The deal as it stands: both lists, values, Net and whether it could be confirmed. Changes nothing. */
+	/** Sets the Gold you add, clamped to 0..GetMaxYourGold. Nothing is spent before Confirm. */
+	UFUNCTION(BlueprintCallable, Category = "Trade")
+	void SetYourGold(int32 Amount);
+
+	/** Sets the Gold they add, clamped to 0..GetMaxTheirGold. */
+	UFUNCTION(BlueprintCallable, Category = "Trade")
+	void SetTheirGold(int32 Amount);
+
+	UFUNCTION(BlueprintPure, Category = "Trade")
+	int32 GetYourGold() const { return YourGold; }
+
+	UFUNCTION(BlueprintPure, Category = "Trade")
+	int32 GetTheirGold() const { return TheirGold; }
+
+	/** The most Gold the player can add: their wallet. */
+	UFUNCTION(BlueprintPure, Category = "Trade")
+	int32 GetMaxYourGold() const;
+
+	/** The most Gold the trader can add: its cash, or a large cap when its cash is unlimited. */
+	UFUNCTION(BlueprintPure, Category = "Trade")
+	int32 GetMaxTheirGold() const;
+
+	/** The deal as it stands: both offers, values, totals and whether it could be confirmed. Changes nothing. */
 	UFUNCTION(BlueprintPure, Category = "Trade")
 	FYogTradeDeal EvaluateDeal() const;
 
@@ -166,26 +219,34 @@ protected:
 private:
 	const FYogTradePrice* FindPrice(FName Item) const;
 	bool IsUnlimited(FName Item) const;
-	TArray<FYogItemAmount> CollectSendGrid() const;
+	UYogItemContainerComponent* MakeOfferGrid(const FText& Name);
+	void ReleaseOfferGrid(TObjectPtr<UYogItemContainerComponent>& Grid);
 	void ReturnSentItems();
 
 	UFUNCTION()
 	void HandleConversationEvent(FName EventName, FName Npc);
 
 	UFUNCTION()
-	void HandleSendGridChanged(int32 SlotIndex);
+	void HandleOfferGridChanged(int32 SlotIndex);
 
+	/** Your offer. Real items: they left the bag when added. */
 	UPROPERTY()
 	TObjectPtr<UYogItemContainerComponent> SendGrid;
+
+	/** Their offer. A draft view of what the player asked for; nothing leaves the stock before Confirm. */
+	UPROPERTY()
+	TObjectPtr<UYogItemContainerComponent> ReceiveGrid;
 
 	UPROPERTY()
 	TObjectPtr<UYogTradeWidget> TradeWidget;
 
-	/** The order: what the player takes from the stock. Counts only; nothing moves before Confirm. */
-	TArray<FYogItemAmount> ReceiveOrder;
-
 	TWeakObjectPtr<APlayerController> HeldController;
+	int32 YourGold = 0;
+	int32 TheirGold = 0;
 	int32 LiveBudget = -1;
 	bool bTradeOpen = false;
 	bool bOwnsPlayerHold = false;
+
+	/** Set while a deal settles, so the grids changing do not refresh the panel half way. */
+	bool bSettling = false;
 };

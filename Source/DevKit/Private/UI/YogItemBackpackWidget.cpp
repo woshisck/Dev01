@@ -88,6 +88,6 @@ void UYogItemBackpackWidget::HandleGoldChanged(int32 NewGold)
 UYogItemContainerComponent* UYogItemBackpackWidget::FindDefaultContainer() const
 {
 	const APlayerController* PC = GetOwningPlayer();
-	UYogItemBackpackComponent* Found = PC ? PC->FindComponentByClass<UYogItemBackpackComponent>() : nullptr;
+	UYogItemBackpackComponent* Found = PC ? UYogItemBackpackComponent::FindOnPlayer(PC, PC->GetPawn()) : nullptr;
 	return Found ? Found : UYogItemBackpackComponent::GetPlayerBackpack(this);
 }

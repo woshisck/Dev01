@@ -2,6 +2,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -14,26 +15,47 @@ UYogItemBackpackComponent::UYogItemBackpackComponent()
 	DisplayName = NSLOCTEXT("YogItemBackpack", "DisplayName", "Backpack");
 }
 
-UYogItemBackpackComponent* UYogItemBackpackComponent::GetPlayerBackpack(const UObject* WorldContextObject)
+static UYogItemBackpackComponent* YogBackpack_FindOn(const AActor* Actor)
 {
-	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
-	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
-	if (!PC)
+	if (!Actor)
 	{
 		return nullptr;
 	}
-	if (UYogItemBackpackComponent* Found = PC->FindComponentByClass<UYogItemBackpackComponent>())
+	TInlineComponentArray<UYogItemBackpackComponent*> Candidates;
+	Actor->GetComponents(Candidates);
+	for (UYogItemBackpackComponent* Candidate : Candidates)
+	{
+		if (Candidate->IsPlayerBackpack())
+		{
+			return Candidate;
+		}
+	}
+	return nullptr;
+}
+
+UYogItemBackpackComponent* UYogItemBackpackComponent::FindOnPlayer(const AController* Controller, const APawn* Pawn)
+{
+	if (!Pawn && Controller)
+	{
+		Pawn = Controller->GetPawn();
+	}
+	if (UYogItemBackpackComponent* Found = YogBackpack_FindOn(Pawn))
 	{
 		return Found;
 	}
-	if (const APawn* Pawn = PC->GetPawn())
+	if (UYogItemBackpackComponent* Found = YogBackpack_FindOn(Controller))
 	{
-		if (UYogItemBackpackComponent* Found = Pawn->FindComponentByClass<UYogItemBackpackComponent>())
-		{
-			return Found;
-		}
+		return Found;
 	}
-	return PC->PlayerState ? PC->PlayerState->FindComponentByClass<UYogItemBackpackComponent>() : nullptr;
+	const APlayerState* PlayerState = Controller ? Controller->PlayerState.Get() : (Pawn ? Pawn->GetPlayerState() : nullptr);
+	return YogBackpack_FindOn(PlayerState);
+}
+
+UYogItemBackpackComponent* UYogItemBackpackComponent::GetPlayerBackpack(const UObject* WorldContextObject)
+{
+	const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	return PC ? FindOnPlayer(PC, PC->GetPawn()) : nullptr;
 }
 
 void UYogItemBackpackComponent::BeginPlay()
