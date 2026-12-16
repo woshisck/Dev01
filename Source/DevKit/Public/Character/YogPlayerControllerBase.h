@@ -215,6 +215,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Conversation")
 	void ExitConversationMode();
 
+	/** True between EnterConversationMode and ExitConversationMode. */
+	UFUNCTION(BlueprintPure, Category = "Conversation")
+	bool IsConversationModeActive() const { return bConversationModeActive; }
+
 	/**
 	 * Fires on every interact press, ahead of the IsGameplayInputBlocked() gate that stops the
 	 * normal interact pipeline. Conversation mode blocks game input by design, so this is the only

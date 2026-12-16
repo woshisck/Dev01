@@ -42,9 +42,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Container")
 	TArray<FName> AllowedItems;
 
+	/** Items placed in the container when play begins, so any actor can start with stock. Overflow is logged and dropped. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Container")
+	TArray<FYogItemAmount> InitialItems;
+
+	/** False = a stack dragged out of the UI and released over the world stays put instead of landing on the ground. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Container")
+	bool bCanDropOnGround = true;
+
 	/** Stacks dragged out of the UI land at the cursor, but never farther than this from the player. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Container", meta = (ClampMin = "0.0", Units = "cm"))
 	float MaxDropDistance = 400.f;
+
+	/** Sizes the grid on first use, so code that fills a container before BeginPlay does not lose items. Safe to repeat. */
+	void EnsureSlots();
+
+	/** The container on Actor named ComponentName, or the first one when the name is None. Null when there is none. */
+	UFUNCTION(BlueprintPure, Category = "Container")
+	static UYogItemContainerComponent* FindOn(const AActor* Actor, FName ComponentName = NAME_None);
 
 	// ---- Queries ----
 
@@ -127,9 +142,6 @@ protected:
 
 	void SetSlot(int32 SlotIndex, const FYogItemStack& NewStack);
 	bool IsValidSlot(int32 SlotIndex) const { return Slots.IsValidIndex(SlotIndex); }
-
-	/** Sizes the grid on first use, so code that fills a container before BeginPlay does not lose items. */
-	void EnsureSlots();
 
 private:
 	UPROPERTY()

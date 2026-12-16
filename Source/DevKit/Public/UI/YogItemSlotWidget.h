@@ -13,6 +13,9 @@ class UTextBlock;
 class APlayerController;
 class UYogItemContainerComponent;
 
+/** Raised instead of starting a drag when a cell is clicked and a handler is bound. Args: container, cell, button, shift held. */
+DECLARE_DELEGATE_FourParams(FYogSlotActivatedDelegate, UYogItemContainerComponent*, int32, FKey, bool);
+
 /**
  * Carries a stack being dragged out of a container cell. Dropped on another cell (in the same or
  * another container) it moves there; released where no widget accepts it (the game world) it is
@@ -47,6 +50,9 @@ class DEVKIT_API UYogItemSlotWidget : public UUserWidget
 
 public:
 	void InitSlot(UYogItemContainerComponent* InContainer, int32 InSlotIndex, float InSlotSize);
+
+	/** When bound, clicking the cell calls this and the cell can no longer be dragged (a read-only shelf). */
+	FYogSlotActivatedDelegate OnActivated;
 
 	/** Shows a stack without being tied to a cell, e.g. as the drag visual. */
 	void ShowStack(const FYogItemStack& Stack, float InSlotSize);

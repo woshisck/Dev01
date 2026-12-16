@@ -1,18 +1,18 @@
 ---,DisplayName,Category,Icon,PickupMesh,PickupScale,MaxStack,bContraband,Notes
-Wood,"Wood",Raw,,,1.0,99,False,
-Stone,"Stone",Raw,,,1.0,99,False,
-IronOre,"Iron Ore",Raw,,,1.0,50,False,
-Gas,"Gas",Raw,,,1.0,20,False,Extracted by GasExtractor
-Plank,"Plank",Material,,,1.0,99,False,
-IronIngot,"Iron Ingot",Material,,,1.0,50,False,
-Food,"Food",Consumable,,,1.0,20,False,
-Credits,"Credits",Currency,,,1.0,9999,False,Payment for demands
-SpareParts,"Spare Parts",Material,,,1.0,50,False,
-MedSupplies,"Med Supplies",Consumable,,,1.0,20,False,
-Spice,"Spice",Contraband,,,1.0,20,True,Smuggled narcotic
-StimPack,"Stim Pack",Contraband,,,1.0,10,True,Unlicensed combat stimulant
-ForgedPermit,"Forged Permit",Contraband,,,1.0,5,True,Fake cargo-deck clearance
-Minnow,"Minnow",Fish,,,1.0,20,False,Common catch
-Carp,"Carp",Fish,,,1.0,20,False,
-GoldenCarp,"Golden Carp",Fish,,,1.0,5,False,Rare catch
-StormEel,"Storm Eel",Fish,,,1.0,10,False,Only bites in rough water
+Wood,Wood,Raw,,,1,99,FALSE,
+Stone,Stone,Raw,,,1,99,FALSE,
+IronOre,Iron Ore,Raw,,,1,50,FALSE,
+Gas,Gas,Raw,,,1,20,FALSE,Extracted by GasExtractor
+Plank,Plank,Material,,,1,99,FALSE,
+IronIngot,Iron Ingot,Material,,,1,50,FALSE,
+Food,Food,Consumable,,,1,20,FALSE,
+Credits,Credits,Currency,,,1,9999,FALSE,Payment for demands
+SpareParts,Spare Parts,Material,,,1,50,FALSE,
+MedSupplies,Med Supplies,Consumable,,,1,20,FALSE,
+Spice,Spice,Contraband,,,1,20,TRUE,Smuggled narcotic
+StimPack,Stim Pack,Contraband,,,1,10,TRUE,Unlicensed combat stimulant
+ForgedPermit,Forged Permit,Contraband,,,1,5,TRUE,Fake cargo-deck clearance
+Minnow,Minnow,Fish,,,1,20,FALSE,Minnow is common
+Carp,Carp,Fish,,,1,20,FALSE,Carp is not for feeding
+Salmon,Salmon,Fish,,,1,5,FALSE,Rare catch
+Tuna,Tuna,Fish,,,1,10,FALSE,Tuna fish is way faster than you thought

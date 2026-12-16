@@ -158,6 +158,19 @@ bool UYogRecipeSubsystem::FindItem(FName ItemId, FYogItemRow& OutItem) const
 	return true;
 }
 
+TArray<FName> UYogRecipeSubsystem::GetItemIdsByCategory(FName Category) const
+{
+	TArray<FName> Result;
+	for (const TPair<FName, FYogItemRow>& Pair : Items)
+	{
+		if (Pair.Value.Category == Category)
+		{
+			Result.Add(Pair.Key);
+		}
+	}
+	return Result;
+}
+
 int32 UYogRecipeSubsystem::GetMaxStack(FName ItemId) const
 {
 	const FYogItemRow* Found = Items.Find(ItemId);

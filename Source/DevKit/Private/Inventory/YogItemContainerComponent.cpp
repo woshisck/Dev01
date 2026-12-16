@@ -2,6 +2,7 @@
 
 #include "Economy/YogRecipeSubsystem.h"
 #include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Inventory/YogGroundItemSubsystem.h"
@@ -15,6 +16,33 @@ void UYogItemContainerComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	EnsureSlots();
+
+	for (const FYogItemAmount& Entry : InitialItems)
+	{
+		const int32 Left = AddItem(Entry.Item, Entry.Count);
+		if (Left > 0)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("%s: InitialItems overflow, %d x %s did not fit."),
+				*GetNameSafe(GetOwner()), Left, *Entry.Item.ToString());
+		}
+	}
+}
+
+UYogItemContainerComponent* UYogItemContainerComponent::FindOn(const AActor* Actor, FName ComponentName)
+{
+	if (!Actor)
+	{
+		return nullptr;
+	}
+	TInlineComponentArray<UYogItemContainerComponent*> Containers(Actor);
+	for (UYogItemContainerComponent* Container : Containers)
+	{
+		if (ComponentName.IsNone() || Container->GetFName() == ComponentName)
+		{
+			return Container;
+		}
+	}
+	return nullptr;
 }
 
 void UYogItemContainerComponent::EnsureSlots()
@@ -294,7 +322,7 @@ bool UYogItemContainerComponent::TransferSlot(UYogItemContainerComponent* From, 
 
 bool UYogItemContainerComponent::DropSlot(int32 SlotIndex, int32 Count, FVector WorldLocation, APawn* IgnoredUntilLeft)
 {
-	if (!IsValidSlot(SlotIndex) || Slots[SlotIndex].IsEmpty())
+	if (!bCanDropOnGround || !IsValidSlot(SlotIndex) || Slots[SlotIndex].IsEmpty())
 	{
 		return false;
 	}

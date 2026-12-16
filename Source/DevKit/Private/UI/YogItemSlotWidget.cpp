@@ -182,6 +182,14 @@ void UYogItemSlotWidget::ApplyBackground()
 
 FReply UYogItemSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+	if (OnActivated.IsBound())
+	{
+		if (!ShownStack.IsEmpty() && Container.IsValid())
+		{
+			OnActivated.Execute(Container.Get(), SlotIndex, InMouseEvent.GetEffectingButton(), InMouseEvent.IsShiftDown());
+		}
+		return FReply::Handled();
+	}
 	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && !ShownStack.IsEmpty() && Container.IsValid())
 	{
 		return UWidgetBlueprintLibrary::DetectDragIfPressed(InMouseEvent, this, EKeys::LeftMouseButton).NativeReply;

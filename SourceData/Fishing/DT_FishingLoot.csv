@@ -1,6 +1,0 @@
----,Pool,Item,MinCount,MaxCount,Weight,MinRoughness,MaxRoughness,Notes
-Minnow,,Minnow,1,3,50,0,1,Common
-Carp,,Carp,1,1,30,0,1,
-GoldenCarp,,GoldenCarp,1,1,4,0,1,Rare
-StormEel,,StormEel,1,1,12,0.5,1,Only in rough water
-Driftwood,,Wood,1,2,10,0,1,Junk
