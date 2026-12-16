@@ -2,17 +2,18 @@
 status: current
 type: index
 owner: programming
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
-# BuildMode Docs
+# BuildMode · 模拟经营
 
-> **Scope:** the grid-building game mode — buildings, economy, time, inventory.
-> **Audience:** designers, programmers.
-> **Last updated:** 2026-12-09
+| 开发入口 | Purpose |
+| --- | --- |
+| [模拟经营开发基线](模拟经营开发基线.md) | The player's business day, design references, system boundaries and first transaction test |
+| [模拟经营进度](模拟经营进度.md) | Decisions, working revision, observed results and remaining checks |
+| [开发手册](../MANUAL.md) | Shared tools and task handoff for the existing UE 5.8 project |
 
-All documentation for the building gameplay lives here, separate from the older numbered `Docs/`
-folders (combat roguelike).
+The user redirected Dev01 to management simulation on 2026-12-15. The [方舟商埠 plan](https://github.com/GGGgza/TheFourthCalamity/blob/main/docs/GameDesign/制作计划/README.md) describes the intended experience. The technical pages below describe specific versions of the project. Compare the active map, source and data with those pages before reusing a system. Older combat plans and task lists are historical.
 
 ## Layout
 

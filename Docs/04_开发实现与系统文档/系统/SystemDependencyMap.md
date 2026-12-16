@@ -1,11 +1,40 @@
-# 系统依赖关系图
+# 模拟经营系统依赖与历史架构
 
-> 最后更新：2026-05-28
-> 依据：Public/*.h 静态扫描 + 运行时调用链追踪
+2026-12-15 更新 · [模拟经营开发基线](../../BuildMode/模拟经营开发基线.md) · [模拟经营进度](../../BuildMode/模拟经营进度.md) · [代码目录](CodeCatalog.md)
+
+## BuildMode 资料中的数据流
+
+下图依据 CL197 的 [建筑经济](../../BuildMode/Technical/BuildingEconomy_Technical.md) 与 [对话及委托](../../BuildMode/Technical/Smuggling_Technical.md) 文档。箭头表示数据或事件流向。本地旧版 UE 源码未核实这些运行链路，图中不含实现进度判断。
+
+```mermaid
+flowchart LR
+    Tables["物品表与配方表"] --> Recipes["配方查询"]
+    Recipes --> Work["建筑生产"]
+    Mode["建造模式开局"] --> Clock["游戏时钟"]
+    Clock -->|游戏分钟| Work
+    Bag["玩家物资背包"] --> In["建筑进料容器"]
+    In -->|开工扣料| Work
+    Work -->|完工入库| Out["建筑出料容器"]
+    Out -->|取货| Bag
+    Clock -->|跨日| Jobs["NPC 需求单"]
+    Talk["NPC 对话"] -->|接单与交付| Jobs
+    Bag -->|交付扣货| Jobs
+    Jobs -->|物品奖励| Bag
+    Jobs -->|关系变化| Rep["声望与信任"]
+    Rep -->|资格判断| Jobs
+```
+
+- **生产与搬运**　图示采用启用进出料口的路径。无端口时，资料描述了从背包取料、向背包交付和溢出落地的备用路径。
+- **时间与状态**　时钟和对话随世界运行，声望、信任和需求进度由 GameInstance 子系统维护。对象跨场景存续不代表退出后能从磁盘恢复。
+- **核验边界**　两份技术资料均列有存档缺口。对照目标版本检查时钟、物资、端口、地面物品、声望与需求单的读写。委托交货不能直接证明商行钱货交割或市场订单履约已完成。
 
 ---
 
-## 三层架构总览
+## 原动作项目历史架构
+
+2026-05-28 的原始记录依据头文件静态扫描和当时的调用链追踪。以下内容用于兼容性排查。卡组、教程导演和房间奖励不构成经营玩法的前置依赖。
+
+## 历史 · 三层架构总览
 
 ```
 ╔══════════════════════════════════════════════════════════════════╗
@@ -60,7 +89,7 @@
 
 ---
 
-## 主要依赖方向（A → B 表示 A 调用 B）
+## 历史 · 主要依赖方向（A → B 表示 A 调用 B）
 
 ### GameInstance 层内部
 
@@ -99,21 +128,21 @@
 
 ---
 
-## 导演可调用的系统接口概览
+## 历史 · 导演可调用的系统接口概览
 
-> 详细接口规范见 [DirectorInterfaces.md](Story/DirectorInterfaces.md)
+> 原接口文档名为 `DirectorInterfaces.md`。
 
 | 系统 | 已暴露给导演的调用点数量 | 文档 |
 | --- | --- | --- |
 | GameInstance（通过 GI） | 1（SetPendingStoryNextRoomPlan） | 本文 |
 | AYogGameMode | 1（StartForcedSurvivalEncounter） | 待补：GameMode 接口文档 |
-| StoryEngineSubsystem | 3（ExecuteAction / Broadcast / SetFlag） | [StoryEngine_Architecture.md](Story/StoryEngine_Architecture.md) |
-| YogMetaProgressionSubsystem | 1（UnlockFeature） | [MetaProgression_Architecture.md](Progression/MetaProgression_Architecture.md) |
+| StoryEngineSubsystem | 3（ExecuteAction / Broadcast / SetFlag） | `StoryEngine_Architecture.md`（旧文档） |
+| YogMetaProgressionSubsystem | 1（UnlockFeature） | `MetaProgression_Architecture.md`（旧文档） |
 | YogSaveSubsystem | 1（MarkFirstRunTutorialCompleted） | [SaveSubsystem_Architecture.md](Progression/SaveSubsystem_Architecture.md) |
 
 ---
 
-## 孤立系统（被依赖较少，需关注集成点）
+## 历史 · 孤立系统（被依赖较少，需关注集成点）
 
 | 系统 | 当前被依赖方 | 备注 |
 | --- | --- | --- |

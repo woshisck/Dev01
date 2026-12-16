@@ -1,57 +1,28 @@
-# Docs 文档库总入口
+# Dev01 文档库 · 模拟经营
 
-> 更新：2026-08-14  
-> 目标：打开文件夹就能分清“策划需求、玩法设计、策划配置、开发实现、完成功能/任务状态”。归档和废弃文档不得作为当前实现依据。
+**2026-12-15**　沿用 UE 5.8 的 `DevKit.uproject`，玩法参考[《第四天灾》中的《方舟商埠》](https://github.com/GGGgza/TheFourthCalamity/blob/main/docs/GameDesign/README.md)。先看玩家怎样完成第一笔交易，再看一天结束后还能否维持经营。
 
-## 先看这三个
+## 从这里开始
 
-| 你要判断什么 | 入口 | 用法 |
-| --- | --- | --- |
-| 现在有哪些需求、哪些已完成、哪些等策划配置 | [项目状态总览](05_完成记录与任务看板/项目状态总览.md) | 面向制作/策划/程序的状态看板 |
-| 当前还有哪些待办 | [任务看板](05_完成记录与任务看板/PM/TASKS.md) | 任务真源，按 P0/P1/P2 执行 |
-| 哪些功能已经完成 | [FeatureLog](05_完成记录与任务看板/FeatureLog.md) | 完成功能真源，含涉及文件和配置入口 |
-
-## 顶层文件夹怎么理解
-
-| 目录 | 你会在这里看到 | 主要回答 |
-| --- | --- | --- |
-| [00_入口与规范](00_入口与规范/README.md) | 文档规则、迁移表、缺失引用记录 | 文档应该怎么写、怎么放 |
-| [01_策划需求与版本方案](01_策划需求与版本方案/README.md) | 版本目标、核心方案、需求拆解、协作接口 | 这是策划/版本要做什么 |
-| [02_玩法设计与调研](02_玩法设计与调研/README.md) | 玩法设计、调研、世界观、系统草案 | 为什么这样设计、设计依据是什么 |
-| [03_策划配置与制作手册](03_策划配置与制作手册/README.md) | DA/WBP/GA/关卡/特效/编辑器工具配置 | 策划或 TA 在编辑器里怎么做 |
-| [04_开发实现与系统文档](04_开发实现与系统文档/README.md) | 系统架构、接口、代码规范、GameplayTag | 程序和 AI 应按什么实现 |
-| [05_完成记录与任务看板](05_完成记录与任务看板/README.md) | 任务、验收、完成功能、策划配置清单 | 现在做到哪、还差什么 |
-| [06_AI协作与VibeCoding](06_AI协作与VibeCoding/README.md) | AI 写代码前必须读的规范和边界 | AI 能改什么、不能改什么 |
-| [90_自动生成报告](90_自动生成报告/README.md) | Commandlet、StoryPipeline、ProductionGraph 输出 | 工具跑出了什么结果 |
-| [98_废弃](98_废弃/README.md) | 与当前方向冲突的材料 | 不得再作为依据 |
-| [99_归档](99_归档/README.md) | 旧方案、旧需求、过程记录 | 只查历史背景 |
-
-## 常用入口
-
-| 场景 | 文档 |
+| 你要判断什么 | 入口 |
 | --- | --- |
-| 查策划需求和版本方案 | [核心方案 README](01_策划需求与版本方案/核心方案/README.md) |
-| 查玩家体验定位和一眼选择理由 | [体验定位](02_玩法设计与调研/核心玩法设计/体验定位_玩家一眼选择理由.md) |
-| 查玩法设计来源 | [玩法设计与调研](02_玩法设计与调研/README.md) |
-| 查需要策划配置的事项 | [策划配置清单](05_完成记录与任务看板/策划配置清单.md) |
-| 查编辑器配置手册 | [策划配置与制作手册](03_策划配置与制作手册/README.md) |
-| 查系统实现依据 | [开发实现与系统文档](04_开发实现与系统文档/README.md) |
-| 查已有代码/系统目录 | [CodeCatalog](04_开发实现与系统文档/系统/CodeCatalog.md) |
-| 查 GameplayTag 规范 | [GameplayTag_MasterGuide](04_开发实现与系统文档/标签/GameplayTag_MasterGuide.md) |
-| 查符文系统完整指南 | [RuneLogic_Complete_Guide](04_开发实现与系统文档/系统/Rune/RuneLogic_Complete_Guide.md) |
-| 查 AI 代码规范 | [AI代码编写规范](06_AI协作与VibeCoding/AI代码编写规范.md) |
-| 查普通贴图 NoVT / Texture Collection / 地面 RVT 工具使用 | [NoVT / Texture Collection / RVT 指南](04_开发实现与系统文档/性能/UE58_VirtualTexture_And_VTC_Guide.md) |
-| 配置每局楼层地图生成（房间格子、必出房间、调试） | [FloorGen_Guide](03_策划配置与制作手册/核心配置说明/关卡/FloorGen_Guide.md) |
-| 尸体吞噬 / 肢解（Devour / Dismember）开发方案 | [CorpseDevourDismember_Plan](01_策划需求与版本方案/核心方案/01_开发方案/关卡/CorpseDevourDismember_Plan.md) |
-| 尸体吞噬 / 肢解进度记录（Lua 吞噬 Buff、改动文件、测试清单） | [CorpseDevour_WorkReport](05_完成记录与任务看板/验收与报告/CorpseDevour_WorkReport.md) |
-| 换鼠标光标图片 | [硬件鼠标光标配置说明](03_策划配置与制作手册/核心配置说明/UI/硬件鼠标光标配置说明.md) |
-| 使用 YogVision 插件（视野迷雾、灵视、体积雾 Actor、控制台命令） | [YogVision_Guide](Rendering/YogVision_Guide.md) |
+| 当前方向、玩家选择、第一笔交易的验收例子 | [模拟经营开发基线](BuildMode/模拟经营开发基线.md) |
+| 做到了哪一步，哪些只在设计或技术资料里出现过 | [模拟经营进度](BuildMode/模拟经营进度.md) |
+| 属于哪个版本和功能，如何找到原始规则 | [贫民区 Demo 和 V1 制作计划](https://github.com/GGGgza/TheFourthCalamity/blob/main/docs/GameDesign/制作计划/README.md) · [模块短卡](https://github.com/GGGgza/TheFourthCalamity/blob/main/docs/AI/V1/START_HERE.md) |
+| 建造模式、时间、库存、生产、NPC 和委托 | [BuildMode 总览](BuildMode/README.md) · [常用源码入口](06_AI协作与VibeCoding/常用源码入口.md) |
+| 接手和交付任务 | [开发手册](MANUAL.md) · [AI 协作](06_AI协作与VibeCoding/README.md) · [任务交接模板](06_AI协作与VibeCoding/AI任务交接模板.md) |
 
-## 维护规则
+## 按工作内容查资料
 
-1. 新需求先进入 `01_策划需求与版本方案/`，不要直接塞进系统文档。
-2. 设计推演、调研、世界观和玩法草案进入 `02_玩法设计与调研/`。
-3. 需要策划/TA 在编辑器里操作的内容进入 `03_策划配置与制作手册/`。
-4. 已经稳定的技术实现、接口和代码规范进入 `04_开发实现与系统文档/`。
-5. 任务状态、完成功能、验收记录进入 `05_完成记录与任务看板/`。
-6. `99_归档/` 仅用于历史追溯；`98_废弃/` 不得作为当前实现依据。
+| 工作内容 | 入口 |
+| --- | --- |
+| 配置物品、配方、工坊和时钟 | [建造与生产配置](BuildMode/Guides/BuildingEconomy_Guide.md) · [技术说明](BuildMode/Technical/BuildingEconomy_Technical.md) |
+| 配置角色、对话、需求和声望 | [NPC 配置](BuildMode/Guides/Smuggling_Guide.md) · [技术说明](BuildMode/Technical/Smuggling_Technical.md) |
+| 查现有编辑器、交互、UI、存档与工程能力 | [配置与制作](03_策划配置与制作手册/README.md) · [系统索引](04_开发实现与系统文档/README.md) · [代码目录](04_开发实现与系统文档/系统/CodeCatalog.md) |
+| 查场景制作和性能经验 | [渲染与性能](04_开发实现与系统文档/性能/README.md) · [材质和贴图工具](04_开发实现与系统文档/性能/UE58_VirtualTexture_And_VTC_Guide.md) · [雾效技术记录](Rendering/StylizedFog/GlobalFog.md) |
+| 查工具、文档规范和工作区 | [开发工作流](Dev01_Workflow_Guide.md) · [文档规范](00_入口与规范/README.md) · [工程指南](../guide.md) |
+| 查验收、变更和旧资料 | [记录导航](05_完成记录与任务看板/README.md) · [自动报告](90_自动生成报告/README.md) · [历史归档](99_归档/README.md) · [废弃资料](98_废弃/README.md) |
+
+## 旧资料的适用范围
+
+原《星骸降临》动作战斗、卡组、地牢及过往场景验收保留供查询。旧工作区可能仍能搜到名为“当前上下文”的战斗方案、旧版 P0、策划配置清单和项目排期。它们只说明当时的工作。新需求、当前任务和完成情况从上方的经营入口查询。参见[入口变更记录](00_入口与规范/路径迁移表.md)。

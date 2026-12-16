@@ -2,7 +2,7 @@
 status: current
 type: guide
 owner: ai
-updated: 2026-06-06
+updated: 2026-12-15
 ---
 
 # Obsidian 引用与文档规范
@@ -12,7 +12,7 @@ updated: 2026-06-06
 优先使用相对 Markdown 链接：
 
 ```md
-[文档名](../04_开发实现与系统文档/系统/Rune/README.md)
+[模拟经营开发基线](../BuildMode/模拟经营开发基线.md)
 ```
 
 可以使用 Obsidian Backlinks、Outgoing Links 和 Graph 查看关系，但正文链接保持 GitHub 和编辑器兼容。
@@ -32,7 +32,7 @@ updated: 2026-06-06
 
 状态含义：
 
-- `current`：当前依据。
+- `current` 在文档声明的版本和范围内有效。当前开发从[经营基线](../BuildMode/模拟经营开发基线.md)和[经营进度](../BuildMode/模拟经营进度.md)进入，旧项目的状态标记只适用于当时的版本。
 - `archived`：历史记录，仅追溯。
 - `deprecated`：废弃内容，不作为依据。
 
@@ -44,6 +44,8 @@ updated: 2026-06-06
 4. 如果文档被归档或废弃，在正文开头标注状态。
 
 ## 关系图谱配置
+
+查看当前经营资料时，可在 Obsidian 中按 `path:"BuildMode"` 筛选。以下是旧图谱配置记录，实际显示以各工作区的配置为准。
 
 Vault 的全局关系图谱配置在 `Docs/.obsidian/graph.json`。
 

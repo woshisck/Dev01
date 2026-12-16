@@ -1,4 +1,10 @@
-﻿# 星骸降临 Feature Log
+﻿# Dev01 · 功能记录
+
+**2026-12-15**　项目已转向模拟经营。当前任务与验收更新到[模拟经营进度](../BuildMode/模拟经营进度.md)，需求见[开发基线](../BuildMode/模拟经营开发基线.md)。这次调整仅涉及项目记录。
+
+## 《星骸降临》历史记录
+
+以下内容保留原始日期、功能编号和当时的验证状态，仅供追溯和复用评估。
 
 > 用途：记录每个完成功能的关键信息，出现 Bug 时直接把对应条目发给 Claude。  
 > 格式：每条 log 包含 **功能名 / 涉及文件 / 核心接口 / 配置入口 / 已知限制**。
@@ -1720,7 +1726,7 @@ Stack: UnrealEditor_SlateCore / UnrealEditor_Slate（无游戏代码帧）
 | 霸体机制 | 非玩家角色连续触发受击 ≥ `SuperArmorThreshold`（默认 3）次后，添加 `Buff.Status.SuperArmor` Tag，持续 `SuperArmorDuration`（默认 2s）；霸体期间免疫受击 |
 | 计数重置 | 5 秒内无新受击触发则 `PoiseHitCount` 归零 |
 | 配置入口 | 敌人角色蓝图 ASC → `Super Armor Threshold` / `Super Armor Duration`；角色数据表 → `Resilience` 初始值；蒙太奇 `AN_MeleeDamage.ActResilience` → 动作韧性 |
-| 配置文档 | [PoiseSystem_ConfigGuide.md](../04_开发实现与系统文档/系统/Combat/PoiseSystem_ConfigGuide.md) |
+| 配置文档 | 历史版本 `//Dev01/main/Docs/04_开发实现与系统文档/系统/Combat/PoiseSystem_ConfigGuide.md#1`（CL167 移除） |
 
 推荐初始值参考：
 
