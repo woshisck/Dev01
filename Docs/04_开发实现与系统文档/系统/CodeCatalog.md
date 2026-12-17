@@ -1,11 +1,34 @@
-﻿# 代码功能目录
+﻿# 模拟经营代码与工程积累
 
-> **面向程序**。每个条目描述一个已实现的可复用系统/组件，标注标签和接入方式。  
-> 新增系统时必须在此登记。
+2026-12-15 更新 · [模拟经营开发基线](../../BuildMode/模拟经营开发基线.md) · [模拟经营进度](../../BuildMode/模拟经营进度.md) · [系统依赖图](SystemDependencyMap.md)
+
+## BuildMode 接口检索
+
+下表整理自 CL197 的 [建筑经济](../../BuildMode/Technical/BuildingEconomy_Technical.md) 和 [对话与委托](../../BuildMode/Technical/Smuggling_Technical.md) 技术资料。本地 UE 源码版本较早，表中类名供查找目标版本使用。编译和运行状态以进度页中的实测记录为准。
+
+| 玩家行为 | 资料中的入口 | 接入前核对 |
+| --- | --- | --- |
+| 放置设备、开始工作 | `AYogBuildGameMode`、`AYogBuildingBase` | 目标地图的模式，预览与实际放置的触发时机 |
+| 快进、暂停、跨日 | `UYogGameClockSubsystem` | 游戏分钟计时、生产回调与日切的先后顺序 |
+| 搬货、堆叠、拾取 | `UYogItemBackpackComponent`、`UYogItemContainerComponent`、`UYogGroundItemSubsystem` | 货物所在容器、容量限制、移动失败后的剩余数量 |
+| 按配方加工 | `UYogRecipeSubsystem`、`UYogProductionComponent` | 配方来源、扣料时点、产出位置及中断退款 |
+| 接取与交付委托 | `UYogConversationSubsystem`、`UYogDemandSubsystem`、`UYogReputationSubsystem` | 接单条件、扣货与发奖、过期和关系变化 |
+
+## 原工程可评估的通用接口
+
+以下路径相对 `Source/DevKit/Public/`。这里只记录本地可查到的接口，复用前需确认经营场景中的调用方。
+
+- `Character/YogInteractable.h` 定义交互对象注册与优先级。检查摊位、设备和 NPC 重叠时的选择逻辑。
+- `UI/YogUIManagerSubsystem.h` 定义面板层级、光标和输入策略。单独核对游戏时钟与界面暂停的关系。
+- `SaveGame/YogSaveSubsystem.h` 提供槽位与存取接口。逐项核对经营数据的序列化范围，读档后复查库存和待结算事务。
+
+## 历史目录的阅读范围
+
+以下均为原动作项目记录。旧标签只描述记录当时的适用范围，不能据此认定功能已适配经营版本。尤其要区分符文背包与经营物资容器、战斗时间缩放与经营时钟。
 
 ---
 
-## 标签说明
+## 历史 · 标签说明
 
 | 标签 | 含义 |
 |---|---|
@@ -19,7 +42,7 @@
 
 ---
 
-## 战斗手感
+## 历史 · 战斗手感
 
 ### HitStopManager
 `#Subsystem` `#可复用` `#蒙太奇驱动`  
@@ -64,7 +87,7 @@
 
 ---
 
-## 技能与能力
+## 历史 · 技能与能力
 
 ### SkillChargeComponent
 `#可复用` `#DA配置` `#符文联动`  
@@ -84,14 +107,14 @@
 
 ---
 
-## 背包 / 符文 / 热度
+## 历史 · 背包 / 符文 / 热度
 
 ### BackpackGridComponent
 `#可复用` `#DA配置` `#符文联动`  
 **文件**：`Component/BackpackGridComponent.h/.cpp`  
 **用途**：符文背包格管理、4 阶热度计算、激活区动态扩展、符文激活/升级（Lv.I/II/III）、Producer/Consumer 链路传导。  
 **接入**：挂在 PlayerCharacterBase 上。  
-**文档**：[BackpackSystem_Technical.md](../../99_归档/旧方案/2D背包方案/BackpackSystem_Technical.md)
+**旧文档名**　`BackpackSystem_Technical.md`
 
 ---
 
@@ -100,18 +123,18 @@
 **文件**：`BuffFlow/` 目录  
 **用途**：所有 Buff/符文效果的可视化节点图（Flow Asset），无需 C++ 即可组合效果。  
 **接入**：创建 FA（Flow Asset），连接 BFNode 节点，在 RuneDA 里引用 FA。  
-**文档**：[BuffFlow_ProgrammerGuide.md](Rune/BuffFlow_ProgrammerGuide.md)
+**旧文档名**　`BuffFlow_ProgrammerGuide.md`
 
 ---
 
-## 武器系统
+## 历史 · 武器系统
 
 ### WeaponSpawner / WeaponInstance / WeaponDefinition
 `#可复用` `#DA配置`  
 **文件**：`Weapon/WeaponSpawner.h/.cpp`、`Weapon/WeaponInstance.h/.cpp`  
 **用途**：武器拾取交互、装备、热度发光联动、切关状态恢复。  
 **配置**：DA_Weapon_Xxx（WeaponDefinition）填写武器属性。  
-**文档**：[WeaponSystem_Technical.md](Weapon/WeaponSystem_Technical.md)
+**旧文档名**　`WeaponSystem_Technical.md`
 
 ---
 
@@ -119,18 +142,18 @@
 `#GAS` `#DA配置`  
 **文件**：`AbilitySystem/Abilities/Musket/` 目录（6 个 GA）  
 **GA 列表**：LightAttack / HeavyAttack / SprintAttack / Reload_Single / Reload_All / SprintReload  
-**文档**：[Musket_System_Guide.md](Weapon/Musket_System_Guide.md)
+**旧文档名**　`Musket_System_Guide.md`
 
 ---
 
-## 关卡 / 循环
+## 历史 · 关卡 / 循环
 
 ### LevelFlow（LevelFlowAsset + LevelEventTrigger）
 `#可复用` `#DA配置`  
 **文件**：`LevelFlow/LevelFlowAsset.h/.cpp`、`LevelFlow/LevelEventTrigger.h/.cpp`  
 **用途**：关卡内时间膨胀、延迟执行、引导弹窗按时间轴编排的可视化节点系统。  
 **接入**：创建 DA_LevelEvent_Xxx，连节点，放 BP_LevelEventTrigger 在关卡中。  
-**文档**：[EditorSetup_LevelFlow_Tutorial_WeaponSpawner.md](../../99_归档/TODO/EditorSetup_LevelFlow_Tutorial_WeaponSpawner.md)
+**旧文档名**　`EditorSetup_LevelFlow_Tutorial_WeaponSpawner.md`
 
 ---
 
@@ -148,7 +171,7 @@
 
 ---
 
-## 特效 / 视觉
+## 历史 · 特效 / 视觉
 
 ### CharacterFlash（YogCharacterBase）
 `#可复用`  
@@ -166,7 +189,7 @@
 
 ---
 
-## UI 组件
+## 历史 · UI 组件
 
 ### GlassFrameWidget
 `#UI` `#可复用` `#DA配置`  
@@ -190,7 +213,7 @@
 
 ---
 
-## 相机
+## 历史 · 相机
 
 ### YogCameraPawn
 `#可复用` `#DA配置`  

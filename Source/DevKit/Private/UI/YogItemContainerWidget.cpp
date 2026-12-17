@@ -144,6 +144,18 @@ void UYogItemContainerWidget::SetHint(const FText& InHint)
 	HintText->SetVisibility(InHint.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
+void UYogItemContainerWidget::SetSlotActivatedHandler(const FYogSlotActivatedDelegate& Handler)
+{
+	SlotActivatedHandler = Handler;
+	for (UYogItemSlotWidget* SlotWidget : SlotWidgets)
+	{
+		if (SlotWidget)
+		{
+			SlotWidget->OnActivated = SlotActivatedHandler;
+		}
+	}
+}
+
 void UYogItemContainerWidget::RebuildSlots()
 {
 	SlotWidgets.Reset();
@@ -169,6 +181,7 @@ void UYogItemContainerWidget::RebuildSlots()
 		{
 			continue;
 		}
+		Cell->OnActivated = SlotActivatedHandler;
 		Cell->InitSlot(Container.Get(), Index, SlotSize);
 		SlotGrid->AddChildToUniformGrid(Cell, Index / Columns, Index % Columns);
 		SlotWidgets.Add(Cell);

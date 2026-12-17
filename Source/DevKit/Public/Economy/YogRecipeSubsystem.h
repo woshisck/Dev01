@@ -45,6 +45,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Economy")
 	bool IsKnownItem(FName ItemId) const { return Items.Contains(ItemId); }
 
+	/** Ids of every item whose Category column matches, in no particular order. */
+	UFUNCTION(BlueprintPure, Category = "Economy")
+	TArray<FName> GetItemIdsByCategory(FName Category) const;
+
 	/** MaxStack from the item table; DefaultMaxStack for an item the table does not list. */
 	UFUNCTION(BlueprintPure, Category = "Economy")
 	int32 GetMaxStack(FName ItemId) const;

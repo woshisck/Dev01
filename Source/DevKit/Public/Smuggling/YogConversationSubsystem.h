@@ -80,6 +80,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Conversation")
 	AActor* GetConversationNpcActor() const { return ActiveNpcActor.Get(); }
 
+	/**
+	 * A trade panel opened (true) or closed (false) on top of this conversation. Hides the answers
+	 * underneath while it is open and redraws the line when it closes. C++ only; called by UYogTradeComponent.
+	 */
+	void NotifyTradePanel(bool bOpen);
+
 	// ---- Demand board ----
 
 	/** Can also be opened without a conversation (a terminal, a notice board). */

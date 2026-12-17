@@ -5,11 +5,11 @@
 #include "Engine/EngineTypes.h"
 #include "Fishing/YogFishingTypes.h"
 #include "SantiagoWaterVolume.h"
+#include "UnLuaInterface.h"
 #include "YogFishableWater.generated.h"
 
 class APlayerCharacterBase;
 class UBoxComponent;
-class UDataTable;
 class UPrimitiveComponent;
 
 /**
@@ -23,9 +23,12 @@ class UPrimitiveComponent;
  * The cursor point is the mouse ray hitting the calm surface plane. It must lie inside the water
  * footprint, within reach of the player, and over terrain that is really below the surface, so a
  * beach that pokes through the water box does not count as water.
+ *
+ * What a bite yields is decided by the Lua module named by LuaModule (default "Fishing.Default"),
+ * which draws from the item table. C++ only forwards the result to the backpack.
  */
 UCLASS(Blueprintable)
-class DEVKIT_API AYogFishableWater : public ASantiagoWaterVolume
+class DEVKIT_API AYogFishableWater : public ASantiagoWaterVolume, public IUnLuaInterface
 {
 	GENERATED_BODY()
 
@@ -47,12 +50,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Fishing")
 	bool ResolveCastPoint(const APlayerCharacterBase* Player, const FVector& RayOrigin, const FVector& RayDirection, FVector& OutCastPoint) const;
 
-	/**
-	 * Picks one eligible row by weight: Pool matches and the water's current Roughness is inside the
-	 * row's range. False when nothing is eligible.
-	 */
+	/** Asks the Lua module what was caught. False when there is no module, or it returned nothing. */
 	UFUNCTION(BlueprintCallable, Category = "Fishing")
 	bool RollCatch(FYogItemAmount& OutCatch) const;
+
+	/** Implemented in Lua. Item == None (the default when unbound) means nothing was caught. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Fishing")
+	FYogItemAmount RollCatchLua() const;
+
+	virtual FString GetModuleName_Implementation() const override;
 
 	/** Fishing can be switched off without removing the actor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fishing")
@@ -94,14 +100,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fishing|Session")
 	FYogFishingSettings FishingSettings;
 
-	/** DataTable of FYogFishingLootRow this water rolls its catch from. Empty = fish bite but nothing is caught. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fishing|Loot",
-	          meta = (RequiredAssetDataTags = "RowStructure=/Script/DevKit.YogFishingLootRow"))
-	TSoftObjectPtr<UDataTable> LootTable;
-
-	/** Rows with this Pool, and rows with no Pool, are eligible. None = only the rows with no Pool. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fishing|Loot")
-	FName LootPool;
+	/**
+	 * Module path relative to Content/Script, dot separated. Copy Fishing/Default.lua and point a
+	 * water at the copy to give it its own loot. Empty = fish bite but nothing is caught.
+	 * On a Blueprint subclass set it in the class defaults.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fishing|Loot")
+	FString LuaModule = TEXT("Fishing.Default");
 
 	/** Draws the ground trace under the cursor while the player is in the shore zone: green = water, red = ground. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fishing|Debug")

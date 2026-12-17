@@ -311,7 +311,9 @@ void AYogFloorDirector::SpawnWallSegment(const FVector& Center, const FVector& S
 	MeshComp->SetStaticMesh(WallMesh);
 	// The engine cube is 100 units on a side.
 	Wall->SetActorScale3D(Size / 100.0);
+#if WITH_EDITOR
 	Wall->SetActorLabel(TEXT("FloorGen_Wall"));
+#endif
 	SpawnedParts.Add(Wall);
 }
 

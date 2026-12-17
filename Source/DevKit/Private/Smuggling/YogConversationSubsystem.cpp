@@ -1,6 +1,7 @@
 #include "Smuggling/YogConversationSubsystem.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Character/PlayerCharacterBase.h"
 #include "Character/YogPlayerControllerBase.h"
 #include "Engine/DataTable.h"
 #include "Engine/Engine.h"
@@ -12,6 +13,7 @@
 #include "Smuggling/YogSmugglingRules.h"
 #include "System/YogBubbleSubsystem.h"
 #include "System/YogSettings.h"
+#include "Trade/YogTradeComponent.h"
 #include "UI/YogConversationWidget.h"
 #include "UI/YogDemandBoardWidget.h"
 
@@ -26,6 +28,20 @@ static constexpr float GConversationBubbleSeconds = 3600.f;
 static const FName& Conversation_EndName()
 {
 	static const FName Name(TEXT("End"));
+	return Name;
+}
+
+// Not a table row: the answer a UYogTradeComponent adds to a line. Choose handles it before any row lookup.
+static const FName& Conversation_TradeChoiceId()
+{
+	static const FName Name(TEXT("__Trade"));
+	return Name;
+}
+
+// Added next to the Trade answer on a closing line, so the player can still walk away.
+static const FName& Conversation_LeaveChoiceId()
+{
+	static const FName Name(TEXT("__Leave"));
 	return Name;
 }
 
@@ -234,6 +250,24 @@ void UYogConversationSubsystem::Choose(int32 ChoiceIndex)
 		return;
 	}
 
+	if (CurrentNode.Choices[ChoiceIndex].ChoiceId == Conversation_TradeChoiceId())
+	{
+		UYogTradeComponent* Trade = UYogTradeComponent::FindTradeOn(ActiveNpcActor.Get());
+		const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+		if (!Trade || !Trade->OpenTrade(PC ? Cast<APlayerCharacterBase>(PC->GetPawn()) : nullptr))
+		{
+			// Trading was switched off since the answers were drawn.
+			ShowCurrentNode();
+		}
+		return;
+	}
+
+	if (CurrentNode.Choices[ChoiceIndex].ChoiceId == Conversation_LeaveChoiceId())
+	{
+		EndConversation();
+		return;
+	}
+
 	const FDialogueRow* Choice = Rows.Find(CurrentNode.Choices[ChoiceIndex].ChoiceId);
 	if (!Choice)
 	{
@@ -350,6 +384,26 @@ void UYogConversationSubsystem::RebuildCurrentNode()
 				FYogDialogueChoice& Added = Node.Choices.AddDefaulted_GetRef();
 				Added.ChoiceId = ChoiceId;
 				Added.Text = Choice.Text;
+			}
+		}
+	}
+
+	// Trade is offered on every menu line, and on a closing line too: that line becomes a Trade / Leave
+	// menu so the option is never skipped just because the dialogue table ended the conversation there.
+	const bool bClosingLine = Node.Choices.IsEmpty() && (Row->Next.IsNone() || Row->Next == Conversation_EndName());
+	if (!Node.Choices.IsEmpty() || bClosingLine)
+	{
+		const UYogTradeComponent* Trade = UYogTradeComponent::FindTradeOn(ActiveNpcActor.Get());
+		if (Trade && Trade->ShouldOfferInConversation(CurrentNodeId))
+		{
+			FYogDialogueChoice& TradeChoice = Node.Choices.AddDefaulted_GetRef();
+			TradeChoice.ChoiceId = Conversation_TradeChoiceId();
+			TradeChoice.Text = Trade->ConversationOptionText;
+			if (bClosingLine)
+			{
+				FYogDialogueChoice& LeaveChoice = Node.Choices.AddDefaulted_GetRef();
+				LeaveChoice.ChoiceId = Conversation_LeaveChoiceId();
+				LeaveChoice.Text = NSLOCTEXT("YogConversation", "LeaveOption", "Leave");
 			}
 		}
 	}
@@ -471,6 +525,19 @@ void UYogConversationSubsystem::ResolveSpeaker(FName Speaker, FYogDialogueNode& 
 	if (const FYogNpcRow* NpcRow = Reputation ? Reputation->FindNpc(SpeakerId) : nullptr)
 	{
 		OutNode.Portrait = NpcRow->Portrait;
+	}
+}
+
+void UYogConversationSubsystem::NotifyTradePanel(bool bOpen)
+{
+	if (!bActive || !ConversationWidget)
+	{
+		return;
+	}
+	ConversationWidget->SetCoveredByDemandBoard(bOpen);
+	if (!bOpen)
+	{
+		ShowCurrentNode();
 	}
 }
 

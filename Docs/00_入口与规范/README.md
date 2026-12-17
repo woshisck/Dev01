@@ -2,7 +2,7 @@
 status: current
 type: guide
 owner: production
-updated: 2026-06-06
+updated: 2026-12-15
 ---
 
 # 入口与规范
@@ -10,6 +10,9 @@ updated: 2026-06-06
 本目录存放 Docs 的入口规则、分类规范、路径迁移记录和缺失引用记录。
 
 ## 常用入口
+
+- [模拟经营开发基线](../BuildMode/模拟经营开发基线.md) · [进度与验收](../BuildMode/模拟经营进度.md)
+- [BuildMode 经营系统资料](../BuildMode/README.md) · [文档总入口](../INDEX.md)
 
 - [分类规则](分类规则.md)
 - [路径迁移表](路径迁移表.md)

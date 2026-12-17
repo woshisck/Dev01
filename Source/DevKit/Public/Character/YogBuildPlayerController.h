@@ -40,8 +40,12 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Building")
 	TObjectPtr<UYogBuildPlacementComponent> BuildPlacement;
 
+	/** The controller's own default bag. Prefer GetActiveItemBackpack(): a bag on the pawn replaces this one. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Backpack")
 	TObjectPtr<UYogItemBackpackComponent> ItemBackpack;
+
+	/** The bag the Tab panel and building ports use: the pawn's player-backpack component if it has one, else ItemBackpack. */
+	UYogItemBackpackComponent* GetActiveItemBackpack() const;
 
 	/**
 	 * Opens / closes the item backpack. When set, the inherited Input_OpenBackpack (combat rune grid)
@@ -190,6 +194,4 @@ private:
 
 	TWeakObjectPtr<AYogBuildingBase> MinigameBuilding;
 
-	/** The clock may already be paused by the player when the minigame opens; keep it paused afterwards. */
-	bool bClockWasPausedBeforeMinigame = false;
 };

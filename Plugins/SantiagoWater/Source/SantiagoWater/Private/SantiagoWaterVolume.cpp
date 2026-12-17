@@ -217,7 +217,11 @@ void ASantiagoWaterVolume::RebuildSurface()
 
 	// Not saved and not duplicated (PIE copies rebuild their own in BeginPlay).
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(this, NAME_None, RF_Transient | RF_DuplicateTransient);
+#if WITH_EDITORONLY_DATA
 	Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, SurfaceSlotName, SurfaceSlotName));
+#else
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, SurfaceSlotName));
+#endif
 	// The material moves vertices up to a few metres in every direction; keep the bounds large enough not to be culled.
 	const float Reach = FMath::Max(MaxWaveHeight * MaxHeightScale * 2.f, 1000.f);
 	Mesh->SetPositiveBoundsExtension(FVector(Reach));

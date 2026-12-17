@@ -2,31 +2,24 @@
 status: current
 type: guide
 owner: engineering
-updated: 2026-06-06
+updated: 2026-12-15
 ---
 
-# 开发实现与系统文档
+# 《方舟商埠》开发实现与系统文档
 
-本目录存放跨版本长期有效的技术文档、系统架构、接口说明、GameplayTag 和编码规范。这里是程序和 AI 的实现依据。
+在原 Dev01 工程中开发模拟经营玩法。先查 [模拟经营开发基线](../BuildMode/模拟经营开发基线.md) 确定业务规则，再查 [模拟经营进度](../BuildMode/模拟经营进度.md) 区分计划、已实现和已验证内容。
 
-## 常用入口
+## 开发入口
 
-- [编码规范](编码规范/)
-- [GameplayTag 规范](标签/)
-- [系统文档](系统/)
-- [系统依赖图](系统/SystemDependencyMap.md)
+| 需要确认 | 入口 |
+| --- | --- |
+| 建造、配方、物资流转和游戏时钟 | [建筑经济技术说明](../BuildMode/Technical/BuildingEconomy_Technical.md) |
+| NPC 对话、需求、交付和关系变化 | [对话与委托技术说明](../BuildMode/Technical/Smuggling_Technical.md) |
+| 哪些模块可复用、如何追踪数据 | [系统索引](系统/README.md) · [代码目录](系统/CodeCatalog.md) · [依赖图](系统/SystemDependencyMap.md) |
+| 编码、资源和性能要求 | [编码规范](编码规范/) · [GameplayTag 规范](标签/) · [性能文档](性能/) |
 
-## 主要系统
+CL197 的 BuildMode 资料与本地旧版 UE 源码有版本差异。实现前核实目标版本的类、配置、地图和运行路径。旧战斗系统文档只用于追溯既有行为和兼容性。
 
-- [Combat](系统/Combat/README.md)
-- [Rune](系统/Rune/README.md)
-- [Story](系统/Story/README.md)
-- [Level](系统/Level/README.md)
-- [Progression](系统/Progression/README.md)
-- [UI](系统/UI/)
-- [VFX](系统/VFX/)
-- [Weapon](系统/Weapon/)
+## 新资料放在哪里
 
-## 使用规则
-
-这里回答“程序和 AI 应按什么实现”。若内容只对某次版本计划有效，应放到 `01_策划需求与版本方案/`；若是编辑器操作步骤，应放到 `03_策划配置与制作手册/`；若是完成状态或待办，应放到 `05_完成记录与任务看板/`。
+经营系统的实现说明放在 `Docs/BuildMode/Technical/`，配置步骤放在 `Docs/BuildMode/Guides/`，由 [BuildMode 索引](../BuildMode/README.md) 统一导航。跨版本通用技术保留在本目录。验收证据和待办更新到经营进度页。

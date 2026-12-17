@@ -2,12 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "UI/YogItemSlotWidget.h"
 #include "YogItemContainerWidget.generated.h"
 
 class UTextBlock;
 class UUniformGridPanel;
 class UYogItemContainerComponent;
-class UYogItemSlotWidget;
 
 /**
  * A panel showing one item container as a grid of UYogItemSlotWidget cells, with a title and a hint.
@@ -43,6 +43,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Container")
 	void SetHint(const FText& InHint);
+
+	/** Makes every cell click-only (no dragging) and routes clicks to Handler. Unbound = normal drag cells. */
+	void SetSlotActivatedHandler(const FYogSlotActivatedDelegate& Handler);
 
 protected:
 	virtual void NativeOnInitialized() override;
@@ -80,5 +83,6 @@ private:
 
 	TWeakObjectPtr<UYogItemContainerComponent> Container;
 	FText TitleOverride;
+	FYogSlotActivatedDelegate SlotActivatedHandler;
 	bool bBound = false;
 };

@@ -4,7 +4,6 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
-#include "Engine/DataTable.h"
 #include "Engine/World.h"
 #include "Fishing/YogFishingComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -158,55 +157,31 @@ bool AYogFishableWater::ResolveCastPoint(const APlayerCharacterBase* Player, con
 
 bool AYogFishableWater::RollCatch(FYogItemAmount& OutCatch) const
 {
-	const UDataTable* Table = LootTable.LoadSynchronous();
-	if (!Table)
+	if (GetModuleName_Implementation().IsEmpty())
 	{
-		UE_LOG(LogYogFishing, Warning, TEXT("%s has no LootTable; nothing to catch."), *GetNameSafe(this));
+		UE_LOG(LogYogFishing, Warning, TEXT("%s has no LuaModule; nothing to catch."), *GetNameSafe(this));
 		return false;
 	}
 
-	if (Table->GetRowStruct() != FYogFishingLootRow::StaticStruct())
+	const FYogItemAmount Rolled = RollCatchLua();
+	if (Rolled.Item.IsNone() || Rolled.Count < 1)
 	{
-		UE_LOG(LogYogFishing, Error, TEXT("%s: LootTable %s does not use FYogFishingLootRow."), *GetNameSafe(this), *GetNameSafe(Table));
+		UE_LOG(LogYogFishing, Warning, TEXT("%s: Lua module '%s' returned no catch (module failed to load, or its pool is empty)."),
+		       *GetNameSafe(this), *GetModuleName_Implementation());
 		return false;
 	}
 
-	TArray<const FYogFishingLootRow*> Eligible;
-	double TotalWeight = 0.0;
-	Table->ForeachRow<FYogFishingLootRow>(TEXT("AYogFishableWater::RollCatch"),
-		[this, &Eligible, &TotalWeight](const FName& RowName, const FYogFishingLootRow& Row)
-		{
-			const bool bPoolMatches = Row.Pool.IsNone() || Row.Pool == LootPool;
-			const bool bRoughnessMatches = Roughness >= Row.MinRoughness && Roughness <= Row.MaxRoughness;
-			if (bPoolMatches && bRoughnessMatches && !Row.Item.IsNone() && Row.Weight > 0.f)
-			{
-				Eligible.Add(&Row);
-				TotalWeight += Row.Weight;
-			}
-		});
-
-	if (Eligible.IsEmpty())
-	{
-		UE_LOG(LogYogFishing, Warning, TEXT("%s: no loot row is eligible (pool '%s', roughness %.2f)."),
-		       *GetNameSafe(this), *LootPool.ToString(), Roughness);
-		return false;
-	}
-
-	double Roll = FMath::FRand() * TotalWeight;
-	const FYogFishingLootRow* Picked = Eligible.Last();
-	for (const FYogFishingLootRow* Row : Eligible)
-	{
-		Roll -= Row->Weight;
-		if (Roll <= 0.0)
-		{
-			Picked = Row;
-			break;
-		}
-	}
-
-	OutCatch.Item = Picked->Item;
-	OutCatch.Count = FMath::RandRange(FMath::Max(Picked->MinCount, 1), FMath::Max(Picked->MinCount, Picked->MaxCount));
+	OutCatch = Rolled;
 	return true;
+}
+
+FString AYogFishableWater::GetModuleName_Implementation() const
+{
+	// Every character of this string becomes part of Lua's require path, so surrounding whitespace
+	// or a ".lua" suffix silently resolves to a file that does not exist.
+	FString Module = LuaModule.TrimStartAndEnd();
+	Module.RemoveFromEnd(TEXT(".lua"));
+	return Module;
 }
 
 void AYogFishableWater::OnShoreZoneBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,

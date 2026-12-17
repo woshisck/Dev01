@@ -229,23 +229,7 @@ void UYogGroundItemSubsystem::RemoveInternal(int32 Id)
 
 UYogItemBackpackComponent* UYogGroundItemSubsystem::FindBackpack(const APawn* Pawn)
 {
-	if (!Pawn)
-	{
-		return nullptr;
-	}
-	if (const AController* Controller = Pawn->GetController())
-	{
-		if (UYogItemBackpackComponent* Found = Controller->FindComponentByClass<UYogItemBackpackComponent>())
-		{
-			return Found;
-		}
-	}
-	if (UYogItemBackpackComponent* Found = Pawn->FindComponentByClass<UYogItemBackpackComponent>())
-	{
-		return Found;
-	}
-	const APlayerState* PlayerState = Pawn->GetPlayerState();
-	return PlayerState ? PlayerState->FindComponentByClass<UYogItemBackpackComponent>() : nullptr;
+	return Pawn ? UYogItemBackpackComponent::FindOnPlayer(Pawn->GetController(), Pawn) : nullptr;
 }
 
 void UYogGroundItemSubsystem::Tick(float DeltaTime)

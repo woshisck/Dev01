@@ -1,26 +1,21 @@
-﻿# 系统文档目录
+﻿# 模拟经营系统与通用技术索引
 
-> 每个子目录对应一个功能模块，内含该模块的架构说明、接口参考和配置指南。  
-> 全局手册见 [Docs/MANUAL.md](../../MANUAL.md)
+2026-12-15 更新 · [模拟经营开发基线](../../BuildMode/模拟经营开发基线.md) · [模拟经营进度](../../BuildMode/模拟经营进度.md)
 
-## 功能模块索引
+## 从玩家行为追踪系统
 
-| 模块 | 说明 | 入口 |
-| --- | --- | --- |
-| **3C** | 摄像机、角色运动、输入控制 | [Camera/](Camera/) |
-| **Rune** | 符文/BuffFlow 体系，背包构筑核心 | [Rune/README.md](Rune/README.md) *(如存在)* |
-| **Story** | StoryEngine + Director + 教程流程 | [Story/README.md](Story/README.md) |
-| **Level** | 关卡流程、传送门、Buff 池、房间数据 | [Level/](Level/) |
-| **Progression** | 元进度（局外升级）+ 存档系统 | [Progression/README.md](Progression/README.md) |
-| **UI** | Widget 层级、HUD、背包界面 | [UI/](UI/) |
-| **VFX** | 材质、Niagara、CharacterFlash | [VFX/](VFX/) |
-| **Weapon** | 武器框架、火绳枪、投射物 | [Weapon/](Weapon/) |
-| **AI** | 敌人 AI、旋转配置 | [AI/](AI/) |
-| **Mob** | 刷怪器 | [Mob/](Mob/) |
+- 放置工作设备、搬运物资、开始加工、推进时间时，查 [建筑经济](../../BuildMode/Technical/BuildingEconomy_Technical.md)。
+- 与居民对话、接取需求、交货、检查关系变化时，查 [对话与委托](../../BuildMode/Technical/Smuggling_Technical.md)。
+- 查类名和状态归属时，先读 [代码目录](CodeCatalog.md) 和 [系统依赖图](SystemDependencyMap.md)。CL197 资料描述的经营接口需与目标版本源码核对，本地旧版工程尚不能证明其可用。
 
-## 跨系统架构文档
+## 可复用的工程资料
 
-| 文档 | 内容 |
+| 入口 | 在经营场景中重点检查 |
 | --- | --- |
-| [SystemDependencyMap.md](SystemDependencyMap.md) | 系统依赖关系图（全局） |
-| [CodeCatalog.md](CodeCatalog.md) | 已有代码功能目录 |
+| [相机遮挡](Camera/CameraOcclusionFade_Guide.md) | 走近工作台、摊位和商行时能否看清交互对象 |
+| [UI 管理](UI/UIManager_Guide.md) · [WBP 布局](UI/WBP_LayoutSpec_Standard.md) | 多面板焦点、关闭后的输入恢复、暂停策略 |
+| [存档架构](Progression/SaveSubsystem_Architecture.md) | 睡醒后保存哪些经营状态，读档是否重复结算 |
+| [材质制作](VFX/Material_Authoring_Guide.md) · [特效制作](VFX/VFX_CreationGuide.md) | 物件的可读性、运行状态与交互反馈 |
+| [GM 命令](GMCommands_Guide.md) | 在目标版本核对调试指令，另行验证正常游玩路径 |
+
+这些资料记录旧工程通用能力。旧版战斗、符文和关卡规则仅作历史参考。
