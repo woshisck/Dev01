@@ -194,6 +194,4 @@ private:
 
 	TWeakObjectPtr<AYogBuildingBase> MinigameBuilding;
 
-	/** The clock may already be paused by the player when the minigame opens; keep it paused afterwards. */
-	bool bClockWasPausedBeforeMinigame = false;
 };

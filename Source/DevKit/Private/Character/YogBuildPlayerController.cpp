@@ -44,6 +44,11 @@ void AYogBuildPlayerController::BeginPlay()
 
 void AYogBuildPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
+	{
+		Clock->SetPauseSource(TEXT("BuildMenu"), false);
+		Clock->SetPauseSource(TEXT("Minigame"), false);
+	}
 	if (BuildPlacement)
 	{
 		BuildPlacement->OnPlacementStarted.RemoveAll(this);
@@ -165,8 +170,7 @@ bool AYogBuildPlayerController::OpenMinigame(AYogBuildingBase* Building, TSubcla
 
 	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
 	{
-		bClockWasPausedBeforeMinigame = Clock->IsClockPaused();
-		Clock->SetClockPaused(true);
+		Clock->SetPauseSource(TEXT("Minigame"), true);
 	}
 	EnterConversationMode();
 
@@ -195,12 +199,9 @@ void AYogBuildPlayerController::CloseMinigame(bool bSuccess, float Score)
 	Widget->RemoveFromParent();
 
 	ExitConversationMode();
-	if (!bClockWasPausedBeforeMinigame)
+	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
 	{
-		if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
-		{
-			Clock->SetClockPaused(false);
-		}
+		Clock->SetPauseSource(TEXT("Minigame"), false);
 	}
 	ReopenPortUnderPawn();
 
@@ -240,6 +241,10 @@ void AYogBuildPlayerController::OpenBuildMenu()
 	}
 
 	BuildMenuWidget->AddToViewport(10);
+	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
+	{
+		Clock->SetPauseSource(TEXT("BuildMenu"), true);
+	}
 	SetBlockGameInput(true);
 }
 
@@ -250,6 +255,10 @@ void AYogBuildPlayerController::CloseBuildMenu()
 		return;
 	}
 	BuildMenuWidget->RemoveFromParent();
+	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
+	{
+		Clock->SetPauseSource(TEXT("BuildMenu"), false);
+	}
 	SetBlockGameInput(false);
 	ReopenPortUnderPawn();
 }
@@ -495,7 +504,7 @@ void AYogBuildPlayerController::HandleToggleClockPause(const FInputActionValue& 
 	}
 	if (UYogGameClockSubsystem* Clock = UYogGameClockSubsystem::GetGameClock(this))
 	{
-		Clock->SetClockPaused(!Clock->IsClockPaused());
+		Clock->SetClockPaused(!Clock->HasPauseSource(TEXT("Manual")));
 	}
 }
 

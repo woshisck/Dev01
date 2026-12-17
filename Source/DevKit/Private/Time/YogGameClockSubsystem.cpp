@@ -42,7 +42,7 @@ static void YogClock_CmdPause(const TArray<FString>& Args, UWorld* World)
 	{
 		return;
 	}
-	const bool bPause = Args.IsEmpty() ? !Clock->IsClockPaused() : FCString::Atoi(*Args[0]) != 0;
+	const bool bPause = Args.IsEmpty() ? !Clock->HasPauseSource(TEXT("Manual")) : FCString::Atoi(*Args[0]) != 0;
 	Clock->SetClockPaused(bPause);
 }
 
@@ -136,6 +136,43 @@ void UYogGameClockSubsystem::StartClock()
 
 void UYogGameClockSubsystem::SetClockPaused(bool bInPaused)
 {
+	SetPauseSource(TEXT("Manual"), bInPaused);
+}
+
+void UYogGameClockSubsystem::RestoreCalendar(int32 AbsoluteMinute)
+{
+	// Wake snapshots own their production deadlines. Keep unrelated timers' remaining durations.
+	const double Restored = FMath::Max(0, AbsoluteMinute);
+	for (FGameTimer& Timer : Timers)
+	{
+		Timer.FireAt += Restored - NowMinutes;
+	}
+	NowMinutes = Restored;
+}
+
+void UYogGameClockSubsystem::AdvanceMinutes(int32 Minutes)
+{
+	if (bRunning && !bPaused && Minutes > 0)
+	{
+		AdvanceTo(NowMinutes + Minutes);
+	}
+}
+
+void UYogGameClockSubsystem::SetPauseSource(FName Source, bool bActive)
+{
+	if (Source.IsNone())
+	{
+		return;
+	}
+	if (bActive)
+	{
+		PauseSources.Add(Source);
+	}
+	else
+	{
+		PauseSources.Remove(Source);
+	}
+	const bool bInPaused = !PauseSources.IsEmpty();
 	if (bPaused == bInPaused)
 	{
 		return;
@@ -282,6 +319,7 @@ void UYogGameClockSubsystem::DrawDebugInfo(float DeltaTime, double MinutesAdvanc
 
 void UYogGameClockSubsystem::AdvanceTo(double TargetMinutes)
 {
+	const bool bStartedPaused = bPaused; // Only explicit debug skips may start paused.
 	// Walk the frame's time span stop by stop (hour boundaries and timer deadlines in order), so at
 	// 5x a production that finishes at 23:50 still completes before the 00:00 day event fires, and a
 	// callback reading the clock sees its own fire time rather than the end of the frame.
@@ -289,7 +327,8 @@ void UYogGameClockSubsystem::AdvanceTo(double TargetMinutes)
 	{
 		const double NextHourAt = (FMath::FloorToDouble(NowMinutes / MinutesPerHour) + 1.0) * MinutesPerHour;
 
-		double StopAt = TargetMinutes;
+		const double NextMinute = FMath::FloorToDouble(NowMinutes) + 1.0;
+		double StopAt = OnMinuteBoundary.IsBound() ? FMath::Min(TargetMinutes, NextMinute) : TargetMinutes;
 		bool bHourBoundary = false;
 		if (NextHourAt <= StopAt)
 		{
@@ -323,14 +362,17 @@ void UYogGameClockSubsystem::AdvanceTo(double TargetMinutes)
 			OnHourChanged.Broadcast(Day, Hour);
 		}
 
-		if (NowMinutes >= TargetMinutes)
+		if (NowMinutes == NextMinute)
+		{
+			OnMinuteBoundary.Broadcast(FMath::FloorToInt32(NowMinutes));
+		}
+		if (NowMinutes >= TargetMinutes || (bPaused && !bStartedPaused))
 		{
 			return;
 		}
 	}
 
-	UE_LOG(LogYogClock, Warning, TEXT("Step limit hit; skipping to the frame target."));
-	NowMinutes = TargetMinutes;
+	UE_LOG(LogYogClock, Warning, TEXT("Step limit hit; stopping at the last processed boundary."));
 }
 
 void UYogGameClockSubsystem::FireDueTimers()
@@ -370,7 +412,8 @@ int32 UYogGameClockSubsystem::FindEarliestTimerIndex() const
 	int32 Best = INDEX_NONE;
 	for (int32 Index = 0; Index < Timers.Num(); ++Index)
 	{
-		if (Best == INDEX_NONE || Timers[Index].FireAt < Timers[Best].FireAt)
+		if (Best == INDEX_NONE || Timers[Index].FireAt < Timers[Best].FireAt ||
+			(Timers[Index].FireAt == Timers[Best].FireAt && Timers[Index].Handle < Timers[Best].Handle))
 		{
 			Best = Index;
 		}

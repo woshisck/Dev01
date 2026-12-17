@@ -47,6 +47,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Time")
 	void SetClockPaused(bool bInPaused);
 
+	/** Each owner sets and clears only its own key. Repeated notifications are harmless. */
+	UFUNCTION(BlueprintCallable, Category = "Time")
+	void SetPauseSource(FName Source, bool bActive);
+
+	bool HasPauseSource(FName Source) const { return PauseSources.Contains(Source); }
+	void RestoreCalendar(int32 AbsoluteMinute);
+	void AdvanceMinutes(int32 Minutes);
+	DECLARE_MULTICAST_DELEGATE_OneParam(FMinuteBoundary, int32);
+	FMinuteBoundary OnMinuteBoundary;
+
 	UFUNCTION(BlueprintPure, Category = "Time")
 	bool IsClockPaused() const { return bPaused; }
 
@@ -155,6 +165,7 @@ private:
 	int32 TimeScale = 1;
 	bool bRunning = false;
 	bool bPaused = false;
+	TSet<FName> PauseSources;
 
 	// Smoothed game-minutes-per-real-second actually advanced, to verify the time scale on screen.
 	double DebugMeasuredRate = 0.0;

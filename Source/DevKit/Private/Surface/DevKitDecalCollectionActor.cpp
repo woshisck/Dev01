@@ -812,6 +812,7 @@ void ADevKitDecalCollectionActor::BuildDerivedRendering()
 		{
 			ISM->ReregisterComponent();
 		}
+#if WITH_EDITOR
 		const FBoxSphereBounds& RenderBounds = ISM->Bounds;
 		UE_LOG(LogTemp, Display, TEXT("DecalCollection '%s' render state '%s': registered=%d instances=%d bounds_origin=(%.1f,%.1f,%.1f) bounds_extent=(%.1f,%.1f,%.1f) actor_hidden=%d temp_hidden=%d editor_only=%d visible=%d hidden_game=%d main_pass=%d pass=%d keep_source=%d editor_preview=%d"),
 			*GetName(), *ISM->GetName(), ISM->IsRegistered() ? 1 : 0, ISM->GetInstanceCount(),
@@ -820,6 +821,7 @@ void ADevKitDecalCollectionActor::BuildDerivedRendering()
 			IsHiddenEd() ? 1 : 0, IsTemporarilyHiddenInEditor() ? 1 : 0, bIsEditorOnlyActor ? 1 : 0,
 			ISM->IsVisible() ? 1 : 0, ISM->bHiddenInGame ? 1 : 0, ISM->bRenderInMainPass ? 1 : 0,
 			static_cast<int32>(ISM->VirtualTextureRenderPassType), bKeepSourceGeometry ? 1 : 0, bEditorPreview ? 1 : 0);
+#endif
 		DerivedRVTComponents.Add(ISM);
 		DerivedInstanceGuids.Add(MoveTemp(RecordGuids));
 	}

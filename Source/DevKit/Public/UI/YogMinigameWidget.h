@@ -41,6 +41,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Minigame")
 	bool IsMinigameFinished() const { return bFinished; }
 
+	bool WasCancelled() const { return bCancelled; }
+
 	/** Esc / gamepad B cancel the minigame. Turn off for a minigame that must be completed. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Minigame")
 	bool bCancelOnBackKey = true;
@@ -63,4 +65,5 @@ protected:
 private:
 	TWeakObjectPtr<AYogBuildingBase> Building;
 	bool bFinished = false;
+	bool bCancelled = false;
 };

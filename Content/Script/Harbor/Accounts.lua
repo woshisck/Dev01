@@ -1,5 +1,6 @@
 -- Single owner for CP, batch custody, receipts and reproducible draws.
 local C = require("Harbor.Config")
+local T = require("Harbor.TradeConfig")
 local A = {goods={},recipes={}}
 for _,g in ipairs(C.goods) do A.goods[g.id]=g end
 for _,r in ipairs(C.recipes) do A.recipes[r.id]=r end
@@ -9,6 +10,7 @@ function A.int(n, max)
     return n
 end
 function A.round(n) return math.floor(n+.5) end
+function A.balance(s) return s.cash+(s.cashCents or 0)/100 end
 function A.day(s) return s.now//1440+1 end
 function A.between(t,a,b)
     t=t%1440
@@ -36,9 +38,9 @@ function A.keys(t)
     table.sort(keys)
     return keys
 end
-function A.note(s,body)
+function A.note(s,body,page,id,item)
     s.notice=body
-    table.insert(s.messages,{at=s.now,body=body})
+    table.insert(s.messages,{at=s.now,body=body,page=page,id=id,item=item})
     if #s.messages>80 then table.remove(s.messages,1) end
 end
 
@@ -58,22 +60,32 @@ function A.commit(s,id,fn)
     return true,s.receipts[id]
 end
 
-function A.money(s,kind,delta,source,report)
+function A.money(s,kind,delta,source,report,details)
     assert(math.type(delta)=="integer" and s.cash+delta>=0,"可用信用点不足")
     s.cash=s.cash+delta
-    table.insert(s.ledger,{id=source or s.business or A.id(s,"账"),at=s.now,
-        kind=kind,delta=delta,balance=s.cash,report=report~=false})
+    local entry={id=source or s.business or A.id(s,"账"),at=s.now,
+        kind=kind,delta=delta,balance=A.balance(s),report=report~=false,details=details}
+    table.insert(s.ledger,entry)
+    return entry
 end
-function A.pending(s,source,amount)
-    assert(amount>=0 and not s.pending[source],"待收款重复")
-    if amount>0 then s.pending[source]=amount end
+function A.pending(s,source,amount,details)
+    assert(source and math.type(amount)=="integer" and amount>=0 and not s.pending[source],"待收款重复或金额无效")
+    if amount>0 then
+        s.payouts=s.payouts or {}
+        assert(not s.payouts[source],"款项已结清")
+        s.pending[source]=amount
+        s.payouts[source]=details or {}
+        s.payouts[source].at=s.now
+    end
 end
 function A.claim(s,id)
     local total=0
     for _,k in ipairs(A.keys(s.pending)) do
         if not id or k==id then
             local amount=s.pending[k]
-            A.money(s,"领取",amount,k)
+            local info=s.payouts and s.payouts[k]
+            if info then info.claimed=s.now end
+            A.money(s,"领取",amount,k,true,info)
             s.pending[k]=nil
             total=total+amount
         end
@@ -89,7 +101,7 @@ function A.report(s,week)
             minus=minus+(e.expense or -math.min(0,e.delta))
         end
     end
-    return plus,minus
+    return A.round(plus*100)/100,A.round(minus*100)/100
 end
 
 -- Each physical unit belongs to one bin only. Reservations stay in the room.
@@ -102,7 +114,9 @@ function A.count(s,item,bin,batch)
     return n
 end
 local function usesSpace(bin)
-    return bin and bin~="hand" and bin~="bag" and bin~="overflow" and not bin:match("^customer") and not bin:match("^inbound")
+    return bin and bin~="hand" and bin~="bag" and bin~="overflow" and bin~="floor"
+        and bin~="pack" and bin~="public" and not bin:match("^customer") and not bin:match("^inbound")
+        and not bin:match("^buffer") and not bin:match("^搬运") and not bin:match("^feed") and not bin:match("^work")
 end
 function A.space(s)
     local used=0
@@ -120,43 +134,127 @@ function A.add(s,item,n,bin,quality,expires,owner)
     if bin=="room" then assert(n<=A.space(s),"仓库空间不足") end
     local b={id=A.id(s,"批"),item=item,n=n,bin=bin,quality=quality or 100,
         expires=expires or (g.life and s.now+g.life), owner=owner or "self"}
+    b.origin,b.offset=b.id,0
     table.insert(s.batches,b)
     return b
 end
-function A.move(s,item,n,from,to,batch)
+function A.findBatch(s,id)
+    if not id then return end
+    for _,b in ipairs(s.batches) do if b.id==id then return b end end
+end
+function A.freshness(s,b)
+    local life=A.goods[b.item].life
+    if life and b.expires then return math.max(0,math.min(100,math.ceil((b.expires-s.now)*100/life))) end
+    return 100
+end
+function A.condition(s,b)
+    local g=A.goods[b.item]
+    return A.freshness(s,b)<=(g.near or T.stock.near) and (g.discount or T.stock.discount) or 100
+end
+-- A quote and a transfer must resolve exactly the same eligible batches.
+function A.preview(s,item,n,from,batch)
+    assert(A.goods[item],"客户原件或非商品不能交易")
     A.int(n)
-    assert(from~=to,"来源与目标相同")
-    if to=="hand" then assert(A.count(s,nil,to)+n<=C.handCapacity,"手持已满") end
-    if usesSpace(to) and not usesSpace(from) then
-        assert(A.space(s)>=n,"仓库空间不足")
-    end
     local available,total={},0
     for _,b in ipairs(s.batches) do
-        if b.item==item and b.bin==from and (not batch or b.id==batch) then
+        if b.item==item and b.bin==from and (not batch or b.id==batch)
+            and (from~="room" or (b.owner=="self" and (not b.expires or b.expires>s.now))) then
             table.insert(available,b)
             total=total+b.n
         end
     end
-    assert(total>=n,"可用批次不足，检查占用、过期与来源")
+    assert(total>=n,(batch and "指定批次" or A.goods[item].name).."可用 "..total.." 件，还差 "..(n-total).." 件")
     table.sort(available,function(a,b)
         local x,y=a.expires or math.huge,b.expires or math.huge
         if x==y then return tonumber(a.id:match("%d+$"))<tonumber(b.id:match("%d+$")) end
         return x<y
     end)
-    local left=n
+    local left,plan=n,{}
     for _,b in ipairs(available) do
         local qty=math.min(left,b.n)
-        if qty==b.n then
-            if to then b.bin=to else b.n=0 end
-        else
-            b.n=b.n-qty
-            if to then A.add(s,item,qty,to,b.quality,b.expires,b.owner) end
-        end
+        plan[#plan+1]={batch=b,n=qty}
         left=left-qty
         if left==0 then break end
     end
+    return plan
+end
+local function split(s,b,n,to)
+    local part=A.copy(b)
+    b.n=b.n-n
+    b.origin,b.offset=b.origin or b.id,b.offset or 0
+    part.origin,part.offset=b.origin,b.offset+b.n
+    part.n,part.id,part.bin=n,A.id(s,"批"),to
+    table.insert(s.batches,part)
+    return part
+end
+function A.split(s,batch,n)
+    local b=assert(A.findBatch(s,batch),"批次已转出")
+    assert((b.bin=="room" or b.bin=="locked") and A.int(n)<b.n,"仅可拆分自有堆中的部分物品")
+    return split(s,b,n,b.bin).id
+end
+-- A lock is custody, while the box is a location inside the shared warehouse.
+-- Moving the whole stack changes neither batch identity nor reservation status.
+function A.transferBox(s,batch,box)
+    local b=assert(A.findBatch(s,batch),"批次已转出")
+    assert((b.bin=="room" or b.bin=="locked") and b.owner=="self" and T.stock.boxes[box],"无法移至该箱")
+    b.box=box
+end
+function A.move(s,item,n,from,to,batch)
+    A.int(n)
+    assert(from~=to,"来源与目标相同")
+    if from=="locked" then assert(to=="room","请先解锁本批物资") end
+    if to=="hand" then assert(A.count(s,nil,to)+n+(s.carriedUnits or 0)<=C.handCapacity,"手持已满") end
+    if usesSpace(to) and not usesSpace(from) then
+        assert(A.space(s)>=n,"仓库空间不足")
+    end
+    local plan=A.preview(s,item,n,from,batch)
+    local moved={}
+    for _,part in ipairs(plan) do
+        local b,qty=part.batch,part.n
+        if qty==b.n then
+            if to then b.bin=to moved[#moved+1]=b else b.n=0 end
+        else
+            if to then moved[#moved+1]=split(s,b,qty,to) else b.n=b.n-qty end
+        end
+    end
     for i=#s.batches,1,-1 do
         if s.batches[i].n==0 then table.remove(s.batches,i) end
+    end
+    return moved
+end
+function A.drop(s,id,n,street)
+    local b=assert(A.findBatch(s,id),"手持物已转出")
+    assert(b.bin=="hand" and b.owner=="self","只能放下手持物")
+    local part=A.move(s,b.item,n,"hand",street and "public" or "floor",id)[1]
+    if street then part.owner="public" end
+    return part.id
+end
+-- The native bag returns the quantity it actually rejected. Leave that exact
+-- remainder on the original pile rather than making a second ground instance.
+function A.pickup(s,id,n,street,bag)
+    local b=assert(A.findBatch(s,id),"地面批次已消失")
+    assert(street and b.bin=="public" and b.owner=="public" or
+        not street and b.bin=="floor" and b.owner=="self","无权拾取或已离开该区域")
+    assert(A.int(n)<=b.n,"地面余量已变化")
+    if bag then
+        assert(not s.packOff,"请先装备背包")
+        n=n-bag:AddItem(b.item,n)
+    else
+        n=math.min(n,C.handCapacity-A.count(s,nil,"hand")-(s.carriedUnits or 0))
+    end
+    if n<=0 then return 0 end
+    local part=A.move(s,b.item,n,b.bin,bag and "bag" or "hand",id)[1]
+    part.owner="self"
+    return n
+end
+function A.ground(s,street)
+    if street then s.awaySince=nil return end
+    for i=#s.batches,1,-1 do
+        local b=s.batches[i]
+        if b.bin=="public" and b.owner=="public" then
+            s.awaySince=s.awaySince or s.now
+            if s.now-s.awaySince>=T.stock.clearAfter then table.remove(s.batches,i) end
+        end
     end
 end
 function A.release(s,bin)
@@ -167,15 +265,24 @@ end
 function A.sort(s)
     -- A stack keeps the oldest date. Ownership, quality and reservations never merge.
     local first={}
+    local function ordinary(b)
+        return (b.bin=="room" or b.bin=="locked") and b.item~="Scrap" and not b.instance and not b.hidden and
+            not (s.source and s.source[b.item]==b.id)
+    end
     for _,b in ipairs(s.batches) do
-        if b.bin=="room" then
-            local key=table.concat({b.item,b.owner,b.quality},"/")
+        if ordinary(b) then
+            local key=table.concat({b.item,b.owner,b.quality,b.bin,b.box or 1},"/")
             local dest=first[key]
+            local limit=A.goods[b.item].stack or T.stock.stack
             if dest then
-                dest.n=dest.n+b.n
+                local count=math.min(limit-dest.n,b.n)
+                dest.n=dest.n+count
                 if b.expires and (not dest.expires or b.expires<dest.expires) then dest.expires=b.expires end
-                b.n=0
-            else first[key]=b end
+                b.n=b.n-count
+                if dest.n==limit then first[key]=nil end
+            end
+            while b.n>limit do split(s,b,limit,b.bin) end
+            if b.n>0 and b.n<limit then first[key]=b end
         end
     end
     for i=#s.batches,1,-1 do if s.batches[i].n==0 then table.remove(s.batches,i) end end
@@ -198,7 +305,8 @@ function A.expire(s,bag)
                     b.n=n-overflow
                 else b.n=0 end
             end
-            if b.bin:match("^work") then affected[b.bin:sub(5)]=true end
+            if b.bin:match("^work") or b.bin:match("^feed") then affected[b.bin:sub(5)]=true end
+            if s.source and s.source[b.item]==b.id then s.source[b.item]=nil end
             b.item,b.expires,b.quality="Waste",nil,0
             if b.bin:match("^list") or b.bin:match("^stall") or b.bin:match("^consign") then
                 b.bin="room"
@@ -213,7 +321,8 @@ function A.new()
         pending={},ledger={},batches={},serial=0,receipts={},messages={},notice="",
         orders={},book={},stalls={},quotes={},samples={},staff={},work={},stations={},
         events={},queue={},bills={},places=A.copy(C.places),trust=0,stress=0,fatigue=0,
-        history=false,pinned=true,ignored={},taught={},reports={},wakes=0}
+        history=false,pinned=true,ignored={},taught={},reports={},wakes=0,source={},payouts={},
+        online=T.online.opening==0,alerts={},watch={},stockAlerts={},purchase={}}
     for _,item in ipairs(A.keys(C.initial)) do A.add(s,item,C.initial[item]) end
     return s
 end

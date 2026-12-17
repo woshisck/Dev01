@@ -13,6 +13,7 @@ void UYogMinigameWidget::BeginMinigame(AYogBuildingBase* InBuilding, APlayerChar
 {
 	Building = InBuilding;
 	bFinished = false;
+	bCancelled = false;
 	OnMinigameStarted(InBuilding, InPlayer);
 }
 
@@ -28,6 +29,11 @@ void UYogMinigameWidget::FinishMinigame(bool bSuccess, float Score)
 
 void UYogMinigameWidget::CancelMinigame()
 {
+	if (bFinished)
+	{
+		return;
+	}
+	bCancelled = true;
 	FinishMinigame(false, 0.f);
 }
 
