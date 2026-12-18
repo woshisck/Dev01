@@ -95,6 +95,7 @@ local function contract(u,s,i,w)
     u:act("结清当班工资并解除合同",function(x) D.depart(x,i) end,function() u.person=nil end)
 end
 function V.staff(u,s)
+    if u.section then u:section("left","候选与签约") end
     u:head("已签约 "..#A.keys(s.staff).." / "..C.staffLimit.."    "..u.time(C.shift.from):sub(-5).." – "..u.time(C.shift.to):sub(-5))
     u:button("本区候选 · 查看合同",function() u:go("recruitment") end)
     if u:near("hire") then
@@ -109,7 +110,13 @@ function V.staff(u,s)
             end
         end
     end
+    if u.section then u:section("right","合同与授权") end
     local ids=A.keys(s.staff)
+    if #ids==0 then
+        u:head("暂无员工")
+        u:text("开市后可在左侧查看本区候选，点击姓名核对工钱与班次后签约。")
+        u:text("员工入职后，在这里调整主副岗、搬运和交易权限。到设备旁可示范工序。")
+    end
     if not s.staff[u.person] then u.person=ids[1] end
     for _,i in ipairs(ids) do
         local w=s.staff[i]
@@ -129,6 +136,12 @@ function V.workAlert(u,s)
 end
 function V.workshop(u,s)
     u:text("供电 "..(A.power(s) and "正常" or "中断").."    "..(s.unpaid and "电费不足" or "电费正常"))
+    if s.unpaid then
+        if s.stillNeededCents then
+            u:text(("按当前负荷，下一分钟电费还差 %.2f CP"):format(s.stillNeededCents/100))
+        end
+        u:text("余额不足，电力设备暂停。领取回款或出售库存，补足电费后自动恢复。")
+    end
     for _,r in ipairs(C.recipes) do
         u:button(r.name.."    "..W.status(s,r.id),function() u.workers[r.id]=nil u:go(r.id) end)
     end
@@ -192,11 +205,20 @@ function V.layout(u,s)
     u:button("旋转 90°",function() p.face=p.face%4+1 end)
     u:button("取消预览",function() u.preview=nil end)
     if ok then u:act("确认摆放",place,function() u.preview=nil end) end
-    u:act(id=="crate" and "收起箱子 · 保留仓库物资" or "收起设备",function(a)
+    if id=="crate" then
+        local Storage=require("Harbor.Storage")
+        local stored=0
+        for _,b in ipairs(s.batches) do if Storage.box(b)=="box3" then stored=stored+b.n end end
+        u:text("箱内 "..stored.." 件 · 拆箱先落地，私人地面还可放 "..math.max(0,Storage.rules.floorUnits-A.count(s,nil,"floor")).." 件，超出部分暂停处理。")
+    end
+    u:act(id=="crate" and "收起箱子 · 先放私人地面" or "收起设备",function(a)
         assert(not outside(),"请回到棚屋内调整布局")
         local q=W.place(a,id)
         W.layout(a,id,q.x,q.y,q.face,true)
-    end,function() u.preview=nil end)
+    end,function()
+        u.preview=nil
+        if s.crateOverflow then u.page="crateOverflow" u.stack={} u.forfeit=nil end
+    end)
 end
 local function walk(u,id)
     -- Called only after the new job has been accepted. A replaced teaching
@@ -396,7 +418,11 @@ function V.station(u,s)
         u:act("加入生产队列",function(x) return dispatch(x,false) end,go)
         if worker=="player" then
             if playable then u:act("亲自操作 · 小游戏",function(x) return dispatch(x,true) end,go) end
-            if not r.automatic and next(s.staff) then
+            local idle=true
+            for _,t in ipairs(s.work) do
+                if t.station==id and not t.closed then idle=false break end
+            end
+            if idle and not r.automatic and next(s.staff) then
                 u:head("按本机工序示范")
                 teaching(u,s,r,function(x,pupil,game) return dispatch(x,game,pupil) end)
             end

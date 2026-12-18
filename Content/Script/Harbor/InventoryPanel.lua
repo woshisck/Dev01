@@ -2,6 +2,7 @@ local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
 local T=require("Harbor.TradeConfig")
 local View=require("Harbor.CommerceView")
+local G=require("Harbor.Storage")
 local V={}
 local function street(u)
     if u.world and u.world.IsHarborStreet then return u.world:IsHarborStreet() end
@@ -70,7 +71,13 @@ local function pack(x,bag,equip)
     x.packOff=not equip
 end
 local function store(u,s,k,n,batch)
-    u:act("整理仓库 · 同品质合堆取最低鲜度",A.sort,function() u.batch=nil end)
+    u:act("整理仓库 · 同品质合堆取最低鲜度",function(x)
+        A.sort(x)
+        for _,b in ipairs(x.batches) do
+            if b.bin=="room" or b.bin=="locked" then b.slot=nil end
+        end
+        G.grid(x,"box3")
+    end,function() u.batch,u.gridPick=nil,nil end)
     u:act("仓库 → 手持",function(x) A.move(x,k,n,"room","hand",batch) end)
     u:act("手持 → 仓库",function(x) A.move(x,k,n,"hand","room") end)
     if u.bag then
@@ -95,7 +102,9 @@ local function store(u,s,k,n,batch)
         local off=not not s.packOff
         u:act(off and "装备背包与内装物" or "卸下背包与内装物",function(x) pack(x,u.bag,off) end)
     end
-    u:act("放到私人地面",function(x) A.move(x,k,n,"room","floor",batch) end)
+    if A.count(s,k,"room")>0 then
+        u:act("仓库 → 放到私人地面",function(x) A.move(x,k,n,"room","floor",batch) end)
+    end
     for _,where in ipairs({"floor","overflow"}) do
         local count=A.count(s,k,where)
         if count>0 then
@@ -151,7 +160,11 @@ local function rowActions(u,s,b,k,n)
         end
     end
     if b.n>1 then
-        u:act("拆分 "..n.." 件",function(x) return A.split(x,id,n) end,function(new) u.batch=new end)
+        u:act("拆分 "..n.." 件",function(x)
+            local new=A.split(x,id,n)
+            if b.box==3 then G.grid(x,"box3") end
+            return new
+        end,function(new) u.batch,u.gridBatch,u.gridPick=new,new,nil end)
     end
     local nextBox=(b.box or 1)%#T.stock.boxes+1
     u:act("移到"..T.stock.boxes[nextBox].." · 保持锁定状态",function(x)
@@ -173,7 +186,147 @@ local function rowActions(u,s,b,k,n)
         end)
     end
 end
+local boxNames={box1="主箱",box2="副箱",box3="收纳箱",bag="背包",hand="手持",floor="私人地面",public="街面"}
+local function drawGrid(u,s)
+    local cells={}
+    local selected=A.findBatch(s,u.gridBatch)
+    if selected and selected.item~=u.item then selected=nil end
+    local function inspect(b)
+        local box=G.box(b)
+        View.select(u,b.item,box:match("^box") and b.id or nil)
+        u.gridBatch,u.discard=b.id,nil
+    end
+    local function drop(box,index,key,expected)
+        local source=assert(cells[key],"原格位已变化，请重新选择")
+        local ok,result=A.commit(s,"拖放"..(s.serial+1),function(x)
+            x.serial=x.serial+1
+            local batch=A.findBatch(x,source.id)
+            assert(batch and batch.bin==source.bin and batch.item==source.item and batch.n==source.n,
+                "原批次已变化，请重新选择")
+            local now=G.grid(x,box)[index]
+            assert((now and now.id)==expected,"目标格位已改变，请重新选择")
+            return G.drag(x,source.id,source.box,source.index,box,index,u.dragPart and u.qty or nil,
+                {store=u:near("store"),bag=u.bag,street=street(u)})
+        end)
+        assert(ok,result)
+        u.gridPick=nil
+        inspect(A.findBatch(s,result.id))
+        u.message="已移至"..boxNames[box].." "..result.n.." 件"..(result.left>0 and " · "..boxNames[source.box].."剩 "..result.left.." 件" or "")
+    end
+    local function draw(box)
+        local slots=G.grid(s,box)
+        local hand=box=="hand"
+        local size=hand and 2 or G.rules.page
+        local pages=math.min(math.ceil(slots.limit/size),1+slots.last//size)
+        local page=math.min(pages,(u.gridPage or {})[box] or 1)
+        local function turn(delta)
+            u.gridPage=u.gridPage or {}
+            u.gridPage[box]=math.max(1,math.min(pages,page+delta))
+        end
+        if not hand then
+            u:head(boxNames[box]..(pages>1 and "    "..page.." / "..pages or ""))
+            if page>1 then u:button(boxNames[box].." · 上一页",function() turn(-1) end) end
+        end
+        for index=(page-1)*size+1,math.min(page*size,slots.limit) do
+            local b=slots[index]
+            local id=box.."/"..index.."/"..(b and b.id or "_")
+            local label=hand and (index==1 and "左手" or "右手") or ""
+            local tip=label~="" and label or boxNames[box].." · 第 "..index.." 格"
+            if b then
+                cells[id]={box=box,index=index,id=b.id,item=b.item,n=b.n,bin=b.bin}
+                local anchor=slots.anchor[b.id]==index
+                if not hand then label=anchor and A.goods[b.item].name or "占格" end
+                label=label.."\n"..(anchor and ((b.bin=="locked" and "锁" or "").."×"..b.n) or "")
+                tip=tip.."   "..A.goods[b.item].name.." × "..b.n.."   "..b.id.."   品质 "..b.quality
+                    ..(b.expires and "   鲜度 "..A.freshness(s,b).."%" or "")..(b.bin=="locked" and " · 已锁定" or "")
+            elseif slots.reserved==index then
+                label=label.."\n运输中"
+                tip="合同 "..s.carry.." · "..(s.carriedUnits or 0).." 件"
+            elseif hand then label=label.."\n空" end
+            u:tile(label,function()
+                if b then
+                    inspect(b)
+                    u.gridPick=id
+                    u.message="已选 "..b.id.." · 点击空格放置，或拖放整批"
+                elseif u.gridPick and cells[u.gridPick] and cells[u.gridPick].item==u.item then drop(box,index,u.gridPick)
+                else u.message="先点选一个有物品的格位" end
+            end,b and b.item or "",id,function(key) drop(box,index,key,b and b.id) end,tip,
+                b and (b==selected or (not selected and b.item==u.item)),b and slots.anchor[b.id]~=index)
+        end
+        if page<pages then u:button(boxNames[box].." · 下一页",function() turn(1) end) end
+    end
+    u:section("left","随身物品")
+    draw("hand")
+    if u.bag and not s.packOff then
+        draw("bag")
+        u:act("整理背包格位",function(x)
+            assert(not x.packOff,"背包已卸下")
+            for _,b in ipairs(x.batches) do if b.bin=="bag" then b.slot=nil end end
+            local slots=G.grid(x,"bag")
+            for id,pos in pairs(slots.anchor) do A.findBatch(x,id).slot=pos end
+        end,function() u.gridPick=nil u.gridPage=nil end)
+    elseif s.packOff then u:text("背包已卸下 · 内装物 "..A.count(s,nil,"pack").." 件")
+    else u:text("未装备背包") end
+    local public=street(u)
+    draw(public and "public" or "floor")
+    if public then u:text("街面物品离场后可能遗失。") end
+    u:section("middle","储物箱")
+    if not u:near("store") then u:text("远程只读 · 到仓库或收纳箱旁调整") end
+    draw("box1")
+    draw("box2")
+    if G.crate(s) then draw("box3") end
+    u:section("right","批次详情")
+    local b=A.findBatch(s,u.gridBatch)
+    if b and b.item==u.item then
+        local box=G.box(b)
+        local w,h=G.dimensions(b)
+        u:head(A.goods[b.item].name.." × "..b.n.."    "..b.id)
+        u:text((boxNames[box] or location(b.bin)).."   品质 "..b.quality.."    来源 "..(b.origin or b.id)
+            ..(b.expires and "   鲜度 "..A.freshness(s,b).."%" or ""))
+        if w~=h and (box=="bag" or box:match("^box") and u:near("store")) then
+            u:act("旋转 90° · "..w.." × "..h.." 格",function(x)
+                assert(box=="bag" or u:near("store"),"已离开仓库")
+                G.rotate(x,b.id)
+            end,function() u.gridPick=nil end)
+        end
+    end
+    u:button(u.dragPart and "拖放 · 按下方数量" or "拖放 · 整批",function() u.dragPart=not u.dragPart end)
+end
+function V.crateOverflow(u,s)
+    local state=s.crateOverflow
+    if not state then return end
+    u:head("房间地面已放 "..state.floor.." 件    待处理 "..A.count(s,nil,"unpacked").." 件")
+    u:text("已售 "..state.earned.." CP · 时间暂停，可按下方数量转入仓库、拿到手中或低价出售。")
+    u:quantity()
+    local function resolve(label,action,b,n)
+        u:act(label,function(x)
+            return G.resolve(x,action,b and b.id,n)
+        end,function(remaining)
+            u.forfeit=nil
+            if remaining==0 then
+                u.page,u.preview,u.message="layout",nil,s.notice
+            end
+        end)
+    end
+    for _,b in ipairs(s.batches) do
+        if b.bin=="unpacked" then
+            local n=math.min(b.n,u.qty)
+            u:head(A.goods[b.item].name.." × "..b.n.."   "..b.id)
+            resolve("转入主箱 "..n.." 件","room",b,n)
+            resolve("拿到手中 "..n.." 件","hand",b,n)
+            local bid=G.bid(s,b)
+            if bid>0 then resolve("官方低价回收 "..n.." 件 · 实收 "..bid*n.." CP","sell",b,n)
+            else u:text("本批次暂无回收报价") end
+        end
+    end
+    if u.forfeit then
+        u:text("强行关闭将永久丢失剩余全部 "..A.count(s,nil,"unpacked").." 件，不获得信用点。")
+        resolve("确认丢弃余货并关闭","discard")
+        u:button("继续整理",function() u.forfeit=nil end)
+    else u:button("强行关闭 · 将丢弃余货",function() u.forfeit=true end) end
+end
 function V.inventory(u,s)
+    if u.tile and u.section then drawGrid(u,s) end
     u:text("仓库空位 "..A.space(s).."   手持 "..(A.count(s,nil,"hand")+(s.carriedUnits or 0)).."/"..C.handCapacity)
     u:goods()
     local k,n=u.item,u.qty
@@ -200,15 +353,18 @@ function V.inventory(u,s)
     u:head("批次与占用    "..(picked and "已选 "..picked.id or "默认临期优先"))
     if picked then rowActions(u,s,picked,k,n) end
     View.page(u,"batchPage",rows,function(b)
-        local box=(b.bin=="room" or b.bin=="locked") and (" · "..T.stock.boxes[b.box or 1]) or ""
+        local box=(b.bin=="room" or b.bin=="locked") and (" · "..(T.stock.boxes[b.box or 1] or "收纳箱")) or ""
         local label=b.id.." × "..b.n.."    "..location(b.bin)..box.."    品质 "..b.quality..
             (b.expires and "    鲜度 "..A.freshness(s,b).."% · 剩 "..math.max(0,b.expires-s.now).." 分钟" or "")
         if b.bin=="room" or b.bin=="locked" then
-            u:button((u.batch==b.id and "● " or "○ ")..label,function() u.batch=b.id u.discard=nil end)
+            u:button((u.batch==b.id and "● " or "○ ")..label,function()
+                u.batch,u.gridBatch,u.gridPick,u.discard=b.id,b.id,nil,nil
+            end)
         elseif b.bin=="hand" then
             local public=street(u)
             local qty=math.min(n,b.n)
-            u:act(label.." · 放下 "..qty.." 件"..(public and "（街面将变无主）" or ""),function(x)
+            u:text(label)
+            u:act(public and ("放下 "..qty.." 件到街面 · 将失去所有权") or ("放下 "..qty.." 件到私人地面"),function(x)
                 assert(public==street(u),"已离开该区域")
                 return A.drop(x,b.id,qty,public)
             end)

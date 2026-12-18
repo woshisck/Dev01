@@ -3,6 +3,8 @@ return {
     version=1, seed=1717, cash=180, goal=1800, roomCapacity=400, handCapacity=10,
     lane={doorX=0,doorY=1,storeX=-2,storeY=0,stallX=1,stallY=0},
     range=200,
+    -- The first four entries are shortcuts. A lock maps an app id to its visible reason.
+    wrist={apps={"wallet","market","orders","inventory","workshop","staff","contacts","messages","goals","identity"},locks={}},
     priority={wage=10,ticket=20,tax=30,turf=40},
     day={start=480, powerOn=360, powerOff=1320, open=480, close=1320,
          warning=60, ticketAt=1080, wageAt=1200, taxAt=960, turfAt=1020,

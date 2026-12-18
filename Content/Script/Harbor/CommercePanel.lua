@@ -25,7 +25,9 @@ local function stallActions(u,s,i,k,n,price)
     if l.left==0 then return end
     if l.lease then u:text("租期至 "..u.time(l.lease)) end
     local state
-    if not A.open(s) then state="已休市"
+    if not A.open(s) then
+        state=("已休市 · %02d:%02d 开市"):format(C.day.open//60,C.day.open%60)
+        if not (w or l.lease or l.consign) then state=state.."，等待本人到场" end
     elseif not l.active then state="已暂停"
     elseif l.consign or l.lease then state=s.permit and not s.conflict and "渠道正常" or "准入失效"
     elseif w then state=not w.trade and "未授权" or not W.on(s,w) and "等待上班" or w.busy and "运送中" or
@@ -78,7 +80,7 @@ function V.stall(u,s)
         u:button("查看全部摊位",function() u.stallId=nil end)
         for i,l in ipairs(s.stalls) do
             if l.id==u.stallId then
-                u:quantity(true)
+                if u:near("stall") and l.left>0 then u:quantity(true) end
                 return stallActions(u,s,i,u.item,u.qty,u.price)
             end
         end

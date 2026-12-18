@@ -41,6 +41,7 @@ public class DevKit : ModuleRules
                 "Hotfix",
                 "PropertyPath",
                 "CommonUI",
+                "CommonLoadingScreen",
                 "CommonInput",
                 "NavigationSystem",
                 "AIModule",
@@ -62,6 +63,7 @@ public class DevKit : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {
                 "Core",
                 "InputCore",
+                "ApplicationCore",
                 "Json",
                 "Engine",
                 "Slate",

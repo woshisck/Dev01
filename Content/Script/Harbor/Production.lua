@@ -171,24 +171,34 @@ function P.notify(s,id)
     assert(o and o.id==id and o.done and not o.pickup,"未完工或已通知")
     o.pickup=s.now+R.pickup
 end
+-- The quoted cost is for one attempt. Every failed attempt consumed its
+-- workshop material. Reuse the saved rework count for older active contracts.
+-- The net is informational: material was paid for when acquired.
+function P.settlement(o,at)
+    local late=at>o.due
+    local fee=late and o.fee*R.latePercent//100 or o.fee
+    local materials=o.cost*(1+(o.rework or 0))
+    return fee,materials,fee-materials,late
+end
 function P.deliver(s,id)
     local o=s.commission
     assert(o and o.id==id and o.pickup and o.pickup<=s.now and o.held,"客户尚未到场或已交还")
     for k,n in pairs(o.customer) do A.move(s,k,n,id,nil) end
-    local late=s.now>o.due
-    local actual=late and o.fee*R.latePercent//100 or o.fee
+    local actual,materials,net,late=P.settlement(o,s.now)
     A.money(s,late and "逾期维修" or "维修服务",actual,id)
     s.trust=s.trust+(late and -1 or 1)
     require("Harbor.People").record(s,o.client or R.clients[o.source or 1],
         late and "维修迟交" or "按期交还",late and -1 or 1,id.."/交付",nil,true)
     o.held,o.returned,o.actual=false,s.now,actual
+    o.materials,o.net=materials,net
     s.serviceReceipts=s.serviceReceipts or {}
     s.serviceReceipts[id]=o
     s.commission=nil
-    A.note(s,"交还 "..o.object.." · 实收 "..actual.." CP · 料后 "..(actual-o.cost).." CP")
+    A.note(s,"交还 "..o.object.." · 实收 "..actual.." CP · 料后 "..net.." CP")
     return id
 end
 function P.power(s,running)
+    s.stillNeededCents=nil
     if not A.power(s) then s.unpaid=false return end
     local cfg=C.electricity
     local watts=0
@@ -203,7 +213,10 @@ function P.power(s,running)
     local cents=units//600
     local balance=s.cash*100+(s.cashCents or 0)
     s.unpaid=balance==0 or balance<cents
-    if s.unpaid then return end
+    if s.unpaid then
+        s.stillNeededCents=math.max(1,cents)-balance
+        return
+    end
     s.powerCarry=units%600
     if cents==0 then return end
     balance=balance-cents

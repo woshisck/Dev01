@@ -37,15 +37,20 @@ function V.people(u,s)
     u:head("团体态度")
     for _,group in ipairs(A.keys(c.groups)) do
         local g=c.groups[group]
-        local recent=g.echoes[#g.echoes]
-        u:text(group.." · "..P.stance(g.score).." · "..(recent and recent.text.."，影响至 "..u.time(recent.expires) or "近期无公开事件"))
+        local cause
+        for _,event in ipairs(g.echoes) do
+            if g.score*event.value>=0 and (not cause or math.abs(event.value)>=math.abs(cause.value)) then
+                cause=event
+            end
+        end
+        u:text(group.." · "..P.stance(g.score).." · "..(cause and cause.text.."，影响至 "..u.time(cause.expires) or "近期无公开事件"))
     end
     u:button("本区招工",function() u:go("recruitment") end)
     u:act("街头人群与散步 · "..(c.walking and "开启" or "关闭"),function(x)
         x.community.walking=not c.walking
         x.community.initialized=false
     end)
-    u:text("关闭后保留商人、求职者、员工和夜间收购商，摊位客流照常结算。")
+    u:text("关闭后保留顾客、商人、求职者、员工和夜间收购商，顾客照常逛摊。")
 end
 local function sign(u,s,i)
     local c=C.candidates[i]
@@ -170,7 +175,8 @@ function V.relocation(u,s)
         end
     end
     u:head("房款 "..q.house.." + 随行 "..q.extra.." = "..q.total.." CP")
-    u:text("可用 "..s.cash.." CP · 仅计算可用余额")
+    local available=(s.cashCents or 0)>0 and string.format("%.2f",A.balance(s)) or tostring(s.cash)
+    u:text("可用 "..available.." CP · 仅计算可用余额")
     for _,reason in ipairs(q.reasons) do u:text(reason) end
     if not q.reasons[1] then
         if u.movePreview==q.key then

@@ -89,6 +89,10 @@ private:
     bool bShowingDetail = false;
     bool bPlayerHidden = false;
     int32 LastWeather = -1;
+    int32 TidePhase = 0;
+    TSharedPtr<SBox> InteractionList;
+    FString InteractionRows;
+    TWeakObjectPtr<AActor> TideSurface;
     bool bHasPower = true;
     UPROPERTY()
     TObjectPtr<class UAnimSequence> Idle;
@@ -97,11 +101,14 @@ private:
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
     void DriveScenario(float DeltaTime);
     TArray<TPair<FString,TWeakPtr<SButton>>> Buttons;
+    TMap<FString,TWeakPtr<class SEditableTextBox>> ReplayEdits;
+    TWeakObjectPtr<AActor> ReplayObstacle;
     FString PanelText;
     FString RunName;
     TArray<FString> Instructions;
     int32 Instruction = 0;
     float StepTime = 0;
+    float SavedOffset = 0;
     float StepWait = 0;
     FKey Held;
     bool bAutoplay = false;
@@ -147,4 +154,15 @@ private:
     FString HudSummary;
     void RefreshStatus();
     TMap<FString,float> Offsets;
+    TMap<FString,TSharedPtr<SScrollBox>> Columns;
+    TMap<FString,TSharedPtr<struct FSlateDynamicImageBrush>> GoodsIcons;
+    TArray<TSharedPtr<STextBlock>> Feed;
+    TArray<double> FeedUntil;
+    FString LastNotice;
+    FString WorkKind;
+    FString WorkTitle;
+    FString GameToken, ActiveGameToken;
+    float TimingTarget() const;
+    int32 LastStrike = -1;
+    void UpdateFeed(const FString& Line, bool bReset);
 };

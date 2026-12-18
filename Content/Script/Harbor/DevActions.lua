@@ -324,7 +324,7 @@ local function inspect(v,g,s)
         v:head("资金与账单")
         v:text("可用 "..A.balance(s).."  冻结 "..s.frozen.."  托管 "..s.escrow.."  欠票 "..(s.debt or 0))
         v:text("今日船票 "..C.costs.ticket.." + 欠费 "..(s.debt or 0).." = "..(C.costs.ticket+(s.debt or 0)).." CP    收票 "..v.time((A.day(s)-1)*1440+C.day.ticketAt))
-        v:text("宽限 "..(s.grace and "已用" or "可用").." · 罚金 "..C.costs.fine.." · 暂停 GM"..(s.queue[1] and " + "..s.queue[1].id or ""))
+        v:text("宽限 "..(s.grace and "已用" or "可用").." · 罚金 "..tostring(C.costs.fine or "未配置").." · 暂停 GM"..(s.queue[1] and " + "..s.queue[1].id or ""))
         for i=#s.ledger,math.max(1,#s.ledger-g.profile.run.capacity+1),-1 do
             local e=s.ledger[i]
             v:text(v.time(e.at).."  "..ledgerText(e,i))

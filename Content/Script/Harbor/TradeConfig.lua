@@ -1,7 +1,9 @@
 -- 单位与 Config.lua 一致。把可调的玩法值集中于此，不写回存档模板。
 return {
     stock={stack=30,near=25,discount=60,boxes={"主箱","副箱"},clearAfter=60},
-    privateTrade={budget=115,stock=3,need=5}, -- 街坊和顾客独立额度
+    privateTrade={budget=115,stock=3,need=5}, -- 普通街坊
+    -- 每位顾客独立的现金、目标缺口和每件消耗间隔（游戏分钟）。
+    customers={budget=360,need=12,interval=360,consumption={Food=60,Minnow=60,CleanWater=90,RawWater=120}},
     delayedRoute="official", -- 异兽只影响商行当天的补货车
     negotiation={minutes=60,maxPercent=5},
     online={opening=0}, -- V1 预装线上服务。提高后需在订单页独立购买

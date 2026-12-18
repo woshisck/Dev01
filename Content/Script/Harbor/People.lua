@@ -63,15 +63,19 @@ function P.record(s,i,reason,change,id,group,personal)
     local c=P.init(s)
     local p=P.person(s,i)
     local key=i.."/"..assert(id,"缺少往来编号")
-    if c.events[key] then return false end
+    -- Two witnesses can report the same delivery. A public consequence belongs
+    -- to the event, not to the NPC who happened to report it first.
+    local broadcast=group and change~=0 and "团体/"..id
+    if c.events[key] or (broadcast and c.events[broadcast]) then return false end
+    local g=broadcast and assert(c.groups[group],"团体不存在")
     c.events[key]=true
     local axis=personal and "private" or "credit"
     p[axis]=p[axis]+change
     p.met=true
     table.insert(p.history,{id=id,at=s.now,text=reason,change=change,axis=axis})
     if #p.history>10 then table.remove(p.history,1) end
-    if group and change~=0 then
-        local g=assert(c.groups[group],"团体不存在")
+    if g then
+        c.events[broadcast]=true
         local duration=math.abs(change)>=3 and 5*1440 or 1440
         table.insert(g.echoes,{value=change,expires=s.now+duration,text=reason})
         g.score=g.score+change
@@ -106,11 +110,11 @@ function P.greet(s,i)
 end
 -- Market has already made the only purchase decision. A pedestrian may describe
 -- that receipt, but approaching or talking to the model never settles it again.
-function P.visit(s,i,outcome,item)
+function P.visit(s,i,outcome,item,receipt)
     if i<9 or i>12 then return end
     local p=P.person(s,i)
     local state=outcome=="sold" and "买到" or outcome=="request" and "询价" or "还价"
-    p.visit={at=s.now,text=state.." · "..A.goods[item].name}
+    p.visit={at=s.now,text=state.." · "..A.goods[item].name,id=receipt}
     p.action=state
 end
 function P.ask(s,i,kind)
@@ -129,7 +133,7 @@ function P.ask(s,i,kind)
     end
     local text,confirmed
     if s.conflict then text="街口临时封锁，官方商行仍可采购" confirmed=true
-    elseif s.lateShipment then text="到货延误，先问官方商行的余货" confirmed=true
+    elseif s.lateShipment then text="商行到货延误，可向街边摊贩另购，原补货安排仍保留" confirmed=true
     elseif s.tide then text="海潮期间净水需求升高" confirmed=true
     else
         for _,event in ipairs(C.events) do
@@ -178,13 +182,23 @@ local function listed(s,p,i)
     if p.kind=="visitor" then return s.visitor and s.visitUntil and s.visitUntil>s.now and not A.open(s) end
     if p.kind=="merchant" then return A.open(s) end
     if not A.open(s) then return false end
-    if not s.community.walking then return p.kind=="candidate" end
-    -- Rotate visible pedestrians only. Hiring, personal budgets and stall
-    -- purchases all use their persistent records and their own clocks.
-    local slot=(s.now%1440-C.day.open)//R.rotationMinutes
+    -- Only passers-by depend on the crowd switch. A buyer stays through
+    -- the last checkout in their shift and leaves on the following minute.
+    local slot=math.max(0,s.now%1440-C.day.open-1)//R.rotationMinutes
     if p.kind=="candidate" then return (i-1-2*slot)%#C.candidates<2 end
-    if p.kind=="resident" then return (i-7-slot)%2==0 end
-    return (i-9-2*slot)%4<2
+    if p.kind=="resident" then return s.community.walking and (i-7-slot)%2==0 end
+    return p.kind=="customer" and (i-9-2*slot)%4<2
+end
+function P.shopping(s,i)
+    local p=P.init(s).people[i]
+    return p and p.kind=="customer" and listed(s,p,i)
+end
+function P.customers(s)
+    local out={}
+    for i,p in ipairs(P.init(s).people) do
+        if p.kind=="customer" and listed(s,p,i) then out[#out+1]=i end
+    end
+    return out
 end
 function P.actors(s)
     local out={}
@@ -239,23 +253,55 @@ local function walkStreet(s,world)
             used[cell(p.x,p.y)]=true
         else p.placed=nil end
     end
-    if not c.walking then return end
     local directions={{1,0},{-1,0},{0,1},{0,-1}}
-    local phase=s.now%C.market.visit
-    for i,p in ipairs(c.people) do
-        if p.placed and p.kind~="merchant" and p.kind~="visitor" and ((p.nextStep or 0)<=s.now or not free(p.x,p.y)) then
-            local purchase=p.kind=="customer" and phase>=math.max(0,C.market.visit-11)
-            local home=p.kind=="candidate" and (s.now%1440<C.day.open+30 or s.now%1440>=C.day.close-30)
-            local dest=purchase and {x=C.lane.stallX,y=2} or home and R.roster[i] or nil
-            local start=draw(c,4)
-            local X,Y,best=nil,nil,math.huge
-            if dest and free(p.x,p.y) then best=math.abs(dest.x-p.x)+math.abs(dest.y-p.y) end
+    -- The booth's own interaction square is reserved for the player. Search
+    -- the small street for the nearest reachable viewing spot on either side.
+    -- A direct downhill step gets trapped behind the recruitment sign.
+    local function approach(p,start)
+        local queue={{x=p.x,y=p.y}}
+        local seen={[cell(p.x,p.y)]=true}
+        local best,score=queue[1],math.abs(p.x-C.lane.stallX)+p.y-2
+        if not free(p.x,p.y) then score=math.huge end
+        local head=1
+        while head<=#queue and score>1 do
+            local at=queue[head]
+            head=head+1
             for k=0,3 do
                 local d=directions[(start+k)%4+1]
-                local x,y=p.x+d[1],p.y+d[2]
-                local score=dest and (math.abs(dest.x-x)+math.abs(dest.y-y)) or k
-                if score<best and legal(x,y) and free(x,y) and (not world or world:CanWalkHarborCell(p.x,p.y,x,y)) then
-                    X,Y,best=x,y,score
+                local x,y=at.x+d[1],at.y+d[2]
+                local key=cell(x,y)
+                if not seen[key] and legal(x,y) and free(x,y) and
+                    (not world or world:CanWalkHarborCell(at.x,at.y,x,y)) then
+                    seen[key]=true
+                    local step={x=x,y=y,firstX=at.firstX or x,firstY=at.firstY or y}
+                    queue[#queue+1]=step
+                    local dist=math.abs(x-C.lane.stallX)+y-2
+                    if dist<score then best,score=step,dist end
+                end
+            end
+        end
+        return best.firstX,best.firstY
+    end
+    local phase=s.now%C.market.visit
+    for i,p in ipairs(c.people) do
+        local purchase=p.kind=="customer" and (phase==0 or phase>=math.max(0,C.market.visit-11))
+        local roaming=p.kind=="customer" or c.walking and (p.kind=="candidate" or p.kind=="resident")
+        if p.placed and roaming and (purchase or (p.nextStep or 0)<=s.now or not free(p.x,p.y)) then
+            local home=p.kind=="candidate" and (s.now%1440<C.day.open+30 or s.now%1440>=C.day.close-30)
+            local dest=home and R.roster[i] or nil
+            local start=draw(c,4)
+            local X,Y,best=nil,nil,math.huge
+            if purchase then
+                X,Y=approach(p,start)
+            else
+                if dest and free(p.x,p.y) then best=math.abs(dest.x-p.x)+math.abs(dest.y-p.y) end
+                for k=0,3 do
+                    local d=directions[(start+k)%4+1]
+                    local x,y=p.x+d[1],p.y+d[2]
+                    local score=dest and (math.abs(dest.x-x)+math.abs(dest.y-y)) or k
+                    if score<best and legal(x,y) and free(x,y) and (not world or world:CanWalkHarborCell(p.x,p.y,x,y)) then
+                        X,Y,best=x,y,score
+                    end
                 end
             end
             if X then
@@ -264,7 +310,7 @@ local function walkStreet(s,world)
                 used[cell(X,Y)]=true
             end
             p.action=purchase and "看货" or home and "等工" or X and "散步" or "歇脚"
-            if p.kind=="customer" and phase<=2 then p.action="离摊" end
+            if p.kind=="customer" and phase>0 and phase<=2 then p.action="离摊" end
             p.nextStep=s.now+(purchase and 1 or 3+draw(c,8))
         end
     end
@@ -332,7 +378,7 @@ function P.tick(s,world)
         c.qualification=false
         A.note(s,"迁居资格已过期，身份页可重新申请")
     end
-    if c.walking or not c.initialized then walkStreet(s,world) end
+    walkStreet(s,world)
     c.initialized=true
 end
 
@@ -359,12 +405,12 @@ function P.follow(s,i,yes)
         assert(ok,why)
         c.parties[i]=w.contract
         c.documents[i]={contract=w.contract,destination=R.home,pass=true,hire=true,trade=w.trade}
-    else c.parties[i]=nil end
+    else c.parties[i],c.documents[i]=nil,nil end
 end
 function P.quote(s)
     local c=P.init(s)
     local q={house=R.price,total=R.price,extra=0,count=0,staff={},reasons={},region=R.home}
-    local parts={R.terms,R.price,R.follower,R.home,c.houseId,c.certificate or "-",s.cash}
+    local parts={R.terms,R.price,R.follower,R.home,c.houseId,c.certificate or "-",s.cash,s.cashCents or 0}
     local function block(reason) q.reasons[#q.reasons+1]=reason end
     if s.mode~="move" or s.ending then block("本局不开放迁居") end
     if not c.qualification or c.destination and c.destination~=R.home or c.validUntil and s.now>=c.validUntil then block("购置资格无效") end
@@ -392,8 +438,14 @@ function P.quote(s)
     end
     if q.count>R.capacity then block("超出新居用工容量") end
     q.total=q.house+q.extra
-    q.short=math.max(0,q.total-s.cash)
-    if q.short>0 then block("可用余额还差 "..q.short.." CP") end
+    -- Power bills can leave a fractional credit. Compare in cents so the
+    -- displayed shortfall and the amount retained on settlement agree.
+    local cents=math.max(0,(q.total-s.cash)*100-(s.cashCents or 0))
+    q.short=cents%100==0 and cents//100 or cents/100
+    if cents>0 then
+        local missing=cents%100==0 and tostring(q.short) or string.format("%.2f",q.short)
+        block("可用余额还差 "..missing.." CP")
+    end
     q.key=table.concat(parts,"/")
     return q
 end

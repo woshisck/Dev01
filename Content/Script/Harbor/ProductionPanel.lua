@@ -20,7 +20,11 @@ local function inspection(u,s)
     for _,k in ipairs(A.keys(A.recipes.repair.input)) do
         u:text(A.goods[k].name.."   "..(o.input[k] and "工坊出料 "..C.repair.parts[k].." CP" or "客户来料"))
     end
-    u:text("报价 "..o.fee.." CP    材料 "..o.cost.." CP    扣料后 "..(o.fee-o.cost).." CP")
+    local at=math.max(s.now,o.pickup or s.now)
+    local fee,materials,net=P.settlement(o,at)
+    u:text("报价 "..o.fee.." CP    材料 "..materials.." CP    扣料后 "..net.." CP")
+    if o.rework then u:text("含返工前损耗 "..(o.rework*o.cost).." CP，每次用料 "..o.cost.." CP") end
+    if o.accepted and fee~=o.fee then u:text("交付将逾期 · 预计实收 "..fee.." CP") end
     u:text("期限 "..u.time(o.due).." · 逾期减收 "..(100-C.repair.latePercent).."%")
     if not o.accepted then
         local function terms(x,source,delta,extend)
