@@ -2,6 +2,7 @@ local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
 local People=require("Harbor.People")
 local Production=require("Harbor.Production")
+local Storage=require("Harbor.Storage")
 local W={}
 local dirs={{0,1},{1,0},{0,-1},{-1,0}}
 function W.place(s,id)
@@ -128,6 +129,7 @@ function W.layout(s,id,x,y,face,stowed,world)
     -- must remain possible so players can restore the path from the doorway.
     local seen=W.validate(proposal.places,not stowed)
     if not stowed then checkExits(s,seen,x,y,world) end
+    if id=="crate" and stowed and not p.stowed then Storage.stow(s) end
     p.x,p.y,p.face,p.stowed=x,y,face,stowed
 end
 function W.init(s)
@@ -506,8 +508,9 @@ function W.score(s,task,portion,pupil,outcome,score)
     local g=s.game
     assert(g and g.task==task and g.portion==portion and g.pupil==pupil,"本份小游戏已经结束")
     assert(outcome=="win" or outcome=="fail" or outcome=="cancel","小游戏结果无效")
+    assert(outcome=="cancel" or (type(score)=="number" and math.abs(score)<math.huge),"小游戏分数无效")
     for _,t in ipairs(s.work) do
-        if t.id==task and not t.closed and t.loaded and t.pupil==pupil then
+        if t.id==task and t.portion==portion and not t.closed and t.loaded and t.pupil==pupil then
             s.game=nil
             if outcome=="cancel" then
                 releaseActor(s,t,t.pupil)

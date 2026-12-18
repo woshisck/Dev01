@@ -1,17 +1,27 @@
 local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
 local T=require("Harbor.TradeConfig")
+local People=require("Harbor.People")
 local P=C.market
 local M={}
 
+local function customerId(id)
+    if type(id)~="string" then return end
+    local i=tonumber(id:match("^npc(%d+)$"))
+    if i and id=="npc"..i and People.rules.roster[i] and People.rules.roster[i].kind=="customer" then return i end
+end
+local function cashTarget(id)
+    if customerId(id) then return T.customers.budget end
+    return id:match("^npc") and T.privateTrade.budget or P.merchantCash
+end
 local function template(id,g)
     if id=="official" then return g.stock,g.need end
     if id=="street" then return math.min(P.vendorCap,g.stock),g.need end
     if id=="black" then return 0,g.need end
-    return math.min(T.privateTrade.stock,g.stock),math.min(T.privateTrade.need,g.need)
+    return math.min(T.privateTrade.stock,g.stock),math.min(customerId(id) and T.customers.need or T.privateTrade.need,g.need)
 end
 local function merchant(id)
-    local m={cash=id:match("^npc") and T.privateTrade.budget or P.merchantCash,stock={},need={},lots={}}
+    local m={cash=cashTarget(id),stock={},need={},lots={}}
     for _,g in ipairs(C.goods) do m.stock[g.id],m.need[g.id]=template(id,g) end
     return m
 end
@@ -58,13 +68,16 @@ function M.restock(s,release)
         local m=s.merchants[id]
         if m.deliveryDay~=day and not (delayed and id==T.delayedRoute) then
             local held,stock,need=reserved(s,id)
-            local budget=id:match("^npc") and T.privateTrade.budget or P.merchantCash
+            local budget=cashTarget(id)
             m.cash=math.max(m.cash,budget-held)
             for _,g in ipairs(C.goods) do
                 local target,want=template(id,g)
                 if s.tide and (g.id=="RawWater" or g.id=="Minnow") then target=target//2 end
                 m.stock[g.id]=math.max(m.stock[g.id],target-(stock[g.id] or 0))
-                m.need[g.id]=math.max(0,want-(need[g.id] or 0))
+                -- Unsold personal purchases are still on hand after the daily
+                -- cash refill. Only their consumption restores this shortfall.
+                local heldItems=customerId(id) and (m.stock[g.id]-target) or 0
+                m.need[g.id]=math.max(0,want-(need[g.id] or 0)-heldItems)
             end
             for key in pairs(s.offers or {}) do
                 if key:sub(1,#id+1)==id.."/" then s.offers[key]=nil end
@@ -102,6 +115,16 @@ function M.receive(m,b,n)
         end)
     end
 end
+local function buyFromPlayer(s,id,m,b,n)
+    if customerId(id) then
+        local k=b.item
+        local base=template(id,A.goods[k])
+        m.lastUse=m.lastUse or {}
+        if m.stock[k]<=base or not m.lastUse[k] then m.lastUse[k]=s.now end
+    end
+    M.receive(m,b,n)
+    m.need[b.item]=m.need[b.item]-n
+end
 local function consume(m,item,n)
     m.stock[item]=m.stock[item]-n
     local lots=m.lots or {}
@@ -114,12 +137,38 @@ local function consume(m,item,n)
     end
     for i=#lots,1,-1 do if lots[i].n==0 then table.remove(lots,i) end end
 end
+local function consumePurchases(s)
+    for _,id in ipairs(A.keys(s.merchants)) do
+        if customerId(id) then
+            local m=s.merchants[id]
+            m.lastUse=m.lastUse or {}
+            for _,g in ipairs(C.goods) do
+                local k=g.id
+                local base,target=template(id,g)
+                local rate=T.customers.consumption[k] or T.customers.interval
+                local elapsed=s.now-(m.lastUse[k] or s.now)
+                local n=math.min(m.stock[k]-base,elapsed//rate)
+                if n>0 then
+                    consume(m,k,n)
+                    m.need[k]=math.min(target,m.need[k]+n)
+                end
+                if m.stock[k]<=base then m.lastUse[k]=nil
+                elseif not m.lastUse[k] then m.lastUse[k]=s.now
+                elseif n>0 then m.lastUse[k]=s.now-elapsed%rate end
+            end
+        end
+    end
+end
 function M.expire(s)
-    for _,m in pairs(s.merchants) do
+    for id,m in pairs(s.merchants) do
         for i=#(m.lots or {}),1,-1 do
             local b=m.lots[i]
             if b.expires and b.expires<=s.now then
                 m.stock[b.item]=m.stock[b.item]-b.n
+                if customerId(id) then
+                    local _,target=template(id,A.goods[b.item])
+                    m.need[b.item]=math.min(target,m.need[b.item]+b.n)
+                end
                 table.remove(m.lots,i)
                 s.revision=s.revision+1
             end
@@ -250,6 +299,7 @@ function M.refresh(s,rows)
 end
 function M.tick(s)
     if not A.open(s) or s.lastTick==s.now then return end
+    consumePurchases(s)
     for _,g in ipairs(C.goods) do
         local k=g.id
         for _,id in ipairs({"official","street"}) do
@@ -407,9 +457,8 @@ function M.confirm(s,d,bag)
     for _,line in ipairs(check.lines) do
         if not line.buy then
             local k,n=line.item,line.n
-            M.receive(m,A.findBatch(s,line.batch),n)
+            buyFromPlayer(s,d.channel,m,A.findBatch(s,line.batch),n)
             A.move(s,k,n,"room",nil,line.batch)
-            m.need[k]=m.need[k]-n
         end
     end
     local deliveries={}
@@ -519,21 +568,29 @@ function M.demand(need,budget,price,value,limit,stock)
     return math.min(need,stock,budget//price,math.max(1,math.floor(need*(price/value)^(-P.elasticity))))
 end
 local function sell(s,l,n,price,buyer,id)
+    local i=assert(customerId(buyer),"顾客身份无效")
+    local m=assert(s.merchants[buyer],"顾客账户不存在")
     local gross=n*price
+    assert(m.cash>=gross and m.need[l.item]>=n,"顾客预算或需求已变化")
     local fee=l.consign and A.round(gross*P.commission/100) or 0
     local net=gross-fee
-    local info={item=l.item,n=n,price=price,gross=gross,fee=fee,net=net,stall=l.id,proxy=l.keeper}
+    local info={item=l.item,n=n,price=price,gross=gross,fee=fee,net=net,stall=l.id,proxy=l.keeper,buyer=buyer}
     local standard=true
     for _,part in ipairs(A.preview(s,l.item,n,l.id)) do
         if part.batch.quality~=100 or A.condition(s,part.batch)~=100 then standard=false end
+        buyFromPlayer(s,buyer,m,part.batch,part.n)
     end
     A.move(s,l.item,n,l.id,nil)
+    m.cash=m.cash-gross
+    m.lastSale=s.now
+    s.revision=s.revision+1
     if l.consign then A.pending(s,id,net,info) else A.money(s,"摆摊",net,id,true,info) end
     M.sample(s,id,l.item,n,price,buyer,"player",standard)
     l.receipts=l.receipts or {}
     l.receipts[#l.receipts+1]=id
     l.left,l.sold,l.earned=l.left-n,l.sold+n,l.earned+net
     l.lastSale,l.counter=s.now,nil
+    People.visit(s,i,"sold",l.item,id)
     A.note(s,A.goods[l.item].name.." × "..n.." 售出，"..net..(l.consign and " CP 待领" or " CP 到账"),"stall")
 end
 function M.approve(s,l,id,allow)
@@ -545,13 +602,22 @@ function M.approve(s,l,id,allow)
         assert(A.open(s) and l.active and onShift(s,w) and w.contract==r.contract and w.trade and not w.busy and
             not w.haul and not w.activeTask and r.n*r.price<=w.limit and l.left>=r.n,"员工离岗、额度不足或库存已变化")
         assert(not l.lease or (s.permit and not s.conflict and l.lease>s.now),"租摊失效")
-        sell(s,l,r.n,r.price,r.buyer,r.id)
+        -- Old test snapshots used guest1..guest4 before personal accounts.
+        local legacy=tonumber(r.buyer:match("^guest([1-4])$"))
+        local buyer=legacy and "npc"..(8+legacy) or r.buyer
+        sell(s,l,r.n,r.price,buyer,r.id)
     end
     l.request=nil
 end
 function M.customer(s,l,buyer,budget,need,urgency,bulk)
     if not A.open(s) or not l.active or l.left<=0 or l.request or budget<1 then return end
     current(s,l)
+    local i=customerId(buyer)
+    if not i or not People.shopping(s,i) then return end
+    local m=s.merchants[M.contact(s,i)]
+    if m.lastSale==s.now or m.cash<1 or m.need[l.item]<1 then return end
+    need=math.min(need,m.need[l.item])
+    budget=math.min(budget,m.cash)
     local worker=s.staff[l.keeper]
     if l.keeper and (not worker or not worker.trade or not onShift(s,worker) or worker.busy or worker.haul or worker.activeTask) then return end
     if (l.consign or l.lease) and (not s.permit or s.conflict or l.lease and l.lease<=s.now) then return end
@@ -567,7 +633,7 @@ function M.customer(s,l,buyer,budget,need,urgency,bulk)
     -- Extra funds are for an exceptional offer below the employee's floor.
     -- A sale at the shelf price still uses the ordinary customer's budget.
     if bulk and worker and worker.floor and price<worker.floor then
-        budget=math.max(budget,P.specialBudget)
+        budget=math.min(m.cash,math.max(budget,P.specialBudget))
     end
     local n=M.demand(need,budget,price,v,limit,l.left)
     if worker then
@@ -575,6 +641,7 @@ function M.customer(s,l,buyer,budget,need,urgency,bulk)
         if worker.floor and price<worker.floor then
             if n>0 and n*price>=P.special then
                 l.request={price=price,n=n,deadline=s.now+P.visit,id=A.id(s,"请示"),buyer=buyer,contract=worker.contract}
+                People.visit(s,i,"request",l.item,l.request.id)
                 A.note(s,"低于授权底价 · 摊位有一笔待批请求","stall")
                 return "request"
             end
@@ -587,7 +654,10 @@ function M.customer(s,l,buyer,budget,need,urgency,bulk)
     end
 end
 function M.visit(s,atStall,working)
-    if not A.open(s) then return end
+    if not A.open(s) or s.lastStallVisit==s.now then return end
+    s.lastStallVisit=s.now
+    local shoppers=People.customers(s)
+    local served={}
     for _,l in ipairs(s.stalls) do
         local worker=s.staff[l.keeper]
         l.available=l.consign and s.permit and not s.conflict or not l.consign and
@@ -598,12 +668,13 @@ function M.visit(s,atStall,working)
         -- Reuse high bits so normal visits and the next market tick consume
         -- exactly the same seeded draws as before, including after a reload.
         local bulk=P.specialEvery>0 and (s.seed>>16)%P.specialEvery==0
-        for _,l in ipairs(s.stalls) do
-            local result=l.available and M.customer(s,l,"guest"..i,budget,need,urgency,bulk)
-            if result then
-                local people=package.loaded["Harbor.People"]
-                if people and people.visit and i<=4 then people.visit(s,8+i,result,l.item) end
-                break
+        local contact=#shoppers>0 and shoppers[(i-1)%#shoppers+1]
+        if contact and not served[contact] then
+            for _,l in ipairs(s.stalls) do
+                if l.available and M.customer(s,l,"npc"..contact,budget,need,urgency,bulk) then
+                    served[contact]=true
+                    break
+                end
             end
         end
     end

@@ -77,25 +77,40 @@ function V.bills(u,s)
         local label=u.time(b.at).."  "..b.kind.."  "..cp(b.amount).."  "..statusText.."  "..b.id
         if b.paid then u:button(label,function() u.receiptIndex=b.paid u:go("receipt") end)
         else u:text(label) end
+          if b.kind=="船票" and not b.paid and s.debt then
+              local old=s.debtFine and ("上次票款 "..(s.debt-s.debtFine).." + 罚金 "..s.debtFine) or ("上次欠款含罚金 "..s.debt)
+              u:text("上次余额不足，已用宽限 · "..old.." + 本次票款 "..C.costs.ticket.." CP")
+              u:text("到点在缴费提示中合缴 "..cp(b.amount).."，再欠一次将结束本局。")
+          end
     end)
 end
 
 function V.wallet(u,s)
+    u:section("left","我的钱包")
     local total=0
     for _,n in pairs(s.pending) do total=total+n end
-    u:head("可用 "..cp(A.balance(s)).."    待领 "..cp(total))
-    u:text("押金占用 "..cp(s.frozen).."    预付托管 "..cp(s.escrow))
-    if total>0 then u:act("全部领取",function(x) A.claim(x) end) end
+    u:text("当前可用 "..cp(A.balance(s)),"amount",cp(A.balance(s)))
+    u:text("押金占用 "..cp(s.frozen),"metric",cp(s.frozen))
+    u:text("预付托管 "..cp(s.escrow),"metric",cp(s.escrow))
+    u:text("另有待领 "..cp(total),"metric",cp(total))
     u:button("账单与筛选",function() u:go("bills") end)
     u:button("查看全部流水",function() u.week,u.ledgerPage=nil,1 u:go("statement") end)
     if s.frozen>0 then u:act("关闭求购并退押金",O.closeAccount) end
+    u:section("right","回款列表")
     if total>0 then
+        u:head("领取后可用    "..cp(A.balance(s)+total))
+        u:act("全部领取   "..cp(total),function(x) A.claim(x) end)
         View.page(u,"claimPage",A.keys(s.pending),function(id)
             local info=s.payouts and s.payouts[id]
             local desc=info and info.item and A.goods[info.item].name.." × "..info.n or ""
             u:act("领取 "..id.."   "..desc.."   +"..cp(s.pending[id]),function(x) A.claim(x,id) end)
         end,4)
+    else
+        u:head("暂无待领货款")
+        u:text("寄售和订单的款项在验收后列入这里。领取前不会计入可用余额。")
+        u:button("查看履约进度    ›",function() u:go("orders") end)
     end
+    u:section("left","我的钱包")
     u:head("按实收实付统计")
     local weeks={}
     for week=s.now//10080+1,1,-1 do weeks[#weeks+1]=week end

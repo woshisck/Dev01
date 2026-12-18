@@ -200,7 +200,8 @@ function O.ship(s,o,qty,worker,world)
         dispatchWorker(s,w,world)
         w.busy=o.id
     elseif o.selling then
-        assert(not s.carry and not s.playerTask and A.count(s,nil,"hand")+qty<=C.handCapacity,"手持空间不足或正在忙")
+        assert(not s.carry and not s.playerTask and A.freeHands(s)>0 and
+            A.count(s,nil,"hand")+qty<=C.handCapacity,"需要一只空手和足够运力，请先放下物品或结束手头工作")
         s.carry,s.carriedUnits=o.id,qty
     end
     local id=A.id(s,"运")

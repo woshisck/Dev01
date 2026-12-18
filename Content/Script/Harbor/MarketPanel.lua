@@ -233,11 +233,20 @@ local function basket(u,s,id)
     if active then ok,d=pcall(M.quote,s,id,u.buy,u.sell,true,u.proxy,u.tradeBatches) end
     if ok then
         u.draft=d
-        u:head("买入 "..d.cost.."    卖出 "..d.income.."    费用 "..d.fee.." CP")
-        if d.net>s.cash then u:text("可用余额不足，还差 "..cp(d.net-s.cash)) end
+        for _,buy in ipairs({true,false}) do
+            local amount=cp(buy and d.cost or d.income)
+            u:text((buy and "买入    " or "卖出    ")..amount,"metric",amount)
+            for _,l in ipairs(d.lines) do if l.buy==buy then u:text(View.line(l)) end end
+        end
+        u:section("footer","")
+        u:text("费用 "..cp(d.fee),"metric",cp(d.fee))
+        local net=cp(math.abs(d.net))
+        u:text((d.net==0 and "等额互换 " or d.net>0 and "净支付 " or "净收入 ")..net,"amount",net)
+        u:text("确认后余额 "..cp(A.balance(s)-d.net))
+        if d.net>s.cash then u:text("可用余额不足，还差 "..cp(d.net-A.balance(s))) end
         local pickup=d.cost>0 and u.bag and not s.packOff and u.world and u.world.IsHarborStreet and u.world:IsHarborStreet()
         local bag=pickup and u.pickup and u.bag
-        u:act("确认交易   "..(d.net>=0 and "付 " or "收 ")..cp(math.abs(d.net)),function(x)
+        u:act("确认交易   "..(d.net==0 and "等额互换" or (d.net>0 and "付 " or "收 ")..cp(math.abs(d.net))),function(x)
             assert(near(u,id),"已离开交易对象")
             assert(not bag or u.world:IsHarborStreet(),"已离开街区")
             local receipt=M.confirm(x,d,bag)
@@ -245,9 +254,10 @@ local function basket(u,s,id)
             return receipt
         end,function(receipt)
             clear(u)
-            u.message=receipt.id.." · 成交   "..(receipt.net>0 and "支出 " or "收入 ")..cp(math.abs(receipt.net))..
+            u.message=receipt.id.." · 成交   "..(receipt.net==0 and "等额互换 " or receipt.net>0 and "支出 " or "收入 ")..cp(math.abs(receipt.net))..
                 "   余额 "..cp(A.balance(s))..(receipt.packed and "   入包 "..receipt.packed.." · 街面 "..receipt.floor or "")
         end)
+        u:section("middle","本次交易")
         if pickup then
             u:button(bag and "背包自提 · 放不下的留在街面，点击改送仓库" or "送往仓库 · 点击改为背包自提",
                 function() u.pickup=not u.pickup end)
@@ -260,13 +270,15 @@ local function basket(u,s,id)
                 u:act("提出最后一次议价",function(x) return M.offer(x,d) end)
             end
         end
-        for _,l in ipairs(d.lines) do u:text(View.line(l)) end
     else
         u:text(View.error(d))
     end
     u:button("清空重选",function() clear(u) end)
     for _,side in ipairs({u.buy,u.sell}) do
         for _,k in ipairs(A.keys(side)) do
+            if side[k]>1 then
+                u:button("减少一件 · "..A.goods[k].name,function() side[k]=side[k]-1 u.draft=nil end)
+            end
             u:button("移除"..(side==u.buy and "买入" or "卖出").." · "..A.goods[k].name.." × "..side[k],function()
                 side[k],u.tradeBatches[k]=nil,nil
             end)
@@ -278,10 +290,19 @@ function V.shop(u,s)
     if not near(u,id) then return u:text("请走到交易对象身旁") end
     if not A.open(s) then return u:text("休市 · "..u.time(C.day.open):sub(-5).." 开门") end
     if not u.tradeBatches or not next(u.buy) and not next(u.sell) then u.tradeBatches={} end
-    u:head(View.channel(id).."    可用 "..cp(A.balance(s)))
+    local m=s.merchants[id]
+    u:section("middle","本次交易")
     local selected=next(u.buy) or next(u.sell)
-    if selected then basket(u,s,id) end
-    Inventory.nearby(u,s)
+    if selected then basket(u,s,id)
+    else
+        u:head("选择要买入或卖出的物品")
+        u:text("点击商品或拖到这里，点详情可查看价格和批次。")
+        u:section("footer","")
+        u:text("净支付    0 CP     ·     尚未选货")
+        u:section("middle","本次交易")
+    end
+    u:quantity()
+    u:section("left",View.channel(id).."   /   供货")
     if not u.partner then
         local nextChannel=({official="street",street="black",black="official"})[id]
         u:button("切换到"..View.channel(nextChannel),function()
@@ -305,30 +326,31 @@ function V.shop(u,s)
             u.proxy=u:nextStaff(s,u.proxy)
         end)
     end
-    u:quantity()
-    local rows={}
-    local m=s.merchants[id]
-    for _,g in ipairs(C.goods) do
-        local k=g.id
-        if k~="Waste" and (m.stock[k]>0 and id~="black" or A.count(s,k,"room")>0) then rows[#rows+1]=k end
-    end
-    if #rows==0 then u:text("目前没有可交易的货物。") end
-    View.page(u,"shopPage",rows,function(k)
-        local g=A.goods[k]
-        local n=A.count(s,k,"room")
-        local incoming=m.stock[k]>0 and id~="black"
-        if incoming then
-            u:button("买入  "..g.name.."    "..cp(M.unit(s,id,k,true)).."    余 "..m.stock[k].."    已选 "..(u.buy[k] or 0),
-                function() change(u,s,k,true) end)
-        end
-        if n>0 then
-            u:button("卖出  "..g.name.."    "..cp(M.unit(s,id,k,false,u.tradeBatches[k],u.proxy)).."    有 "..n.."    已选 "..(u.sell[k] or 0),
-                function() change(u,s,k,false,u.tradeBatches[k]) end)
-        end
-        u:button(g.name.." · 批次与报价详情  ›",function()
-            u.detailItem,u.detailBuy,u.detailBatch=k,incoming,u.tradeBatches[k]
+    local function card(k,buying,n)
+        local batch=not buying and u.tradeBatches[k] or nil
+        local price=M.unit(s,id,k,buying,batch,not buying and u.proxy or nil)
+        local chosen=(buying and u.buy or u.sell)[k] or 0
+        local caption=(buying and "买入  " or "卖出  ")..A.goods[k].name.."    "..cp(price)..
+            (buying and "    余 " or "    有 ")..n.."    已选 "..chosen
+        u:product(caption,function() change(u,s,k,buying,batch) end,k,function()
+            u.detailItem,u.detailBuy,u.detailBatch=k,buying,batch
             u:go("goodsDetail")
-        end)
-    end,4)
+        end,chosen)
+    end
+    local stock={}
+    for _,g in ipairs(C.goods) do
+        if g.id~="Waste" and m.stock[g.id]>0 and id~="black" then stock[#stock+1]=g.id end
+    end
+    if #stock==0 then u:text(id=="black" and "仅收购玩家货物" or "暂时无货") end
+    View.page(u,"shopPage",stock,function(k) card(k,true,m.stock[k]) end,4)
+    u:section("right","我   /   可售库存")
+    u:head("可用 "..cp(A.balance(s)))
+    local any=false
+    for _,g in ipairs(C.goods) do
+        local n=A.count(s,g.id,"room")
+        if g.id~="Waste" and n>0 then card(g.id,false,n) any=true end
+    end
+    if not any then u:text("仓库没有可出售的货物") end
+    Inventory.nearby(u,s)
 end
 return V

@@ -213,7 +213,8 @@ void UYogHarborSubsystem::Request(const FString& Command, const FString& Arg, in
     lua_pushnil(L);
     lua_pushnil(L);
 #endif
-    if (lua_pcall(L, 8, 1, 0) != LUA_OK || !lua_istable(L, -1))
+    lua_pushboolean(L, Clock->HasPauseSource(TEXT("Manual")));
+    if (lua_pcall(L, 9, 1, 0) != LUA_OK || !lua_istable(L, -1))
     {
         UE_LOG(LogYogHarbor, Error, TEXT("%s: %s"), *Command, UTF8_TO_TCHAR(lua_tostring(L, -1)));
         bDisabled = true;
@@ -261,6 +262,9 @@ void UYogHarborSubsystem::ReadView(lua_State* L)
     if (Speed > 0) Clock->SetTimeScale(Speed);
     const FString Page = String(L, "page");
     GamePath = String(L, "game");
+    GameToken = String(L, "gameToken");
+    WorkKind = String(L,"workKind");
+    WorkTitle = String(L,"workTitle");
     if (!GamePath.IsEmpty())
     {
         Rounds=FMath::Clamp(Integer(L,"rounds"),1,20);
@@ -269,13 +273,19 @@ void UYogHarborSubsystem::ReadView(lua_State* L)
     }
     AdvanceUntil = Integer(L, "skip");
     Range = Integer(L, "range");
-    Clock->SetPauseSource(TEXT("Harbor"), !Page.IsEmpty() || !GamePath.IsEmpty());
+    Clock->SetPauseSource(TEXT("Harbor"), (!Page.IsEmpty() && !Flag(L,"liveBag")) || !GamePath.IsEmpty());
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+    const FString ManualRestore=String(L,"manualRestore");
+    if (bDeveloper && !ManualRestore.IsEmpty()) Clock->SetClockPaused(ManualRestore==TEXT("paused"));
+#endif
     HudSummary=String(L, "hud");
     RefreshStatus();
-    Notice->SetText(FText::FromString(String(L, "notice")));
-    if (!Page.IsEmpty() || !OpenPage.IsEmpty()) Panel(L, Page, String(L, "title"), Flag(L, "wide"));
+    UpdateFeed(String(L,"feed"), Restore>0 || Page==TEXT("menu"));
+    Notice->SetText(FText::FromString(Flag(L,"working") ? String(L,"notice") : FString()));
+    if (!Flag(L,"keepPanel") && (!Page.IsEmpty() || !OpenPage.IsEmpty())) Panel(L, Page, String(L, "title"), Flag(L, "wide"));
     if (Flag(L, "places")) UpdatePlaces(L);
     if (Flag(L, "workers")) UpdateStaff(L);
+    TidePhase=Integer(L,"tidePhase");
     UpdateConditions(L);
     UpdatePreview(L);
     if (Light.IsValid())
@@ -346,12 +356,13 @@ void UYogHarborSubsystem::Interact()
 
 void UYogHarborSubsystem::StartGame()
 {
+    ActiveGameToken=GameToken;
     if (GamePath==TEXT("timing")) { BeginTiming(); return; }
     UClass* WidgetClass = LoadClass<UYogMinigameWidget>(nullptr, *GamePath);
     Game = WidgetClass ? CreateWidget<UYogMinigameWidget>(PC.Get(), WidgetClass) : nullptr;
     if (!Game)
     {
-        Request(TEXT("score"), TEXT("cancel:0"));
+        Request(TEXT("score"), TEXT("cancel:0:")+ActiveGameToken);
         return;
     }
     PC->EnterConversationMode();
@@ -371,11 +382,13 @@ void UYogHarborSubsystem::FinishGame(bool bSuccess, float Score)
     Game->RemoveFromParent();
     Game = nullptr;
     PC->ExitConversationMode();
-    Request(TEXT("score"), FString::Printf(TEXT("%s:%.2f"), *Outcome, Score));
+    Request(TEXT("score"), FString::Printf(TEXT("%s:%.2f:%s"), *Outcome, Score, *ActiveGameToken));
 }
 
 void UYogHarborSubsystem::Tick(float DeltaTime)
 {
+    for (int32 I=0;I<Feed.Num();++I)
+        Feed[I]->SetRenderOpacity(OpenPage.IsEmpty() ? float(FMath::Clamp(FeedUntil[I]-FPlatformTime::Seconds(),0.,1.)) : 0.f);
     Super::Tick(DeltaTime);
     if (bDisabled) return;
     if (Session < 0)

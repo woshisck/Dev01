@@ -1,7 +1,9 @@
 #include "Harbor/YogHarborSubsystem.h"
 
 #include "Blueprint/WidgetLayoutLibrary.h"
+#include "Building/YogBuildPlacementComponent.h"
 #include "Character/YogBuildPlayerController.h"
+#include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -21,11 +23,107 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Styling/CoreStyle.h"
 #include "Time/YogGameClockSubsystem.h"
 #include "UnLua.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+
+namespace HarborTide
+{
+    // Harbor's deck is at world Z=0. Its static sea stays in place at -117 cm.
+    // The flood layer and foam never enter the pawn, navigation or focus queries.
+    constexpr double SurfaceZ[]={-117.,-76.,-12.,-55.};
+
+    AActor* SpawnLayer(UWorld* World,double Height)
+    {
+        auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+        auto* Water=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/MI_Water.MI_Water"));
+        auto* Foam=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/MI_Foam.MI_Foam"));
+        if (!Cube || !Water || !Foam) return nullptr;
+        FActorSpawnParameters Params;
+        Params.ObjectFlags|=RF_Transient;
+        Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        auto* Layer=World->SpawnActor<AActor>(FVector(0,0,Height),FRotator::ZeroRotator,Params);
+        if (!Layer) return nullptr;
+        Layer->SetActorEnableCollision(false);
+        auto* Root=NewObject<USceneComponent>(Layer);
+        Layer->SetRootComponent(Root);
+        Root->SetMobility(EComponentMobility::Movable);
+        Root->RegisterComponent();
+        Layer->SetActorLocation(FVector(0,0,Height));
+        auto Strip=[&](FVector Pos,FVector Size,UMaterialInterface* Material,double Yaw=0.)
+        {
+            auto* Mesh=NewObject<UStaticMeshComponent>(Layer);
+            Mesh->SetupAttachment(Root);
+            Mesh->SetMobility(EComponentMobility::Movable);
+            Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Mesh->SetCanEverAffectNavigation(false);
+            Mesh->SetCastShadow(false);
+            Mesh->SetStaticMesh(Cube);
+            Mesh->SetMaterial(0,Material);
+            Mesh->SetRelativeTransform(FTransform(FRotator(0,Yaw,0),Pos,Size/100.));
+            Mesh->RegisterComponent();
+        };
+        Strip({0,0,-1},{55000,55000,2},Water);
+        // Follow the four faces of the pontoon and break up its waterline.
+        FRandomStream Stream(1717);
+        for (double Side : {-1.,1.})
+        {
+            Strip({Side*984,150,1},{21,1640,2},Foam);
+            Strip({0,150+Side*814,1},{1950,21,2},Foam);
+            for (int32 I=-5; I<=5; ++I)
+            {
+                const double Offset=Stream.FRandRange(48.f,450.f);
+                const double Length=Stream.FRandRange(60.f,185.f);
+                Strip({Side*(975+Offset),150+160.*I,2},{8,Length,1},Foam,-9);
+                Strip({177.*I,150+Side*(805+Offset),2},{Length,8,1},Foam,-9);
+            }
+        }
+        return Layer;
+    }
+
+    bool Broadcast(UWorld* World,int32 Stage)
+    {
+        if (!World->AllowAudioPlayback() || !World->GetAudioDeviceRaw()) return false;
+        // Two rising bells, a sustained ship horn, falling bells and the all-clear.
+        struct FSignal { float First,Second,Length; };
+        constexpr FSignal Signals[]={{659,0,.32f},{392,523,.29f},{147,0,1.12f},{523,392,.32f}};
+        const auto& Signal=Signals[Stage];
+        constexpr int32 Rate=24000;
+        const float SecondAt=Signal.Length+.12f;
+        const float Duration=Signal.Length+(Signal.Second>0 ? SecondAt : 0);
+        TArray<int16> Pcm;
+        Pcm.SetNumUninitialized(FMath::CeilToInt(Rate*Duration));
+        for (int32 I=0; I<Pcm.Num(); ++I)
+        {
+            const float T=static_cast<float>(I)/Rate;
+            const float Local=T<SecondAt ? T : T-SecondAt;
+            const float Phase=UE_TWO_PI*Local*(T<SecondAt ? Signal.First : Signal.Second);
+            const float Envelope=FMath::Clamp(FMath::Min(Local/.024f,(Signal.Length-Local)/.09f),0.f,1.f);
+            const float Tone=FMath::Sin(Phase)+.36f*FMath::Sin(Phase*(Stage==2 ? 1.5f : 2.01f));
+            Pcm[I]=static_cast<int16>(Envelope*Tone*14000.f);
+        }
+        auto* Wave=NewObject<USoundWaveProcedural>();
+        Wave->SetSampleRate(Rate);
+        Wave->NumChannels=1;
+        Wave->Duration=Duration;
+        Wave->bLooping=false;
+        Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm.GetData()),Pcm.Num()*sizeof(int16));
+        auto* Audio=UGameplayStatics::SpawnSound2D(World,Wave,.58f);
+        if (!Audio) return false;
+        // A procedural wave pads underflows with silence until explicitly stopped.
+        Audio->StopDelayed(Duration+.08f);
+        return true;
+    }
+}
 
 void UYogHarborSubsystem::ClearDistrict()
 {
@@ -44,6 +142,11 @@ void UYogHarborSubsystem::ClearDistrict()
     CitizenActions.Reset();
     Moving.Reset();
     if (MarkerLayer) MarkerLayer->ClearChildren();
+    InteractionList.Reset();
+    InteractionRows.Reset();
+    if (TideSurface.IsValid()) TideSurface->Destroy();
+    TideSurface.Reset();
+    if (!bActive) LastWeather=-1;
     for (auto& Part : Preview) if (Part.IsValid()) Part->Destroy();
     Preview.Reset();
     Light.Reset();
@@ -215,7 +318,8 @@ void UYogHarborSubsystem::UpdatePlaces(lua_State* L)
     if (!bChanged) return;
     ClearDistrict();
     Places=MoveTemp(Next);
-    MarkerLayer=SNew(SOverlay);
+    Markers->SetVisibility(EVisibility::SelfHitTestInvisible);
+    MarkerLayer=SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible);
     Markers->SetContent(MarkerLayer.ToSharedRef());
     for (auto& P : Places)
     {
@@ -229,6 +333,11 @@ void UYogHarborSubsystem::UpdatePlaces(lua_State* L)
             .Visibility(EVisibility::Hidden)
         ];
     }
+    MarkerLayer->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,80,24,86)
+    [
+        SAssignNew(InteractionList,SBox).WidthOverride(224).MaxDesiredHeight(350)
+        .Visibility(EVisibility::Collapsed)
+    ];
     if (bDistrict && !PlayerVisual.IsValid())
     {
         PlayerVisual=SpawnPerson(0,PC->GetPawn()->GetActorLocation(),0);
@@ -406,9 +515,20 @@ void UYogHarborSubsystem::UpdatePeople(float Dt)
 
 void UYogHarborSubsystem::UpdateConditions(lua_State* L)
 {
+    // Panel() resets the replay button registry. Rebuild the candidates on return.
+    if (InteractionList && (!OpenPage.IsEmpty() || !GamePath.IsEmpty() || bTiming || Game))
+    {
+        InteractionList->SetVisibility(EVisibility::Collapsed);
+        InteractionRows.Reset();
+        Prompt->SetText(FText::GetEmpty());
+    }
     lua_getfield(L,-1,"conditions");
     const char* Msg=lua_tostring(L,-1);
-    ConditionLabel->SetText(Msg ? FText::FromString(UTF8_TO_TCHAR(Msg)) : FText::GetEmpty());
+    const int32 Stage=FMath::Clamp(TidePhase,0,3);
+    FString Conditions=Msg ? UTF8_TO_TCHAR(Msg) : TEXT("");
+    if (bActive && bDistrict && Stage)
+        Conditions=FString::Printf(TEXT("码头广播 · %s    水位距甲板 %.0f 厘米"),*Conditions,-HarborTide::SurfaceZ[Stage]);
+    ConditionLabel->SetText(FText::FromString(Conditions));
     lua_pop(L,1);
     lua_getfield(L,-1,"stationStatus");
     StationStatus.Reset();
@@ -423,15 +543,37 @@ void UYogHarborSubsystem::UpdateConditions(lua_State* L)
     }
     lua_pop(L,1);
     if (!bDistrict || !bActive) return;
+    // A clock boundary can arrive after this frame's normal focus tick.
+    // Keep the in-world labels and bottom prompt on the same minute as the HUD.
+    if (OpenPage.IsEmpty() && GamePath.IsEmpty() && !Game && !bTiming && (bShowingDetail || !Selected.IsEmpty()))
+        RefreshFocus();
     auto Flag=[L](const char* Name){lua_getfield(L,-1,Name);bool b=lua_toboolean(L,-1)!=0;lua_pop(L,1);return b;};
     bHasPower=Flag("power");
     lua_getfield(L,-1,"tide"); int32 Tide=static_cast<int32>(lua_tointeger(L,-1)); lua_pop(L,1);
-    const int32 Weather=(bHasPower ? 0 : 1)+(Tide<<1)+(Flag("raid") ? 8 : 0)+(Flag("conflict") ? 16 : 0);
-    if (Weather==LastWeather) return;
+    // Track the actual phase independently from demand severity (relief can
+    // lower peak demand to the same value as ebb without changing water level).
+    const int32 Weather=(bHasPower ? 0 : 1)+(Tide<<1)+(Flag("raid") ? 8 : 0)+(Flag("conflict") ? 16 : 0)+(Stage<<5);
+    if (Weather==LastWeather && (!Stage || TideSurface.IsValid())) return;
+    const int32 Previous=LastWeather<0 ? 0 : (LastWeather>>5);
+    const double Height=HarborTide::SurfaceZ[Stage];
+    if (!Stage)
+    {
+        if (TideSurface.IsValid()) TideSurface->Destroy();
+        TideSurface.Reset();
+    }
+    else if (!TideSurface.IsValid()) TideSurface=HarborTide::SpawnLayer(GetWorld(),Height);
+    else TideSurface->SetActorLocation(FVector(0,0,Height));
+    if (Previous!=Stage)
+    {
+        const bool bPlayed=HarborTide::Broadcast(GetWorld(),Stage);
+        UE_LOG(LogTemp,Display,TEXT("[Harbor] Tide phase=%d height=%.0f layer=%d audio=%d"),
+            Stage,Height,TideSurface.IsValid() ? 1 : 0,bPlayed ? 1 : 0);
+    }
     LastWeather=Weather;
     const FLinearColor Day(1.f,.88f,.72f), Night(.38f,.62f,1.f);
     const FLinearColor Color=(Weather&16) ? FLinearColor(1,.45f,.32f) : (Weather&8) ? FLinearColor(1,.69f,.27f) :
-        Tide>0 ? FLinearColor(.25f,1,.73f) : (bHasPower ? Day : Night);
+        Stage==2 ? FLinearColor(.25f,1,.73f) : Stage==3 ? FLinearColor(.57f,.9f,.92f) :
+        Stage==1 ? FLinearColor(.88f,.74f,.53f) : (bHasPower ? Day : Night);
     for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
     {
         auto* Sun=It->GetLightComponent();
@@ -509,8 +651,10 @@ void UYogHarborSubsystem::RefreshFocus()
                 for (const auto& Citizen : Citizens)
                     if (&Citizen.Value==TargetPtr) { S=CitizenActions.FindRef(Citizen.Key); break; }
             const FString Info=bShowingDetail && !S.IsEmpty() ? TEXT(" · ")+S : TEXT("");
-            P.Icon->SetText(FText::FromString(bNpc || bShowingDetail ? TEXT("◆ ")+P.Name+Info : TEXT("◆")));
-            P.Icon->SetFont(FCoreStyle::GetDefaultFontStyle("Regular",bNpc || bShowingDetail ? 11 : 17));
+            const bool bOutage=S==TEXT("等待供电") || S==TEXT("停电");
+            P.Icon->SetText(FText::FromString(bNpc || bShowingDetail ? TEXT("◆ ")+P.Name+Info :
+                bOutage ? TEXT("◆ 断电") : TEXT("◆")));
+            P.Icon->SetFont(FCoreStyle::GetDefaultFontStyle("Regular",bNpc || bShowingDetail || bOutage ? 11 : 17));
             P.Icon->SetColorAndOpacity(FLinearColor(.55f,.89f,.95f));
             P.Icon->SetRenderTransform(TOptional<FSlateRenderTransform>(
                 FSlateRenderTransform(FVector2f(Screen/DPI-FVector2D(10,12)))));
@@ -529,16 +673,27 @@ void UYogHarborSubsystem::RefreshFocus()
         };
         return Rank(A)<Rank(B);
     });
+    const bool bCanInteract=bActive && OpenPage.IsEmpty() && !Game && GamePath.IsEmpty() && !bTiming
+        && !PC->IsGameplayInputBlocked() && !PC->BuildPlacement->IsPlacing();
+    if (InteractionList && (Near.Num()<2 || !bCanInteract))
+    {
+        InteractionList->SetVisibility(EVisibility::Collapsed);
+        InteractionRows.Reset();
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+        Buttons.RemoveAll([](const auto& B){ return B.Key.StartsWith(TEXT("互动 · ")); });
+#endif
+    }
     if (Near.IsEmpty())
     {
         Selected.Reset();
+        FocusLock.Reset();
         Prompt->SetText(FText::GetEmpty());
         return;
     }
     int32 Index=Near.IndexOfByPredicate([this](auto* P){return P->Id==FocusLock;});
     if (Index<0) FocusLock.Reset();
     Index=FMath::Max(0,Index);
-    if (OpenPage.IsEmpty())
+    if (bCanInteract && !bBusy)
     {
         const int32 Wheel=(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? -1 : 0)
             + (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0);
@@ -546,16 +701,82 @@ void UYogHarborSubsystem::RefreshFocus()
         if (Wheel) FocusLock=Near[Index]->Id;
     }
     Selected=Near[Index]->Id;
-    FString Line=TEXT("[E]  ");
+    FString Line=TEXT("[E]  【")+Near[Index]->Name+TEXT("】");
     for (int32 I=0; I<Near.Num(); ++I)
     {
         auto& P=*Near[I];
-        P.Icon->SetColorAndOpacity(I==Index ? FLinearColor(1,.72f,.23f) : FLinearColor(.45f,.96f,1));
-        Line+=I==Index ? TEXT("【")+P.Name+TEXT("】") : TEXT("  ")+P.Name+TEXT("  ");
+        const FString* State=StationStatus.Find(P.Id);
+        const bool bOutage=State && (*State==TEXT("等待供电") || *State==TEXT("停电"));
+        P.Icon->SetColorAndOpacity(bOutage ? FLinearColor(1.f,.32f,.12f) :
+            I==Index ? FLinearColor(1,.72f,.23f) : FLinearColor(.45f,.96f,1));
     }
-    if (Near.Num()>1) Line+=TEXT("    滚轮切换");
+    if (Near.Num()>1) Line+=TEXT("    滚轮切换 · 点击右侧互动");
     if (StationStatus.Contains(Selected)) Line+=TEXT("   · ")+StationStatus[Selected];
-    Prompt->SetText(FText::FromString(OpenPage.IsEmpty() ? Line : FString()));
+    Prompt->SetText(FText::FromString(bCanInteract ? Line : FString()));
+    if (!InteractionList || Near.Num()<2 || !bCanInteract) return;
+
+    // Keep the row under the pointer stable while the pawn turns, NPCs move
+    // or the minute display ticks. Only a changed set of candidates needs new widgets.
+    Near.Sort([](const FYogHarborPlace& A,const FYogHarborPlace& B){ return A.Id<B.Id; });
+    FString Rows;
+    for (const auto* P : Near) Rows+=P->Id+TEXT("|")+P->Name+TEXT("|");
+    if (InteractionRows==Rows) return;
+    InteractionRows=MoveTemp(Rows);
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+    Buttons.RemoveAll([](const auto& B){ return B.Key.StartsWith(TEXT("互动 · ")); });
+#endif
+    const auto Weak=TWeakObjectPtr<UYogHarborSubsystem>(this);
+    const auto Choices=SNew(SScrollBox);
+    for (const auto* P : Near)
+    {
+        const FString Id=P->Id;
+        TSharedPtr<SButton> Button;
+        Choices->AddSlot().Padding(0,2)
+        [
+            SAssignNew(Button,SButton).IsFocusable(false).ContentPadding(FMargin(10,6))
+            .ButtonColorAndOpacity(FLinearColor(.11f,.25f,.3f))
+            .OnClicked_Lambda([Weak,Id]()
+            {
+                if (!Weak.IsValid() || !Weak->PC.IsValid() || !Weak->PC->GetPawn()
+                    || !Weak->bActive || Weak->bBusy || !Weak->OpenPage.IsEmpty() || Weak->Game
+                    || Weak->bTiming || !Weak->GamePath.IsEmpty() || Weak->PC->IsGameplayInputBlocked()
+                    || Weak->PC->BuildPlacement->IsPlacing()) return FReply::Handled();
+                Weak->RefreshFocus();
+                if (Weak->Focus.Contains(TEXT("|")+Id+TEXT("|")))
+                {
+                    Weak->FocusLock=Weak->Selected=Id;
+                    Weak->Request(TEXT("open"),Id);
+                }
+                return FReply::Handled();
+            })
+            [
+                SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",13))
+                .Text(FText::FromString(TEXT("◆  ")+P->Name))
+                .ColorAndOpacity_Lambda([Weak,Id]() -> FSlateColor
+                {
+                    return Weak.IsValid() && Weak->Selected==Id
+                        ? FLinearColor(1.f,.72f,.23f) : FLinearColor(.63f,.95f,.96f);
+                })
+            ]
+        ];
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+        Buttons.Emplace(TEXT("互动 · ")+P->Name,Button);
+#endif
+    }
+    InteractionList->SetContent(
+        SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+        .BorderBackgroundColor(FLinearColor(.012f,.029f,.041f,.94f)).Padding(8)
+        [
+            SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(6,3,6,6)
+            [
+                SNew(STextBlock).Font(FCoreStyle::GetDefaultFontStyle("Regular",12))
+                .ColorAndOpacity(FLinearColor(.9f,.95f,.95f))
+                .Text(FText::FromString(TEXT("附近互动    [E] 选中项")))
+            ]
+            + SVerticalBox::Slot().FillHeight(1)[Choices]
+        ]);
+    InteractionList->SetVisibility(EVisibility::SelfHitTestInvisible);
 }
 
 bool UYogHarborSubsystem::ClearPath(const FVector& From,const FVector& To) const

@@ -114,7 +114,7 @@ function A.count(s,item,bin,batch)
     return n
 end
 local function usesSpace(bin)
-    return bin and bin~="hand" and bin~="bag" and bin~="overflow" and bin~="floor"
+    return bin and bin~="hand" and bin~="bag" and bin~="overflow" and bin~="floor" and bin~="unpacked"
         and bin~="pack" and bin~="public" and not bin:match("^customer") and not bin:match("^inbound")
         and not bin:match("^buffer") and not bin:match("^搬运") and not bin:match("^feed") and not bin:match("^work")
 end
@@ -180,6 +180,7 @@ function A.preview(s,item,n,from,batch)
 end
 local function split(s,b,n,to)
     local part=A.copy(b)
+    part.slot,part.hand=nil,nil
     b.n=b.n-n
     b.origin,b.offset=b.origin or b.id,b.offset or 0
     part.origin,part.offset=b.origin,b.offset+b.n
@@ -197,7 +198,26 @@ end
 function A.transferBox(s,batch,box)
     local b=assert(A.findBatch(s,batch),"批次已转出")
     assert((b.bin=="room" or b.bin=="locked") and b.owner=="self" and T.stock.boxes[box],"无法移至该箱")
-    b.box=box
+    b.box,b.slot=box,nil
+end
+-- Keep the two carry slots independent. Old saves can have unslotted lots,
+-- which can still be put away using the batch list.
+function A.hands(s)
+    local slots,waiting={},{}
+    for _,b in ipairs(s.batches) do
+        if b.bin=="hand" then
+            if (b.hand==1 or b.hand==2) and not slots[b.hand] then slots[b.hand]=b
+            else waiting[#waiting+1]=b end
+        end
+    end
+    for _,b in ipairs(waiting) do
+        if not slots[1] then slots[1]=b elseif not slots[2] then slots[2]=b end
+    end
+    return slots
+end
+function A.freeHands(s)
+    local slots=A.hands(s)
+    return math.max(0,2-(slots[1] and 1 or 0)-(slots[2] and 1 or 0)-(s.carry and 1 or 0))
 end
 function A.move(s,item,n,from,to,batch)
     A.int(n)
@@ -208,6 +228,10 @@ function A.move(s,item,n,from,to,batch)
         assert(A.space(s)>=n,"仓库空间不足")
     end
     local plan=A.preview(s,item,n,from,batch)
+    local slots=to=="hand" and A.hands(s)
+    if slots then
+        assert(#plan<=A.freeHands(s),"双手已占用，请先腾手")
+    end
     local moved={}
     for _,part in ipairs(plan) do
         local b,qty=part.batch,part.n
@@ -219,6 +243,14 @@ function A.move(s,item,n,from,to,batch)
     end
     for i=#s.batches,1,-1 do
         if s.batches[i].n==0 then table.remove(s.batches,i) end
+    end
+    for _,b in ipairs(moved) do
+        local locking=(from=="room" and to=="locked") or (from=="locked" and to=="room")
+        if not locking then b.box,b.slot,b.hand=nil,nil,nil end
+        if slots then
+            b.hand=slots[1] and 2 or 1
+            slots[b.hand]=b
+        end
     end
     return moved
 end
@@ -240,6 +272,7 @@ function A.pickup(s,id,n,street,bag)
         assert(not s.packOff,"请先装备背包")
         n=n-bag:AddItem(b.item,n)
     else
+        if A.freeHands(s)==0 then return 0 end
         n=math.min(n,C.handCapacity-A.count(s,nil,"hand")-(s.carriedUnits or 0))
     end
     if n<=0 then return 0 end

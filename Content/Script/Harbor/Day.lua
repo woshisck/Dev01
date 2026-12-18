@@ -56,11 +56,12 @@ function D.decide(s,id,action)
         assert(math.type(K.fine)=="integer" and K.fine>=0,"未配置有效的船票罚金，账单已保留")
         if action=="pay" then
             A.money(s,"船票",-q.amount,id)
-            s.debt=nil
+            s.debt,s.debtFine=nil,nil
         else
             assert(s.cash<q.amount,"余额充足，请缴费")
             if s.grace then D.finish(s,"再次欠票") else
                 s.debt=K.ticket+K.fine
+                s.debtFine=K.fine
                 s.grace=true
                 A.note(s,"获得一次宽限，明日 18:00 合缴 "..(s.debt+K.ticket).." CP")
             end
@@ -176,7 +177,7 @@ function D.endEvent(s,id,source)
     elseif id=="conflict" then s.conflict,s.passage=nil,nil end
     for i=#s.queue,1,-1 do if s.queue[i].id==h.id then table.remove(s.queue,i) end end
     s.hazards[id]=nil
-    A.note(s,eventDef(id).name.." 已结束 · 渠道与供给恢复")
+    A.note(s,id=="tide" and not source and "海潮解除 · 恢复常规补给" or (eventDef(id).name.." 已结束 · 渠道与供给恢复"))
 end
 function D.conditions(s)
     local labels={}
@@ -271,7 +272,16 @@ function D.minute(s,minute,atStall,bag,world)
             if kind=="wage" then table.insert(s.queue,{kind="wage"})
             elseif kind=="ticket" then
                 local total=K.ticket+(s.debt or 0)
-                enqueue(s,"ticket","当日船票 "..K.ticket..(s.debt and (" + 欠票 "..K.ticket.." + 罚金 "..K.fine) or ""),total)
+                local text="当日船票 "..K.ticket
+                if s.debt then
+                    local fine=s.debtFine
+                    text=text..(fine and (" + 欠票 "..(s.debt-fine).." + 罚金 "..fine)
+                        or (" + 旧欠含罚金 "..s.debt))
+                end
+                if math.type(K.fine)~="integer" or K.fine<0 then
+                    text=text.." · 未配置有效的船票罚金，账单已保留"
+                end
+                enqueue(s,"ticket",text,total)
             elseif kind=="tax" then enqueue(s,"tax","单房地税",K.tax)
             else enqueue(s,"turf","本周地盘费",K.turf) end
         end

@@ -29,6 +29,7 @@ local function tag(s,version)
     end
 end
 local function choose(g,s)
+    if not g.test then g.playerPause=g.manual end
     local test=setmetatable({s=s,qty=1,price=C.goods[1].base,item=C.goods[1].id,channel="official",
         stack={},speed=1,workers={},actions={},handle=g.nextHandle+1000000},g.meta)
     s.debug=true
@@ -51,7 +52,7 @@ end
 local function save(g)
     local s=g.test.s
     assert(not s.game and not g.test.walk,"到位或结束小游戏后再存")
-    local blob="GM1"..S.pack({version=C.version,profile=g.profile.source,s=s,seed=g.originSeed})
+    local blob="GM1"..S.pack({version=C.version,profile=g.profile.source,s=s,seed=g.originSeed,manual=g.manual})
     assert(#blob<=16777216,"测试快照超过 16 MiB")
     g.writing=blob
     g.message="正在写入独立测试快照"
@@ -66,6 +67,7 @@ local function restore(g)
     P.with(profile,L.check,s)
     g.previous,g.profile=g.profile,profile
     choose(g,s)
+    g.resumeManual=state.manual==true
     g.seed,g.originSeed=state.seed,state.seed
     audit(g,"恢复测试档",s.now,nil,s.cash)
 end
@@ -102,6 +104,7 @@ local function main(v,g,u)
     if test then
         v:button("返回正式局 · 丢弃未存测试进度",function()
             g.test,g.page,g.restore=nil,nil,u.s and u.s.now or nil
+            g.resumeManual,g.playerPause=g.playerPause,nil
             g.message=nil
         end)
     elseif u.s and not u.s.game then
@@ -203,13 +206,14 @@ local function underlying(u,g,cmd,arg,focus,bag,world)
     return out
 end
 
-function V.route(u,cmd,arg,focus,bag,world,debugFile,profile)
+function V.route(u,cmd,arg,focus,bag,world,debugFile,profile,manual)
     if not u.devPanel then
         local p=P.load("")
         u.devPanel={meta=getmetatable(u),seed=p.run.seed,profile=p,snapshot=debugFile or "",
             logs={},serial=0,tracing=true,nextHandle=100000000,qty=1,goods=1,person=1,recipe=1,filter=1}
     end
     local g=u.devPanel
+    g.manual=manual==true
     g.world=world
     if profile and (cmd=="init" or cmd=="gm" or cmd=="dev:menu") then g.csv=profile end
     if cmd=="gmSaved" then
@@ -258,6 +262,10 @@ function V.route(u,cmd,arg,focus,bag,world,debugFile,profile)
         out.skip,out.game=nil,nil
     else g.view=nil end
     if g.restore then out.restore=g.restore g.restore=nil end
+    if g.resumeManual~=nil then
+        out.manualRestore=g.resumeManual and "paused" or "running"
+        g.resumeManual=nil
+    end
     if g.page~="lab" then g.job,g.paused=nil,nil end
     out.devStep=g.job~=nil and not g.paused
     out.devSave,out.devLog=g.writing,g.export

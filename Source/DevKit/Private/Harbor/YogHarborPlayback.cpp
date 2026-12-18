@@ -1,6 +1,9 @@
 #include "Harbor/YogHarborSubsystem.h"
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
 #include "Character/YogBuildPlayerController.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -8,7 +11,13 @@
 #include "Misc/Paths.h"
 #include "Time/YogGameClockSubsystem.h"
 #include "UnrealClient.h"
+#include "LoadingScreenManager.h"
+#include "Engine/GameInstance.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Layout/WidgetPath.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/IToolTip.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -16,6 +25,9 @@
 // directly. Interactions pass through player input and the current Slate buttons.
 void UYogHarborSubsystem::DriveScenario(float Dt)
 {
+    // The fixed-step replay may run much faster than real time during streaming.
+    if (const auto* Loading=GetWorld()->GetGameInstance()->GetSubsystem<ULoadingScreenManager>())
+        if (Loading->GetLoadingScreenDisplayStatus()) return;
     const auto Key=[this](const FKey& K,EInputEvent Event)
     {
         PC->InputKey(FInputKeyEventArgs(GetWorld()->GetGameViewport()->Viewport,FInputDeviceId::CreateFromInternalId(0),K,Event,FPlatformTime::Cycles64()));
@@ -27,6 +39,8 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
     }
     if (!Instructions.IsValidIndex(Instruction))
     {
+        if (ReplayObstacle.IsValid()) ReplayObstacle->Destroy();
+        ReplayObstacle.Reset();
         bAutoplay=false;
         UE_LOG(LogTemp,Display,TEXT("HarborQA DONE %s steps=%d failures=%d"),*RunName,Instruction,ScenarioErrors);
         PC->ConsoleCommand(TEXT("quit"));
@@ -53,6 +67,160 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
         bOk=Held.IsValid();
         if (bOk) Key(Held,IE_Pressed);
         Delay=FMath::Max(.066f,FCString::Atof(*Duration));
+    }
+    else if (Verb==TEXT("block") || Verb==TEXT("unblock"))
+    {
+        // Disposable physical obstruction, owned only by an opt-in replay.
+        // The controller still sweeps its real capsule and chooses its own route.
+        if (ReplayObstacle.IsValid()) ReplayObstacle->Destroy();
+        ReplayObstacle.Reset();
+        if (Verb==TEXT("block"))
+        {
+            const auto* Place=Places.FindByPredicate([&](const FYogHarborPlace& P){ return P.Id==Arg; });
+            bOk=Place && FVector::Dist2D(Place->Spot,PC->GetPawn()->GetActorLocation())>140;
+            if (bOk)
+            {
+                FActorSpawnParameters Params;
+                Params.ObjectFlags|=RF_Transient;
+                Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+                auto* Wall=GetWorld()->SpawnActor<AStaticMeshActor>(
+                    Place->Spot+FVector(0,0,105),FRotator::ZeroRotator,Params);
+                if (Wall)
+                {
+                    ReplayObstacle=Wall;
+                    auto* Mesh=Wall->GetStaticMeshComponent();
+                    Mesh->SetMobility(EComponentMobility::Movable);
+                    Mesh->SetCanEverAffectNavigation(false);
+                    Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube")));
+                    Mesh->SetWorldScale3D(FVector(1.25,1.25,2.1));
+                    Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+                    Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+                    Mesh->SetCollisionResponseToChannel(ECC_Pawn,ECR_Block);
+                    bOk=Mesh->GetStaticMesh()!=nullptr;
+                }
+                else bOk=false;
+            }
+        }
+    }
+    else if (Verb==TEXT("down") || Verb==TEXT("up"))
+    {
+        bOk=Arg==TEXT("LeftAlt") && OpenPage.IsEmpty();
+        if (bOk) Key(EKeys::LeftAlt,Verb==TEXT("down") ? IE_Pressed : IE_Released);
+    }
+    else if (Verb==TEXT("icon"))
+    {
+        FString Id,Expected;
+        bOk=Arg.Split(TEXT(" "),&Id,&Expected);
+        const auto* Place=Places.FindByPredicate([&](const FYogHarborPlace& P){ return P.Id==Id; });
+        const FString Label=Place && Place->Icon && Place->Icon->GetVisibility().IsVisible()
+            ? Place->Icon->GetText().ToString() : FString();
+        bOk=bOk && OpenPage.IsEmpty() && !Expected.IsEmpty() && Label.Contains(Expected);
+        if (bShowingDetail)
+        {
+            if (const FString* State=StationStatus.Find(Id))
+                bOk=bOk && Label.Contains(*State) && (Selected!=Id || Prompt->GetText().ToString().Contains(*State));
+        }
+        UE_LOG(LogTemp,Display,TEXT("HarborQA icon %s [%s] detail=%d"),*Id,*Label,bShowingDetail ? 1 : 0);
+    }
+    else if (Verb==TEXT("edit"))
+    {
+        FString Label,Value;
+        bOk=Arg.Split(TEXT(" -> "),&Label,&Value) && !Value.IsEmpty() && Value.Len()<=128;
+        auto Entry=ReplayEdits.FindRef(Label).Pin();
+        bOk=bOk && Entry && List;
+        if (bOk && StepTime<=Dt)
+        {
+            List->ScrollDescendantIntoView(Entry,false,EDescendantScrollDestination::Center);
+            StepWait=.2f;
+            return;
+        }
+        if (bOk)
+        {
+            auto& Slate=FSlateApplication::Get();
+            Slate.SetKeyboardFocus(Entry,EFocusCause::SetDirectly);
+            Entry->SelectAllText();
+            constexpr uint32 SlateUser=0;
+            for (const TCHAR Ch : Value)
+                Slate.ProcessKeyCharEvent(FCharacterEvent(Ch,FModifierKeysState(),SlateUser,false));
+            bOk=Entry->GetText().ToString()==Value;
+            if (bOk)
+            {
+                const FKeyEvent Enter(EKeys::Enter,FModifierKeysState(),SlateUser,false,13,13);
+                Slate.ProcessKeyDownEvent(Enter);
+                Slate.ProcessKeyUpEvent(Enter);
+                bOk=ReplayEdits.FindRef(Label).Pin()!=Entry;
+            }
+        }
+    }
+    else if (Verb==TEXT("hover"))
+    {
+        const auto* Found=Buttons.FindByPredicate([&](const auto& B){ return B.Key.Contains(Arg) && B.Value.IsValid(); });
+        auto& Slate=FSlateApplication::Get();
+        FWidgetPath HoverPath;
+        bOk=Found && !Arg.IsEmpty() && Slate.GeneratePathToWidgetUnchecked(Found->Value.Pin().ToSharedRef(),HoverPath);
+        if (bOk)
+        {
+            const auto Button=Found->Value.Pin();
+            const auto& Geo=HoverPath.Widgets.Last().Geometry;
+            const FVector2f At=Geo.LocalToAbsolute(Geo.GetLocalSize()*.5f);
+            const TArray<TSharedRef<SWindow>> Windows={HoverPath.GetWindow()};
+            const auto Hit=Slate.LocateWindowUnderMouse(At,Windows,false,0);
+            bOk=Hit.ContainsWidget(Button.Get());
+            if (bOk)
+            {
+                const TSet<FKey> Keys;
+                const FPointerEvent Move(FSlateApplication::CursorPointerIndex,At,At-FVector2f(1,0),
+                    Keys,EKeys::Invalid,0,FModifierKeysState());
+                Slate.RoutePointerMoveEvent(Hit,Move,false);
+                const auto Tip=Button->GetToolTip();
+                bOk=Button->IsHovered() && (!Tip || Tip->IsEmpty());
+            }
+        }
+        Delay=.45f;
+    }
+    else if (Verb==TEXT("drag"))
+    {
+        // Hit-test the viewport itself. Never synthesize OS mouse input or
+        // call a drop delegate directly. A covered or off-screen tile must fail.
+        FString From,To;
+        bOk=Arg.Split(TEXT(" -> "),&From,&To);
+        auto Find=[this](const FString& Label)->TSharedPtr<SWidget>
+        {
+            if (Label==TEXT("basket") && OpenPage==TEXT("shop")) return List;
+            for (const auto& Pair : Buttons)
+                if (Pair.Key.Contains(Label) && Pair.Value.IsValid()) return Pair.Value.Pin();
+            return nullptr;
+        };
+        const auto Start=Find(From),End=Find(To);
+        auto& Slate=FSlateApplication::Get();
+        FWidgetPath SourcePath,TargetPath;
+        bOk=bOk && Start && End && Slate.GeneratePathToWidgetUnchecked(Start.ToSharedRef(),SourcePath)
+            && Slate.GeneratePathToWidgetUnchecked(End.ToSharedRef(),TargetPath);
+        if (bOk)
+        {
+            auto Center=[](const FGeometry& Geo)->FVector2f { return Geo.LocalToAbsolute(Geo.GetLocalSize()*.5f); };
+            const FVector2f A=Center(SourcePath.Widgets.Last().Geometry);
+            const FVector2f B=Center(TargetPath.Widgets.Last().Geometry);
+            const auto Window=SourcePath.GetWindow();
+            const TArray<TSharedRef<SWindow>> Windows={Window};
+            const auto Down=Slate.LocateWindowUnderMouse(A,Windows,false,0);
+            const auto Up=Slate.LocateWindowUnderMouse(B,Windows,false,0);
+            bOk=Down.ContainsWidget(Start.Get()) && Up.ContainsWidget(End.Get());
+            if (bOk)
+            {
+                const TSet<FKey> HeldKeys={EKeys::LeftMouseButton},ReleasedKeys;
+                auto Pointer=[](FVector2f At,FVector2f Last,const TSet<FKey>& Keys,FKey Key)
+                {
+                    return FPointerEvent(FSlateApplication::CursorPointerIndex,At,Last,Keys,Key,0,FModifierKeysState());
+                };
+                Slate.RoutePointerDownEvent(Down,Pointer(A,A,HeldKeys,EKeys::LeftMouseButton));
+                Slate.RoutePointerMoveEvent(Up,Pointer(B,A,HeldKeys,EKeys::Invalid),false);
+                Slate.RoutePointerMoveEvent(Up,Pointer(B,B,HeldKeys,EKeys::Invalid),false);
+                bOk=Slate.IsDragDropping();
+                Slate.RoutePointerUpEvent(Up,Pointer(B,B,ReleasedKeys,EKeys::LeftMouseButton));
+            }
+        }
+        Delay=.35f;
     }
     else if (Verb==TEXT("times"))
     {
@@ -112,17 +280,33 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
     }
     else if (Verb==TEXT("strike"))
     {
-        if ((!bTiming || Phase<.495f) && StepTime<6) return;
+        if ((!bTiming || Phase<TimingTarget()-.005f) && StepTime<FMath::Max(6.f,RoundSeconds+2.f)) return;
         bOk=bTiming;
         if (bOk) { Held=EKeys::SpaceBar; Key(Held,IE_Pressed); }
     }
     else if (Verb==TEXT("page")) bOk=OpenPage==Arg;
+    else if (Verb==TEXT("scrollmark"))
+    {
+        SavedOffset=List ? List->GetScrollOffset() : 0.f;
+        bOk=SavedOffset>1.f;
+    }
+    else if (Verb==TEXT("scrollsame"))
+        bOk=List && SavedOffset>1.f && FMath::IsNearlyEqual(List->GetScrollOffset(),SavedOffset,1.f);
+    else if (Verb==TEXT("clock"))
+    {
+        const bool Manual=Clock->HasPauseSource(TEXT("Manual"));
+        const bool Panel=Clock->HasPauseSource(TEXT("Harbor"));
+        bOk=Arg==(Manual ? (Panel ? TEXT("both") : TEXT("manual")) :
+            (Panel ? TEXT("panel") : TEXT("running"))) && Clock->IsClockPaused()==(Manual || Panel);
+    }
+    else if (Verb==TEXT("far")) bOk=!Focus.Contains(TEXT("|")+Arg+TEXT("|"));
     else if (Verb==TEXT("near")) bOk=Focus.Contains(TEXT("|")+Arg+TEXT("|"));
     else if (Verb==TEXT("expect") || Verb==TEXT("absent"))
     {
         bOk=Status->GetText().ToString().Contains(Arg) || Notice->GetText().ToString().Contains(Arg)
             || Prompt->GetText().ToString().Contains(Arg) || ConditionLabel->GetText().ToString().Contains(Arg)
-            || PanelText.Contains(Arg);
+            || (bTiming && TimingLabel && TimingLabel->GetText().ToString().Contains(Arg))
+            || LastNotice.Contains(Arg) || PanelText.Contains(Arg);
         if (Verb==TEXT("absent")) bOk=!bOk;
     }
     else if (!Line.IsEmpty() && !Line.StartsWith(TEXT("#"))) bOk=false;
