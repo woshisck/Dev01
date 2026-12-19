@@ -10,8 +10,10 @@ return {
     alerts={periods={7,1,30},rows=8},
     categories={
         {name="全部"},
-        {name="食品与饮水",Minnow=true,Food=true,RawWater=true,CleanWater=true},
-        {name="工坊物资",Gas=true,SpareParts=true,Scrap=true,IronIngot=true}
+        {name="食品与饮水",Minnow=true,Food=true,RawWater=true,CleanWater=true,Fillet=true,FishSoup=true,DeliciousFish=true},
+        {name="工坊物资",Gas=true,SpareParts=true,Scrap=true,IronIngot=true,FishScale=true,FishGut=true,
+            GrindingPowder=true,FishGlue=true,FishOil=true,RustGear=true,NewGear=true,Polish=true,Kerosene=true},
+        {name="随身杂物",FishBelly=true,TinyBattery=true,MysteryDrug=true,LostRing=true,Condom=true}
     },
     stalls={rent=2, leaseMinutes=240},
     samples={minTrades=3,minUnits=10,minBuyers=2,minSellers=2,slow=.20,fast=.50},

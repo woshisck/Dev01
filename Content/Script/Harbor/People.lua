@@ -1,3 +1,4 @@
+local Cast=require("Harbor.Cast")
 -- Characters and their relationships belong to the run, never to a pawn or a contract.
 local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
@@ -13,14 +14,14 @@ P.rules={
         {kind="candidate",x=-2,y=4,group="工友",nature="谨慎"},
         {kind="candidate",x=0,y=4,group="工友",nature="热心"},
         {kind="candidate",x=-4,y=3,group="街坊",nature="谨慎"},
-        {name="叶掌柜",kind="merchant",x=4,y=3,group="商会",nature="逐利"},
-        {name="阮姨",kind="resident",x=2,y=4,group="街坊",nature="谨慎"},
-        {name="阿满",kind="resident",x=-3,y=4,group="工友",nature="热心"},
-        {name="米娅",kind="customer",x=1,y=4,group="街坊",nature="逐利"},
-        {name="老钱",kind="customer",x=2,y=2,group="商会",nature="谨慎"},
-        {name="苏禾",kind="customer",x=2,y=3,group="商会",nature="热心"},
-        {name="小路",kind="customer",x=4,y=4,group="街坊",nature="逐利"},
-        {name="夜鸦",kind="visitor",x=1,y=3,group="商会",nature="谨慎"}
+        {name=Cast.merchant,kind="merchant",x=4,y=3,group="商会",nature="逐利"},
+        {name=Cast.resident,kind="resident",x=2,y=4,group="街坊",nature="谨慎"},
+        {name=Cast.dockhand,kind="resident",x=-3,y=4,group="工友",nature="热心"},
+        {name=Cast.buyer,kind="customer",x=1,y=4,group="街坊",nature="逐利"},
+        {name=Cast.trader,kind="customer",x=2,y=2,group="商会",nature="谨慎"},
+        {name=Cast.clerk,kind="customer",x=2,y=3,group="商会",nature="热心"},
+        {name=Cast.runner,kind="customer",x=4,y=4,group="街坊",nature="逐利"},
+        {name=Cast.visitor,kind="visitor",x=1,y=3,group="商会",nature="谨慎"}
     }
 }
 local R=P.rules
@@ -182,6 +183,7 @@ local function listed(s,p,i)
     if p.kind=="visitor" then return s.visitor and s.visitUntil and s.visitUntil>s.now and not A.open(s) end
     if p.kind=="merchant" then return A.open(s) end
     if not A.open(s) then return false end
+    if s.lane and s.lane.host==i then return true end
     -- Only passers-by depend on the crowd switch. A buyer stays through
     -- the last checkout in their shift and leaves on the following minute.
     local slot=math.max(0,s.now%1440-C.day.open-1)//R.rotationMinutes
@@ -286,7 +288,8 @@ local function walkStreet(s,world)
     for i,p in ipairs(c.people) do
         local purchase=p.kind=="customer" and (phase==0 or phase>=math.max(0,C.market.visit-11))
         local roaming=p.kind=="customer" or c.walking and (p.kind=="candidate" or p.kind=="resident")
-        if p.placed and roaming and (purchase or (p.nextStep or 0)<=s.now or not free(p.x,p.y)) then
+        if p.placed and roaming and not (s.lane and s.lane.host==i)
+            and (purchase or (p.nextStep or 0)<=s.now or not free(p.x,p.y)) then
             local home=p.kind=="candidate" and (s.now%1440<C.day.open+30 or s.now%1440>=C.day.close-30)
             local dest=home and R.roster[i] or nil
             local start=draw(c,4)

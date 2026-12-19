@@ -3,6 +3,7 @@ local C=require("Harbor.Config")
 local T=require("Harbor.TradeConfig")
 local View=require("Harbor.CommerceView")
 local G=require("Harbor.Storage")
+local Meal=require("Harbor.Meal")
 local V={}
 local function street(u)
     if u.world and u.world.IsHarborStreet then return u.world:IsHarborStreet() end
@@ -30,7 +31,7 @@ local function ground(u,s)
             end
         end
         local function report(qty) u.message="拾取 "..qty.." 件，原地剩 "..(b.n-qty).." 件" end
-        local label=A.goods[b.item].name.."   "..b.id.." × "..b.n
+        local label=Meal.name(s,b.item,b).."   "..b.id.." × "..b.n
         u:act(label.."  ·  拾取 "..n.." 件至"..(bag and "背包" or "手持"),grab(n),report)
         if n<b.n then u:act("尽量拾取整批 "..b.id,grab(b.n),report) end
     end,3)
@@ -229,33 +230,45 @@ local function drawGrid(u,s)
         end
         for index=(page-1)*size+1,math.min(page*size,slots.limit) do
             local b=slots[index]
+            local held=slots.story and slots.story[index]
             local id=box.."/"..index.."/"..(b and b.id or "_")
             local label=hand and (index==1 and "左手" or "右手") or ""
             local tip=label~="" and label or boxNames[box].." · 第 "..index.." 格"
             if b then
                 cells[id]={box=box,index=index,id=b.id,item=b.item,n=b.n,bin=b.bin}
                 local anchor=slots.anchor[b.id]==index
-                if not hand then label=anchor and A.goods[b.item].name or "占格" end
-                label=label.."\n"..(anchor and ((b.bin=="locked" and "锁" or "").."×"..b.n) or "")
-                tip=tip.."   "..A.goods[b.item].name.." × "..b.n.."   "..b.id.."   品质 "..b.quality
+                local name=Meal.name(s,b.item,b)
+                if not hand then label=anchor and name or "占格" end
+                local title=hand and Meal.enabled(s) and name or b.bin=="locked" and "锁" or ""
+                label=label.."\n"..(anchor and (title.."×"..b.n) or "")
+                tip=tip.."   "..name.." × "..b.n.."   "..b.id.."   品质 "..b.quality
                     ..(b.expires and "   鲜度 "..A.freshness(s,b).."%" or "")..(b.bin=="locked" and " · 已锁定" or "")
+            elseif held then
+                label=label.."\n"..held.label
+                tip=held.tip
+                id=box.."/"..index.."/"..held.id
             elseif slots.reserved==index then
                 label=label.."\n运输中"
                 tip="合同 "..s.carry.." · "..(s.carriedUnits or 0).." 件"
             elseif hand then label=label.."\n空" end
             u:tile(label,function()
-                if b then
+                if held then
+                    u.message=held.tip
+                elseif b then
                     inspect(b)
                     u.gridPick=id
                     u.message="已选 "..b.id.." · 点击空格放置，或拖放整批"
                 elseif u.gridPick and cells[u.gridPick] and cells[u.gridPick].item==u.item then drop(box,index,u.gridPick)
                 else u.message="先点选一个有物品的格位" end
-            end,b and b.item or "",id,function(key) drop(box,index,key,b and b.id) end,tip,
+            end,b and b.item or held and held.icon or "",id,function(key) drop(box,index,key,b and b.id) end,tip,
                 b and (b==selected or (not selected and b.item==u.item)),b and slots.anchor[b.id]~=index)
         end
         if page<pages then u:button(boxNames[box].." · 下一页",function() turn(1) end) end
     end
     u:section("left","随身物品")
+    if Meal.enabled(s) then
+        if not require("Harbor.CargoPanel").bag(u,s) then require("Harbor.MealPanel").bag(u,s) end
+    end
     draw("hand")
     if u.bag and not s.packOff then
         draw("bag")
@@ -280,7 +293,7 @@ local function drawGrid(u,s)
     if b and b.item==u.item then
         local box=G.box(b)
         local w,h=G.dimensions(b)
-        u:head(A.goods[b.item].name.." × "..b.n.."    "..b.id)
+        u:head(Meal.name(s,b.item,b).." × "..b.n.."    "..b.id)
         u:text((boxNames[box] or location(b.bin)).."   品质 "..b.quality.."    来源 "..(b.origin or b.id)
             ..(b.expires and "   鲜度 "..A.freshness(s,b).."%" or ""))
         if w~=h and (box=="bag" or box:match("^box") and u:near("store")) then
@@ -311,7 +324,7 @@ function V.crateOverflow(u,s)
     for _,b in ipairs(s.batches) do
         if b.bin=="unpacked" then
             local n=math.min(b.n,u.qty)
-            u:head(A.goods[b.item].name.." × "..b.n.."   "..b.id)
+            u:head(Meal.name(s,b.item,b).." × "..b.n.."   "..b.id)
             resolve("转入主箱 "..n.." 件","room",b,n)
             resolve("拿到手中 "..n.." 件","hand",b,n)
             local bid=G.bid(s,b)
@@ -325,10 +338,31 @@ function V.crateOverflow(u,s)
         u:button("继续整理",function() u.forfeit=nil end)
     else u:button("强行关闭 · 将丢弃余货",function() u.forfeit=true end) end
 end
+-- Count personal lots by custody. A serving on the counter or stove is
+-- neither available in a crate nor ready to eat from the backpack.
+local function storyStock(s,k)
+    local box,held,other=0,0,0
+    local title
+    for _,b in ipairs(s.batches) do
+        if b.item==k and b.owner=="self" and b.bin~="public" then
+            local name=Meal.name(s,k,b)
+            title=title and title~=name and "熟鱼 / 鱼干" or name
+            if b.bin=="room" then box=box+b.n
+            elseif b.bin=="hand" or (b.bin=="bag" and not s.packOff) then held=held+b.n
+            else other=other+b.n end
+        end
+    end
+    return (title or Meal.name(s,k)).."   箱内 "..box.." · 随身 "..held..(other>0 and " · 其他 "..other or "")
+end
 function V.inventory(u,s)
     if u.tile and u.section then drawGrid(u,s) end
-    u:text("仓库空位 "..A.space(s).."   手持 "..(A.count(s,nil,"hand")+(s.carriedUnits or 0)).."/"..C.handCapacity)
-    u:goods()
+    local story=Meal.enabled(s)
+    if story then
+        u:head(storyStock(s,u.item))
+    else
+        u:text("仓库空位 "..A.space(s).."   手持 "..(A.count(s,nil,"hand")+(s.carriedUnits or 0)).."/"..C.handCapacity)
+        u:goods()
+    end
     local k,n=u.item,u.qty
     local picked=A.findBatch(s,u.batch)
     if not picked or picked.item~=k or (picked.bin~="room" and picked.bin~="locked") then
@@ -342,8 +376,10 @@ function V.inventory(u,s)
             if b.owner=="self" and b.bin~="public" then total=total+b.n end
         end
     end
-    u:text("持有 "..total.."    可用 "..A.count(s,k,"room").."    手持 "..A.count(s,k,"hand")..
-        "    背包 "..A.count(s,k,"bag").."    锁定 "..A.count(s,k,"locked"))
+    if not story then
+        u:text("持有 "..total.."    可用 "..A.count(s,k,"room").."    手持 "..A.count(s,k,"hand")..
+            "    背包 "..A.count(s,k,"bag").."    锁定 "..A.count(s,k,"locked"))
+    end
     local source=s.source and s.source[k]
     if source then
         u:act("工坊指定 "..source.." · 点此恢复临期优先",function(x) x.source[k]=nil end)
@@ -382,11 +418,14 @@ function V.inventory(u,s)
         x.stockAlerts=x.stockAlerts or {}
         if alert then x.stockAlerts[k]=nil else x.stockAlerts[k]={n=n} end
     end)
-    u:head("全部库存")
+    u:head(story and "全部库存    箱内空位 "..A.space(s) or "全部库存")
     for _,g in ipairs(C.goods) do
         local count=A.count(s,g.id,"room")
         if count>0 or A.count(s,g.id)>0 then
-            u:button(g.name.."   可用 "..count,function() View.select(u,g.id) end)
+            u:button(story and storyStock(s,g.id) or g.name.."   可用 "..count,function()
+                if story then u.gridBatch,u.gridPick=nil,nil end
+                View.select(u,g.id)
+            end)
         end
     end
 end

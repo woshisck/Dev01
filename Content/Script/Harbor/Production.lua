@@ -1,6 +1,7 @@
 -- Per-instance salvage, customer custody and metered electricity.
 local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
+local Plans=require("Harbor.StationPlans")
 local P={}
 local R=C.repair
 local function point(s,id)
@@ -16,9 +17,9 @@ function P.lit(s,id)
 end
 function P.light(s,id,mode)
     local p=point(s,id)
-    if mode=="refill" then
+    if mode=="refill" or (s.opening and s.opening.rules==4 and (mode=="Kerosene" or mode=="FishOil")) then
         assert((s.oil or 0)+C.costs.lampMinutes<=C.light.oilCapacity,"油灯容量不足")
-        A.move(s,"Gas",1,"room",nil)
+        A.move(s,mode=="refill" and "Gas" or mode,1,"room",nil)
         s.oil=(s.oil or 0)+C.costs.lampMinutes
         if s.light=="oil" then s.lamp=s.now+s.oil end
         return
@@ -41,7 +42,17 @@ function P.burn(s)
 end
 function P.recipe(s,id,option)
     local r=A.copy(assert(A.recipes[id],"未知工位"))
-    if id=="bench" and (option=="quick" or option=="fine") then
+    local plan=Plans.find(s,id,option)
+    if plan then
+        r.name,r.step,r.minutes=plan.name,plan.step,plan.minutes
+        r.input,r.output,r.failure=A.copy(plan.input),A.copy(plan.output or {}),A.copy(plan.failure)
+        r.game,r.automatic,r.threshold="timing",false,C.game.bonusAt
+        if plan.manual then r.energy,r.power="manual",nil else r.watts=plan.watts end
+        if plan.recover then
+            -- The salvage bonus is one hidden component, not +1 to every stack.
+            r.mode,r.recover,r.hiddenOutput,r.bonus=option,plan.recover,true,0
+        else r.bonus=1 end
+    elseif id=="bench" and (option=="quick" or option=="fine") then
         r.step="scrap."..option
         r.name=option=="fine" and "精拆" or "快拆"
         r.minutes=option=="fine" and 22 or 8
@@ -52,6 +63,8 @@ function P.recipe(s,id,option)
         r.name,r.step,r.minutes="烟熏鱼","smoke",16
         r.input,r.output={Minnow=2,Gas=1},{Food=3}
         r.energy="fuel"
+    elseif id=="kitchen" and require("Harbor.Meal").enabled(s) then
+        require("Harbor.Meal").recipe(r,option)
     elseif id=="filter" and option=="pure" then
         r.name,r.step,r.minutes="深度净化","pure",45
         r.input,r.output={RawWater=3,Gas=1},{CleanWater=3}
@@ -64,7 +77,8 @@ local function parts(o,supply)
     for k,n in pairs(A.recipes.repair.input) do
         if supply=="room" or (supply=="mixed" and k=="SpareParts") then
             o.input[k]=n
-            o.cost=o.cost+R.parts[k]*n
+            local unit=o.estimate and o.estimate.unit[k] or R.parts[k]
+            o.cost=o.cost+unit*n
         else o.customer[k]=n end
     end
 end
@@ -77,6 +91,15 @@ function P.commission(s,supply,source,inspector)
         diagnosis=skill>=15 and "传动轴偏磨 · 检查轴套与密封圈" or skill>=8 and "传动轴异常 · 需要两个部件" or "有异响 · 需进一步排查",
         inspector=w and w.name or "自己",client=assert(R.clients[source or 1],"客户来源未登记"),
         fee=R.quote,due=s.now+r.deadline}
+    if s.opening and s.opening.rules==4 then
+        -- Freeze the official replacement prices shown at inspection. Valuing
+        -- existing stock does not charge cash, or change if the market moves.
+        local market=require("Harbor.Market")
+        o.estimate={at=s.now,channel="official",unit={}}
+        for k in pairs(r.input) do
+            o.estimate.unit[k]=market.price(s,"official",k,true)
+        end
+    end
     parts(o,supply or "mixed")
     s.commission=o
     return o.id
@@ -102,6 +125,18 @@ function P.answer(s,action)
     o.accepted,o.held=true,true
     for _,k in ipairs(A.keys(o.customer)) do A.add(s,k,o.customer[k],o.id,nil,nil,"customer") end
     A.note(s,o.id.." 已托管客户原件，待开工")
+end
+function P.supplyIssue(s,o)
+    if not o or not o.estimate or not o.accepted then return end
+    if not o.held then return "客户原件不在店里" end
+    for _,k in ipairs(A.keys(o.customer)) do
+        local need=o.customer[k]
+        for _,b in ipairs(s.batches) do
+            if b.bin==o.id and b.item==k and b.owner=="customer" and b.quality>0
+                and (not b.expires or b.expires>s.now) then need=need-b.n end
+        end
+        if need>0 then return "客户供料失效 · 缺"..A.goods[k].name.." ×"..need end
+    end
 end
 function P.queue(s,t,r,option)
     t.option=option
@@ -133,6 +168,15 @@ function P.output(s,t,r,skill)
     if r.service then return {} end
     if not r.mode then return end
     local item=assert(t.salvage,"待拆原件失效")
+    if r.recover then
+        -- A failed sort preserves just the original component. A good sort
+        -- recovers the chosen material. Only an excellent cut keeps both.
+        local out={[t.failed and item.inside or r.recover]=1}
+        if not t.failed and t.score and t.score>=r.threshold then
+            out[item.inside]=(out[item.inside] or 0)+1
+        end
+        return out
+    end
     if t.failed then return {SpareParts=1} end
     local out={[item.inside]=1}
     if r.mode=="fine" then
@@ -183,6 +227,8 @@ end
 function P.deliver(s,id)
     local o=s.commission
     assert(o and o.id==id and o.pickup and o.pickup<=s.now and o.held,"客户尚未到场或已交还")
+    local issue=P.supplyIssue(s,o)
+    assert(not issue,issue)
     for k,n in pairs(o.customer) do A.move(s,k,n,id,nil) end
     local actual,materials,net,late=P.settlement(o,s.now)
     A.money(s,late and "逾期维修" or "维修服务",actual,id)
@@ -194,39 +240,11 @@ function P.deliver(s,id)
     s.serviceReceipts=s.serviceReceipts or {}
     s.serviceReceipts[id]=o
     s.commission=nil
-    A.note(s,"交还 "..o.object.." · 实收 "..actual.." CP · 料后 "..net.." CP")
+    local label=o.estimate and "扣料后估余 " or "料后 "
+    A.note(s,"交还 "..o.object.." · 实收 "..actual.." CP · "..label..net.." CP")
     return id
 end
-function P.power(s,running)
-    s.stillNeededCents=nil
-    if not A.power(s) then s.unpaid=false return end
-    local cfg=C.electricity
-    local watts=0
-    for _,p in ipairs(s.places) do
-        local m,r=s.stations[p.id],A.recipes[p.id]
-        if m and m.on and not p.stowed and r.power and running[p.id]~="manual" then
-            watts=watts+(running[p.id] and (r.watts or cfg.watts) or (r.standbyWatts or cfg.standbyWatts))
-        end
-    end
-    if watts==0 then s.unpaid=false return end
-    local units=(s.powerCarry or 0)+watts*cfg.cpPerKwh
-    local cents=units//600
-    local balance=s.cash*100+(s.cashCents or 0)
-    s.unpaid=balance==0 or balance<cents
-    if s.unpaid then
-        s.stillNeededCents=math.max(1,cents)-balance
-        return
-    end
-    s.powerCarry=units%600
-    if cents==0 then return end
-    balance=balance-cents
-    s.cash,s.cashCents=balance//100,balance%100
-    local last=s.ledger[#s.ledger]
-    if not last or not last.watts or last.watts~=watts or last.untilAt~=s.now or last.at//60~=s.now//60 then
-        last={id=A.id(s,"电"),at=s.now,kind="设备用电",watts=watts,cents=0,report=true}
-        table.insert(s.ledger,last)
-    end
-    last.cents=last.cents+cents
-    last.delta,last.balance,last.untilAt=-last.cents/100,balance/100,s.now+1
-end
+local Electricity=require("Harbor.Electricity")
+P.power=Electricity.meter
+P.settlePower=Electricity.boundary
 return P

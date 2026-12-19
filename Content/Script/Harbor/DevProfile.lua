@@ -62,7 +62,7 @@ local schema={
         extraShops={1,500},capacity={20,2000},seed={0,4294967295},cash=zero,
         district=text,target=text,mode=text,background=bool},
     game={goal=positive,roomCapacity=positive,handCapacity={1,999},staffLimit={1,#C.candidates}},
-    electricity={cpPerKwh=zero,watts=positive,standbyWatts=zero},
+    electricity={cpPerKwh=zero,watts=positive,standbyWatts=zero,issueAt=minute,dueAt=minute,suspendOverdue=bool},
     priority={wage=zero,ticket=zero,tax=zero,turf=zero},
     light={battery=positive,oilCapacity=positive,radius={1,100}},
     visitors={at=minute,duration={1,1439}},

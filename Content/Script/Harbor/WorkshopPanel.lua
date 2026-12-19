@@ -58,11 +58,28 @@ local function contract(u,s,i,w)
     u:act("销售代理 · "..enabled(w.trade),function(x) x.staff[i].trade=not w.trade end)
     temporary(u,s,w,"limit","单笔含费上限",99999)
     temporary(u,s,w,"floor","销售底价",9999)
+    if s.opening and s.opening.rules==4 then
+        local item=w.windowItem or "Food"
+        u:act("营业窗授权 · "..(item=="Food" and "可售熟食" or "仅值守").."  ›",function(x)
+            local p=assert(x.staff[i],"员工已离开")
+            assert(p.contract==w.contract,"合同已变化")
+            p.windowItem=item=="Food" and "none" or "Food"
+        end)
+        temporary(u,s,w,"windowUnits","每单最多份数",9999)
+        if not w.windowUnits then u:text("当前不限份数。填 0 暂停普通授权。") end
+        u:act(("确认当班看窗    %02d:%02d 至 %02d:%02d"):format(C.shift.from//60,C.shift.from%60,
+            C.shift.to//60,C.shift.to%60),function(x)
+            assert(x.staff[i] and x.staff[i].contract==w.contract,"合同已变化")
+            require("Harbor.Shutter").assign(x,i)
+        end)
+    end
     u:act("保存当前授权为个人模板",function(x)
-        x.staff[i].authority={floor=w.floor or 0,limit=w.limit,trade=w.trade,carry=w.carry}
+        x.staff[i].authority={floor=w.floor or 0,limit=w.limit,trade=w.trade,carry=w.carry,
+            windowItem=w.windowItem,windowUnits=w.windowUnits}
     end)
     u:act("恢复个人授权模板",function(x)
         local template=w.authority or {floor=0,limit=C.candidates[i].limit,trade=C.candidates[i].main=="stall",carry=true}
+        x.staff[i].windowItem,x.staff[i].windowUnits=template.windowItem,template.windowUnits
         for k,v in pairs(template) do x.staff[i][k]=v end
     end)
     if w.debt>0 then u:act("补发欠薪 "..w.debt.." CP",function(x) D.payWages(x,i) end) end
@@ -135,12 +152,12 @@ function V.workAlert(u,s)
     u:act("知道了",function(x) x.workAlert=nil end,function() u.page=nil end)
 end
 function V.workshop(u,s)
-    u:text("供电 "..(A.power(s) and "正常" or "中断").."    "..(s.unpaid and "电费不足" or "电费正常"))
+    local due,estimate=require("Harbor.Electricity").totals(s)
+    u:text("供电 "..(not A.power(s) and "中断" or s.unpaid and "停供" or "正常").."    "..(s.unpaid and "电费逾期" or "电费按表累计"))
+    u:button(("电费账单   待缴 %.2f CP    本期预计 %.2f CP"):format(due/100,estimate/100),function() u:go("energy") end)
     if s.unpaid then
-        if s.stillNeededCents then
-            u:text(("按当前负荷，下一分钟电费还差 %.2f CP"):format(s.stillNeededCents/100))
-        end
-        u:text("余额不足，电力设备暂停。领取回款或出售库存，补足电费后自动恢复。")
+        u:text("请结清逾期电费后复机。手动关闭的设备会保持关闭。")
+        if s.opening and s.opening.rules==4 then u:text("可先在食品台手工腌鱼，或继续接修。") end
     end
     for _,r in ipairs(C.recipes) do
         u:button(r.name.."    "..W.status(s,r.id),function() u.workers[r.id]=nil u:go(r.id) end)
@@ -156,6 +173,8 @@ function V.workshop(u,s)
     end
 end
 function V.layout(u,s)
+    local Room=require("Harbor.RoomLayout")
+    if Room.enabled(s) then return Room.render(u,s) end
     local function outside()
         return u.world and u.world.IsHarborStreet and u.world:IsHarborStreet()
     end
@@ -342,11 +361,15 @@ local function tasks(u,s,id,worker)
         end
     end
 end
-local function settings(u,s,r,m,input)
+local function settings(u,s,r,m,input,plan)
     local id=r.id
     u:head("供能与仓储")
-    u:act(m.on and "关机" or "开机",function(x) x.stations[id].on=not m.on end)
-    u:act(m.paused and "恢复工位" or "暂停工位",function(x) x.stations[id].paused=not m.paused end)
+    if r.power then
+        local watts=r.standbyWatts or C.electricity.standbyWatts
+        u:text(("待机 %d W    电表累计 · 看手环缴费"):format(watts))
+    end
+    if not plan or m.on then u:act(m.on and "关机" or "开机",function(x) x.stations[id].on=not m.on end) end
+    if not plan or not m.paused then u:act(m.paused and "恢复工位" or "暂停工位",function(x) x.stations[id].paused=not m.paused end) end
     if r.cartridge then
         u:text("滤芯可用 "..(m.life or 0).." 分钟    更换消耗 "..A.goods[r.cartridge].name.." × 1")
         u:act("自动补充 "..enabled(m.refill),function(x) x.stations[id].refill=not m.refill end)
@@ -388,15 +411,12 @@ function V.station(u,s)
     local m=s.stations[id]
     if W.place(s,id).stowed then u:text("设备已收起，请回工坊摆放") return end
     u:head(W.status(s,id))
-    local option,inspect=Options.options(u,s,id)
+    local option,inspect,plan=Options.options(u,s,id)
     if inspect then return end
     local r=Production.recipe(s,id,option)
     local input=r.service and s.commission and s.commission.input or r.input
     local n=r.service and 1 or u.qty
     local energy=({fuel="燃料",light="照明",manual="手工"})[r.energy] or (r.power and "用电" or "手工")
-    u:text(r.minutes.." 分钟 / 份   "..(r.automatic and "独立运行" or "需要操作员").."   "..energy)
-    if not r.service then u:quantity() end
-    materials(u,s,r,input,n)
     local worker=u.workers[id] or m.last or "player"
     if type(worker)=="number" and not s.staff[worker] then
         u:text("上次负责人已离职，请重选执行人")
@@ -404,20 +424,56 @@ function V.station(u,s)
     elseif s.staff[worker] and not W.on(s,s.staff[worker]) then
         u:text("负责人未在岗，任务将在到岗后开始。")
     end
+    local minutes=plan and W.duration(s,{station=id,recipe=r,worker=worker}) or r.minutes
+    u:text(minutes.." 分钟 / 份   "..(r.automatic and "独立运行" or "需要操作员").."   "..energy)
+    if plan then
+        if r.cartridge then u:text("滤芯剩余 "..(m.life or 0).." 分钟 · 用尽后需零件更换") end
+        if plan.step then
+            u:text(("亲自操作达到 %d 分，%s"):format(r.threshold,r.recover and "多回收一件。" or "多留一份净水。"))
+        end
+        if not m.on then
+            u:act("开机 · "..A.recipes[id].name,function(x) x.stations[id].on=true end,nil,"primary")
+        elseif m.paused then
+            u:act("恢复工位",function(x) x.stations[id].paused=false end,nil,"primary")
+        end
+        u:stepper("制作份数",n.." 份",function() u.qty=math.max(1,n-1) end,function() u.qty=math.min(100,n+1) end)
+        local cost={}
+        for _,k in ipairs(A.keys(input)) do
+            local stay=W.contents(s,id,k)
+            local need=n*input[k]
+            local missing=math.max(0,need-stay-A.count(s,k,"room",s.source and s.source[k]))
+            cost[#cost+1]=A.goods[k].name.." ×"..need..(missing>0 and "（缺 "..missing.."）" or "")
+        end
+        u:text(table.concat(cost,"　")..(r.hiddenOutput and "" or "　→　净水 ×"..n*r.output.CleanWater))
+    else
+        if not r.service then u:quantity() end
+        materials(u,s,r,input,n)
+    end
     u:button("执行人   "..name(s,worker).."    ›",function()
         u.workers[id]=worker=="player" and "pool" or u:nextStaff(s,type(worker)=="number" and worker) or "player"
     end)
     local playable=r.game~=nil and r.game~=""
     local function dispatch(x,game,pupil)
-        return W.queue(x,id,n,worker,game,pupil,nil,option).id
+        local task=W.queue(x,id,n,worker,game,pupil,nil,option)
+        if plan and game then
+            local issue=W.ready(x,task)
+            assert(not issue,issue)
+        end
+        return task.id
     end
     local function go(result)
         if worker=="player" then walk(u,result) end
     end
     if not r.service or not s.commission.task then
-        u:act("加入生产队列",function(x) return dispatch(x,false) end,go)
+        local primary=plan and m.on and not m.paused and "primary" or nil
+        local icon=plan and (id=="filter" and "CleanWater" or "Scrap")
+        u:act("加入生产队列",function(x) return dispatch(x,false) end,go,
+            (worker~="player" or not playable) and primary or nil,icon)
         if worker=="player" then
-            if playable then u:act("亲自操作 · 小游戏",function(x) return dispatch(x,true) end,go) end
+            if playable then
+                u:act(plan and "亲自操作 · "..plan.name or "亲自操作 · 小游戏",
+                    function(x) return dispatch(x,true) end,go,primary,icon)
+            end
             local idle=true
             for _,t in ipairs(s.work) do
                 if t.station==id and not t.closed then idle=false break end
@@ -430,7 +486,8 @@ function V.station(u,s)
     end
     tasks(u,s,id,worker)
     receipt(u,s,m)
-    settings(u,s,r,m,input)
+    if plan then materials(u,s,r,input,n) end
+    settings(u,s,r,m,input,plan)
     u:button("工坊与布局",function() u:go("workshop") end)
 end
 return V

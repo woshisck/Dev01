@@ -1,3 +1,4 @@
+local Cast=require("Harbor.Cast")
 local A=require("Harbor.Accounts")
 local C=require("Harbor.Config")
 local T=require("Harbor.TradeConfig")
@@ -46,6 +47,25 @@ function G.grid(s,box)
     if box=="hand" then
         for i,b in pairs(A.hands(s)) do grid[i],grid.anchor[b.id]=b,i end
         if s.carry then grid.reserved=grid[2] and 1 or 2 end
+        local o=s.opening
+        if o and o.rules==4 then
+            -- These story objects never participate in sales, splitting or stacking.
+            -- Reserve the same free slots that Accounts.freeHands subtracts.
+            grid.story={}
+            local function hold(label,object,tip,icon)
+                for slot=2,1,-1 do
+                    if not grid[slot] and slot~=grid.reserved and not grid.story[slot] then
+                        grid.story[slot]={label=label,id=object,tip=tip,icon=icon}
+                        return
+                    end
+                end
+            end
+            if o.box.carried then hold("空饭盒",o.box.id,Cast.neighbor.."的旧饭盒，里面是空的","LunchBox") end
+            if o.key and o.key.location=="hand" then hold("钥匙",o.key.id,"匹配维修台下柜的锁孔","ToolKey") end
+            if o.pump and o.pump.location=="hand" then
+                hold("水泵",o.pump.object,"顾客的原件，不能出售","Pump")
+            end
+        end
         grid.limit,grid.last=2,2
         return grid
     end
@@ -99,6 +119,7 @@ function G.drag(s,id,from,source,to,at,n,env)
     assert(not held or target=="locked","请先解锁")
     local other=dst[at]
     assert(not dst.reserved or dst.reserved~=at,"该手正在运送合同货物")
+    assert(not dst.story or not dst.story[at],"该手已经拿着物品，请先腾出位置")
     assert(not other or from==to,"请拖到空格")
     local item=b.item
     local qty=math.min(A.int(n or b.n),b.n)

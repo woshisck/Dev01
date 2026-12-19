@@ -16,6 +16,8 @@ local function cashTarget(id)
 end
 local function template(id,g)
     if id=="official" then return g.stock,g.need end
+    -- New supplies belong to the official counter, not the legacy NPC order book.
+    if g.shelf then return 0,customerId(id) and g.meal=="Food" and T.customers.need or 0 end
     if id=="street" then return math.min(P.vendorCap,g.stock),g.need end
     if id=="black" then return 0,g.need end
     return math.min(T.privateTrade.stock,g.stock),math.min(customerId(id) and T.customers.need or T.privateTrade.need,g.need)
@@ -33,6 +35,19 @@ function M.init(s)
         s.quotes[g.id]={q=g.base,ref=g.base,history={},window={},pressure=0}
     end
     s.revision=1
+end
+-- Restore only missing fields from pre-catalogue saves. Never replenish used
+-- stock or replace any historical quote during a load.
+function M.restoreCargo(s)
+    for _,g in ipairs(require("Harbor.Cargo").goods) do
+        local k=g.id
+        if not s.quotes[k] then s.quotes[k]={q=g.base,ref=g.base,history={},window={},pressure=0} end
+        for id,m in pairs(s.merchants) do
+            local stock,need=template(id,g)
+            if m.stock[k]==nil then m.stock[k]=stock end
+            if m.need[k]==nil then m.need[k]=need end
+        end
+    end
 end
 function M.contact(s,number)
     assert(math.type(number)=="integer" and number>=7 and number<=12,"联系人已离开")
@@ -235,7 +250,9 @@ function M.aggregate(s)
             local total,need=0,{}
             for _,g in ipairs(C.goods) do
                 local k=g.id
-                need[k]=m.need[k]+(m.used and m.used[k] or 0)
+                -- Fixed-price shelf orders draw cash only on actual sale.
+                -- They must not dilute the old simulated demand for food or tools.
+                need[k]=g.shelf and 0 or m.need[k]+(m.used and m.used[k] or 0)
                 if s.tide and k=="CleanWater" then need[k]=need[k]+g.need*s.tide end
                 total=total+need[k]*s.quotes[k].q
             end
@@ -306,9 +323,15 @@ function M.tick(s)
             if id=="official" or not s.conflict then
                 local m=s.merchants[id]
                 m.used=m.used or {}
-                local usage=A.draw(s,3)-1
+                -- Do not drain the new shelf before the street opens or advance
+                -- the seeded visitor stream for each extra line in the catalogue.
+                local usage=g.shelf and 0 or A.draw(s,3)-1
                 if s.tide and (k=="RawWater" or k=="Minnow") then usage=usage+s.tide end
-                m.used[k]=math.min(m.stock[k],usage)
+                local floor=0
+                if id=="official" and s.opening and s.opening.rules==4 then
+                    floor=require("Harbor.OpeningPlan").shopReserve[k] or 0
+                end
+                m.used[k]=math.min(math.max(0,m.stock[k]-floor),usage)
                 consume(m,k,m.used[k])
             end
         end
@@ -318,6 +341,10 @@ end
 function M.price(s,channel,item,buy,quality,proxy,condition)
     local g,q=A.goods[item],s.quotes[item]
     local factor=(quality or 100)*(condition or 100)/10000
+    if channel=="official" and s.opening and s.opening.rules==4 then
+        local prices=require("Harbor.OpeningPlan").shopPrices[item]
+        if prices then return math.max(1,A.round(prices[buy and 1 or 2]*factor)) end
+    end
     if channel=="official" then return A.round((buy and g.ask or g.bid)*factor) end
     if channel=="black" then return buy and 0 or A.round(q.ref*factor*P.buyout/100) end
     local loss=(not buy and s.tired and not proxy) and C.day.sellLoss or 0
@@ -380,6 +407,7 @@ function M.quote(s,channel,buy,sell,haggle,proxy,batches)
             local batch=d.batches[item]
             assert(not (buy[item] and sell[item]),"同一物品请合并数量")
             assert(m.stock[item] and item~="Waste","商家不接受该货物")
+            assert(not incoming or not A.goods[item].sellOnly,"商行只收购这件货物")
             if incoming then assert(m.stock[item]>=n,"商家仅余 "..m.stock[item].." 件，减少数量后重试") end
             key[#key+1]=side..item..n
             local plan=incoming and itemsForSale(s,channel,item,n) or A.preview(s,item,n,"room",batch)
@@ -387,7 +415,7 @@ function M.quote(s,channel,buy,sell,haggle,proxy,batches)
                 local b=part.batch
                 local quality,condition=b and b.quality or 100,b and A.condition(s,b) or 100
                 local price=M.price(s,channel,item,incoming,quality,proxy,condition)
-                assert(price>0,"商家不接受该货物")
+                assert(price>0 or (not incoming and channel=="official" and item=="FishScale"),"商家不接受该货物")
                 original=original+price*part.n
                 if haggle then
                     local pct=T.negotiation.maxPercent
@@ -465,6 +493,9 @@ function M.confirm(s,d,bag)
     for i,line in ipairs(check.lines) do
         if line.buy then
             local b=A.add(s,line.item,line.n,bag and "public" or "room",line.quality,line.expires,bag and "public" or "self")
+            if s.opening and s.opening.rules==4 and s.opening.outside and d.channel=="official" then
+                b.purchase=id
+            end
             if bag then deliveries[#deliveries+1]=b end
             if line.batch then
                 for _,lot in ipairs(m.lots) do
@@ -567,14 +598,16 @@ function M.demand(need,budget,price,value,limit,stock)
     if need<=0 or price>limit then return 0 end
     return math.min(need,stock,budget//price,math.max(1,math.floor(need*(price/value)^(-P.elasticity))))
 end
-local function sell(s,l,n,price,buyer,id)
+local function sell(s,l,n,price,buyer,id,proxy,itemName)
     local i=assert(customerId(buyer),"顾客身份无效")
     local m=assert(s.merchants[buyer],"顾客账户不存在")
     local gross=n*price
     assert(m.cash>=gross and m.need[l.item]>=n,"顾客预算或需求已变化")
     local fee=l.consign and A.round(gross*P.commission/100) or 0
     local net=gross-fee
-    local info={item=l.item,n=n,price=price,gross=gross,fee=fee,net=net,stall=l.id,proxy=l.keeper,buyer=buyer}
+    local info={item=l.item,n=n,price=price,gross=gross,fee=fee,net=net,stall=l.id,proxy=proxy,buyer=buyer}
+    if not l.shutter then info.proxy=l.keeper end
+    if itemName then info.itemName,info.channel=itemName,buyer end
     local standard=true
     for _,part in ipairs(A.preview(s,l.item,n,l.id)) do
         if part.batch.quality~=100 or A.condition(s,part.batch)~=100 then standard=false end
@@ -591,7 +624,14 @@ local function sell(s,l,n,price,buyer,id)
     l.left,l.sold,l.earned=l.left-n,l.sold+n,l.earned+net
     l.lastSale,l.counter=s.now,nil
     People.visit(s,i,"sold",l.item,id)
-    A.note(s,A.goods[l.item].name.." × "..n.." 售出，"..net..(l.consign and " CP 待领" or " CP 到账"),"stall")
+    A.note(s,(itemName or A.goods[l.item].name).." × "..n.." 售出，"..net..(l.consign and " CP 待领" or " CP 到账"),"stall")
+end
+-- Shutter supplies the validated visit, never a second checkout path for the same display.
+function M.shutterSale(s,l,r,proxy)
+    current(s,l)
+    assert(l.shutter and l.active and r.stall==l.id and l.left>=r.n
+        and s.opening.window.request==r and r.deadline>s.now,"营业窗来客已离开")
+    sell(s,l,r.n,r.price,r.buyer,r.id,proxy,r.itemName)
 end
 function M.approve(s,l,id,allow)
     current(s,l)
@@ -610,7 +650,7 @@ function M.approve(s,l,id,allow)
     l.request=nil
 end
 function M.customer(s,l,buyer,budget,need,urgency,bulk)
-    if not A.open(s) or not l.active or l.left<=0 or l.request or budget<1 then return end
+    if l.shutter or not A.open(s) or not l.active or l.left<=0 or l.request or budget<1 then return end
     current(s,l)
     local i=customerId(buyer)
     if not i or not People.shopping(s,i) then return end

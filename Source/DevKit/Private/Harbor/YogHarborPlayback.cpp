@@ -178,7 +178,19 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
         }
         Delay=.45f;
     }
-    else if (Verb==TEXT("drag"))
+    else if (Verb==TEXT("stowed"))
+    {
+        bOk=!Places.ContainsByPredicate([&](const FYogHarborPlace& P){ return P.Id==Arg; });
+    }
+    else if (Verb==TEXT("placed"))
+    {
+        FString Id,XY;
+        bOk=Arg.Split(TEXT(" "),&Id,&XY);
+        const auto* Place=Places.FindByPredicate([&](const FYogHarborPlace& P){ return P.Id==Id; });
+        bOk=bOk && Place && CellSize>0 && XY==FString::Printf(TEXT("%d,%d"),
+            FMath::RoundToInt((Place->Center.X-Origin.X)/CellSize),FMath::RoundToInt((Place->Center.Y-Origin.Y)/CellSize));
+    }
+    else if (Verb==TEXT("drag") || Verb==TEXT("arrange"))
     {
         // Hit-test the viewport itself. Never synthesize OS mouse input or
         // call a drop delegate directly. A covered or off-screen tile must fail.
@@ -191,7 +203,8 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
                 if (Pair.Key.Contains(Label) && Pair.Value.IsValid()) return Pair.Value.Pin();
             return nullptr;
         };
-        const auto Start=Find(From),End=Find(To);
+        const bool bFloor=Verb==TEXT("arrange");
+        const auto Start=Find(bFloor ? TEXT("layout/")+From : From),End=bFloor ? Root : Find(To);
         auto& Slate=FSlateApplication::Get();
         FWidgetPath SourcePath,TargetPath;
         bOk=bOk && Start && End && Slate.GeneratePathToWidgetUnchecked(Start.ToSharedRef(),SourcePath)
@@ -200,12 +213,34 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
         {
             auto Center=[](const FGeometry& Geo)->FVector2f { return Geo.LocalToAbsolute(Geo.GetLocalSize()*.5f); };
             const FVector2f A=Center(SourcePath.Widgets.Last().Geometry);
-            const FVector2f B=Center(TargetPath.Widgets.Last().Geometry);
+            FVector2f B=Center(TargetPath.Widgets.Last().Geometry);
+            if (bFloor)
+            {
+                // Project the requested world cell and send real desktop-space
+                // Slate input. A panel covering this location must fail the run.
+                FString X,Y;
+                FVector2D Pixel=FVector2D::ZeroVector,Size=FVector2D::ZeroVector;
+                GetWorld()->GetGameViewport()->GetViewportSize(Size);
+                bOk=OpenPage==TEXT("layout") && Size.X>0 && Size.Y>0 && To.Split(TEXT(","),&X,&Y);
+                const FIntPoint TargetCell(FCString::Atoi(*X),FCString::Atoi(*Y));
+                const FVector World=Origin+FVector(TargetCell.X*CellSize,TargetCell.Y*CellSize,0);
+                bOk=bOk && PC->ProjectWorldLocationToScreen(World,Pixel,false);
+                if (bOk)
+                {
+                    const FGeometry& View=Root->GetTickSpaceGeometry();
+                    const FVector2f LocalSize=View.GetLocalSize();
+                    B=View.LocalToAbsolute(FVector2f(Pixel.X/Size.X*LocalSize.X,Pixel.Y/Size.Y*LocalSize.Y));
+                    FIntPoint Actual;
+                    bOk=LayoutCellAt(B,Actual) && Actual==TargetCell;
+                }
+            }
             const auto Window=SourcePath.GetWindow();
             const TArray<TSharedRef<SWindow>> Windows={Window};
             const auto Down=Slate.LocateWindowUnderMouse(A,Windows,false,0);
             const auto Up=Slate.LocateWindowUnderMouse(B,Windows,false,0);
-            bOk=Down.ContainsWidget(Start.Get()) && Up.ContainsWidget(End.Get());
+            // The overlay is intentionally self-hit-test-invisible above
+            // the floor. Only actual button destinations require an Up widget.
+            bOk=bOk && Down.ContainsWidget(Start.Get()) && (bFloor ? Up.IsValid() : Up.ContainsWidget(End.Get()));
             if (bOk)
             {
                 const TSet<FKey> HeldKeys={EKeys::LeftMouseButton},ReleasedKeys;
@@ -217,7 +252,9 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
                 Slate.RoutePointerMoveEvent(Up,Pointer(B,A,HeldKeys,EKeys::Invalid),false);
                 Slate.RoutePointerMoveEvent(Up,Pointer(B,B,HeldKeys,EKeys::Invalid),false);
                 bOk=Slate.IsDragDropping();
+                if (bFloor) bOk=bOk && PanelText.Contains(TEXT("格位 ")+To);
                 Slate.RoutePointerUpEvent(Up,Pointer(B,B,ReleasedKeys,EKeys::LeftMouseButton));
+                if (bFloor) bOk=bOk && PanelText.Contains(TEXT("格位 ")+To);
             }
         }
         Delay=.35f;
@@ -266,17 +303,55 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
             }
         }
     }
-    else if (Verb==TEXT("until"))
+    else if (Verb==TEXT("until") || Verb==TEXT("untilPaused"))
     {
         const int32 Goal=FCString::Atoi(*Arg);
         const int32 Now=FMath::FloorToInt32(Clock->GetTotalMinutes())%1440;
         bOk=bActive && !Clock->IsClockPaused() && Goal>=0 && Goal<1440;
         if (bOk) Clock->AdvanceMinutes((Goal-Now+1440)%1440);
+        if (bOk && Verb==TEXT("untilPaused"))
+        {
+            // Freeze on the requested minute before the next rendered frame.
+            bOk=(FMath::FloorToInt32(Clock->GetTotalMinutes())%1440==Goal);
+            if (bOk) { Clock->SetClockPaused(true); RefreshStatus(); }
+        }
     }
     else if (Verb==TEXT("advance"))
     {
         bOk=bActive && !Clock->IsClockPaused();
         if (bOk) Clock->AdvanceMinutes(FMath::Clamp(FCString::Atoi(*Arg),0,1440));
+    }
+    else if (Verb==TEXT("swipe"))
+    {
+        const bool Timed=Arg==TEXT("up") || Arg==TEXT("down") || Arg==TEXT("cut");
+        if (Timed && bTiming && Phase<TimingTarget()-.005f && StepTime<RoundSeconds+2) return;
+        FWidgetPath BoardPath;
+        auto& Slate=FSlateApplication::Get();
+        const auto Surface=CraftSurface;
+        bOk=bTiming && Surface && Slate.GeneratePathToWidgetUnchecked(Surface.ToSharedRef(),BoardPath);
+        if(bOk)
+        {
+            const FGeometry& Geo=BoardPath.Widgets.Last().Geometry;
+            const FVector2D Center=Geo.GetLocalSize()*.5;
+            const FVector2D Offset=Arg==TEXT("left") ? FVector2D(-102,0) : Arg==TEXT("right") ? FVector2D(102,0) :
+                Arg==TEXT("up") ? FVector2D(0,-55) : Arg==TEXT("down") ? FVector2D(0,55) : FVector2D(0,0);
+            const FVector2f A=Geo.LocalToAbsolute(Center-Offset),B=Geo.LocalToAbsolute(Center+Offset);
+            const TArray<TSharedRef<SWindow>> Windows={BoardPath.GetWindow()};
+            const auto Start=Slate.LocateWindowUnderMouse(A,Windows,false,0);
+            const auto End=Slate.LocateWindowUnderMouse(B,Windows,false,0);
+            bOk=Start.ContainsWidget(Surface.Get()) && End.ContainsWidget(Surface.Get());
+            if(bOk)
+            {
+                auto Pointer=[](FVector2f At,FVector2f Last,const TSet<FKey>& Keys,FKey Key)
+                {
+                    return FPointerEvent(FSlateApplication::CursorPointerIndex,At,Last,Keys,Key,0,FModifierKeysState());
+                };
+                const TSet<FKey> HeldKeys={EKeys::LeftMouseButton},ReleasedKeys;
+                Slate.RoutePointerDownEvent(Start,Pointer(A,A,HeldKeys,EKeys::LeftMouseButton));
+                if(!Offset.IsZero()) Slate.RoutePointerMoveEvent(End,Pointer(B,A,HeldKeys,EKeys::Invalid),false);
+                Slate.RoutePointerUpEvent(End,Pointer(B,B,ReleasedKeys,EKeys::LeftMouseButton));
+            }
+        }
     }
     else if (Verb==TEXT("strike"))
     {
@@ -295,7 +370,8 @@ void UYogHarborSubsystem::DriveScenario(float Dt)
     else if (Verb==TEXT("clock"))
     {
         const bool Manual=Clock->HasPauseSource(TEXT("Manual"));
-        const bool Panel=Clock->HasPauseSource(TEXT("Harbor"));
+        const bool Panel=Clock->HasPauseSource(TEXT("Harbor")) ||
+            Clock->HasPauseSource(TEXT("OpeningRead")) || Clock->HasPauseSource(TEXT("OpeningLesson"));
         bOk=Arg==(Manual ? (Panel ? TEXT("both") : TEXT("manual")) :
             (Panel ? TEXT("panel") : TEXT("running"))) && Clock->IsClockPaused()==(Manual || Panel);
     }

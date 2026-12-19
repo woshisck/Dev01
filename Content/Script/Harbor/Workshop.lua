@@ -3,6 +3,8 @@ local C=require("Harbor.Config")
 local People=require("Harbor.People")
 local Production=require("Harbor.Production")
 local Storage=require("Harbor.Storage")
+local Meal=require("Harbor.Meal")
+local Fitout=require("Harbor.Fitout")
 local W={}
 local dirs={{0,1},{1,0},{0,-1},{-1,0}}
 function W.place(s,id)
@@ -119,6 +121,22 @@ local function checkExits(s,seen,x,y,world)
 end
 function W.layout(s,id,x,y,face,stowed,world)
     local p=assert(W.place(s,id))
+    if s.opening then
+        assert(id~="repair","维修台与工具柜固定相连")
+        -- Older saves allowed prep on a separate board with the stove packed.
+        -- Let the player put it back once, then lock it until prep finishes.
+        if id=="kitchen" and (stowed or not p.stowed) then
+            local job=s.opening.fishing or s.game
+            assert(not job or job.field~="prep","请先完成备菜台上的分切")
+        end
+        if not stowed then
+            local function reserved(a,b)
+                return a==-3 and b==0 or a==-1 and b==1 or a==2 and (b==0 or b==1)
+            end
+            assert(not reserved(x,y) and not reserved(W.spot({x=x,y=y,face=face})), "留出餐桌、书架、屋门和营业窗")
+            assert(not (x==-1 and y==0),"请留出屋门通道")
+        end
+    end
     assert(p.face and dirs[face] and (id=="crate" or s.stations[id] and not s.stations[id].task),"工位使用中")
     for _,t in ipairs(s.work) do assert(t.station~=id or t.closed,"请先处理排队任务") end
     for _,w in pairs(s.staff) do assert(stowed or w.x~=x or w.y~=y,"员工正在此处") end
@@ -249,7 +267,17 @@ local function releaseActor(s,t,i)
     if w and w.activeTask==t.id then w.activeTask=nil end
 end
 function W.queue(s,id,n,worker,game,pupil,due,option)
-    local r=assert(Production.recipe(s,id,option),"未知设备")
+    if id=="kitchen" and s.opening and s.opening.rules==4 then
+        local job=s.opening.fishing or s.game
+        assert(not job or job.field~="prep","请先完成食品台上的分切")
+    end
+    local tool=require("Harbor.ToolJobs").recipe(s,id,option)
+    if id=="repair" and s.opening and not tool then assert(s.opening.cabinet,"维修台工具柜尚未打开") end
+    local r=tool or assert(Production.recipe(s,id,option),"未知设备")
+    local storyCook=id=="kitchen" and Meal.enabled(s) and option~="smoke"
+    if storyCook and A.day(s)==1 and not s.opening.log.breakfast then
+        assert(n==1 and worker=="player","先给自己做一份早饭")
+    end
     if r.failureQuality then A.int(r.failureQuality,100) end
     assert(worker~="player" or not s.playerTask,"主角正在忙，请先接管移动或完成当前任务")
     assert(not W.place(s,id).stowed,"设备已收起")
@@ -268,6 +296,7 @@ function W.queue(s,id,n,worker,game,pupil,due,option)
         progress=0,due=due,game=game,pupil=pupil,blocked="等待到达",input=A.copy(r.input or {}),
         recipe=A.copy(r),step=step,batches=A.copy(s.source or {}),baseMinutes=r.minutes,follow=true,version=C.version}
     Production.queue(s,t,r,option)
+    if storyCook then t.storyCook=true end
     if pupil then s.staff[pupil].activeTask=t.id end
     t.blocked=W.ready(s,t,true) or (worker=="player" and "等待主角到位" or "等候补料或到位")
     s.stations[id].last=worker
@@ -308,6 +337,10 @@ end
 local function stock(s,t,k)
     local bin="feed"..t.station
     local batch=t.batches and t.batches[k]
+    if t.storyCook and t.worker=="player" then
+        return Meal.stock(s,k,bin),Meal.stock(s,k,"room",batch)+Meal.stock(s,k),
+            A.count(s,k,"work"..t.id),batch
+    end
     return A.count(s,k,bin),A.count(s,k,"room",batch),A.count(s,k,"work"..t.id),batch
 end
 function W.contents(s,id,k)
@@ -332,11 +365,17 @@ local function ready(s,t,delivery)
     local target=W.place(s,t.station)
     if not target or target.stowed then return "工位已移除" end
     if not m.on or m.paused then return "已停机" end
+    if r.service and s.opening and s.opening.rules==4 then
+        local o=s.commission
+        if not o or t.order~=o.id then return "维修委托已变更" end
+        local issue=Production.supplyIssue(s,o)
+        if issue then return issue end
+    end
     if not delivery then
         if m.task and m.task~=t.id then return "工位占用" end
         if not first(s,t) then return "等待前序任务" end
         if r.power and not A.power(s) then return "等待供电" end
-        if r.power and s.unpaid then return "电费不足" end
+        if r.power and s.unpaid then return "电费逾期" end
         if not r.power and not Production.lit(s,t.station) then return "需要点灯" end
         if r.cartridge and (m.life or 0)<=0 and (not t.loaded or t.progress<t.minutes)
             and not t.supplying and (not m.refill or A.count(s,r.cartridge,"room")==0) then return "需要更换滤芯" end
@@ -346,6 +385,9 @@ local function ready(s,t,delivery)
         for _,k in ipairs(A.keys(t.input)) do
             local fed,room,carried,batch=stock(s,t,k)
             if fed+room+carried<t.input[k] then return "缺少"..A.goods[k].name..(batch and " · 检查指定批次" or "") end
+            if t.storyCook and s.playerTask==t.id and fed+carried<t.input[k] then
+                return "锅中缺料，暂离后继续取鱼"
+            end
         end
     end
 end
@@ -354,6 +396,9 @@ function W.status(s,id)
     local m=s.stations[id]
     local p=W.place(s,id)
     if not p or p.stowed then return "已收起" end
+    if id=="kitchen" and Meal.enabled(s) and Meal.stock(s,"Food","bufferkitchen")>0 then
+        return "熟鱼 ×"..Meal.stock(s,"Food","bufferkitchen").." · 可领取"
+    end
     if not m.on then return "已关机" end
     if m.paused then return "已暂停" end
     local r=A.recipes[id]
@@ -361,14 +406,14 @@ function W.status(s,id)
         if not t.closed and t.station==id then
             local reason=ready(s,t)
             if reason then return reason end
-            if t.blocked=="等待供电" or t.blocked=="需要点灯" or t.blocked=="电费不足" or t.blocked=="已停机" then
+            if t.blocked=="等待供电" or t.blocked=="需要点灯" or t.blocked=="电费逾期" or t.blocked=="已停机" then
                 return "条件已恢复，等待复工"
             end
             return t.blocked or ("制作中 "..t.progress.."/"..(t.minutes or r.minutes))
         end
     end
     if r.power and not A.power(s) then return "停电" end
-    if r.power and s.unpaid then return "电费不足" end
+    if r.power and s.unpaid then return "电费逾期" end
     return A.count(s,nil,"buffer"..id)>0 and "等待取货" or "空闲"
 end
 local function fetch(s,t)
@@ -376,9 +421,79 @@ local function fetch(s,t)
     for _,k in ipairs(A.keys(t.input)) do
         local fed,_,carried,batch=stock(s,t,k)
         local n=t.input[k]-fed-carried
-        if n>0 then A.move(s,k,n,"room",bin,batch) end
+        if n>0 then
+            assert(not (t.storyCook and t.worker=="player"),"先到储物箱取鱼，再回食品台放入锅里")
+            A.move(s,k,n,"room",bin,batch)
+        end
     end
     t.picked=true
+end
+-- A player's delivery is a real two-leg walk. The trip never reserves a
+-- duplicate batch in the box. Interruption after pickup leaves it on the actor.
+local function stillNeeded(s,t)
+    if not t.storyCook or t.worker~="player" or t.loaded or t.pending then return 0 end
+    local k=next(t.input)
+    local fed,_,carried=stock(s,t,k)
+    return math.max(0,t.left*t.input[k]-fed-carried)
+end
+function W.walkTarget(s,t)
+    local k=t.storyCook and next(t.input)
+    if t.storyCook and not t.returnToStove and stillNeeded(s,t)>Meal.stock(s,k) then return "store" end
+    return t.station
+end
+function W.walkArrive(s,t,world,bag)
+    if not t.storyCook then return W.arrive(s,t,world) end
+    assert(not t.closed and t.worker=="player" and not s.game and not s.sleepUntil and not s.carry,"无法操作")
+    local why=ready(s,t)
+    assert(not why,why)
+    local k=next(t.input)
+    local need=stillNeeded(s,t)
+    if need>0 then
+        assert(not s.opening.outside and not s.playerTask,"请先回到店内或结束当前工作")
+        local quantity=Meal.stock(s,k)
+        if W.walkTarget(s,t)=="store" then
+            local chosen=t.batches[k]
+            local batch=Meal.first(s,k,"room",chosen)
+            if batch and (Meal.handSpace(s)>0 or bag and not s.packOff and bag:GetSpaceFor(k)>0) then
+                local room=Meal.handSpace(s)
+                local n=math.min(need-quantity,batch.n,room>0 and room or bag:GetSpaceFor(k))
+                Meal.take(s,batch.id,n,bag)
+                A.note(s,"取出"..Meal.name(s,k).." ×"..n.."　·　送到食品台")
+            elseif quantity==0 then
+                assert(batch,"原料已移走或变质，请重新选料")
+                error("双手和背包已满，腾出一格再继续")
+            end
+            t.returnToStove=true
+            return true
+        end
+        t.returnToStove=nil
+        local n=math.min(need,quantity)
+        if n>0 then Meal.transfer(s,k,n,"feedkitchen",bag) end
+        if stillNeeded(s,t)>0 then
+            assert(Meal.first(s,k,"room",t.batches[k]),"原料不足，已放入的原料留在食品台")
+            return true
+        end
+    end
+    W.arrive(s,t,world)
+end
+-- Preview and actual load must round the same way. Once loaded, keep t.minutes.
+function W.duration(s,t)
+    local r=W.recipe(t)
+    local minutes=t.baseMinutes or r.minutes
+    local tired=t.worker=="player" and s.tired or false
+    if tired and not r.automatic then
+        minutes=math.ceil(minutes*100/(100-C.day.workLoss))
+    elseif s.staff[t.worker] and not r.automatic then
+        local skill=W.skill(s.staff[t.worker],t.step or t.station)
+        minutes=math.max(1,math.ceil(minutes*(100-math.min(35,skill//5))/100))
+    end
+    if s.opening and t.worker=="player" and not r.automatic then
+        local meal=s.opening.meals[A.day(s)] or {}
+        local loss=((meal.Food and 0 or 1)+(meal.CleanWater and 0 or 1))*require("Harbor.OpeningPlan").missingLoss
+        minutes=math.ceil(minutes*100/(100-loss))
+        minutes=Fitout.minutes(s,minutes,t.station)
+    end
+    return minutes
 end
 local function load(s,t)
     local m,r=s.stations[t.station],W.recipe(t)
@@ -389,18 +504,12 @@ local function load(s,t)
         local need=t.input[k]-A.count(s,k,"work"..t.id)
         if need>0 then A.move(s,k,need,"feed"..t.station,"work"..t.id) end
     end
-    Production.prepare(s,t,W.recipe(t))
+    Production.prepare(s,t,r)
     t.staged,t.picked=nil,nil
     t.loaded=true
     m.task=t.id
-    t.minutes=t.baseMinutes or r.minutes
+    t.minutes=W.duration(s,t)
     t.tired=t.worker=="player" and s.tired or false
-    if t.tired and not r.automatic then
-        t.minutes=math.ceil(t.minutes*100/(100-C.day.workLoss))
-    elseif s.staff[t.worker] and not r.automatic then
-        local skill=W.skill(s.staff[t.worker],t.step or t.station)
-        t.minutes=math.max(1,math.ceil(t.minutes*(100-math.min(35,skill//5))/100))
-    end
     if t.game then s.game={task=t.id,portion=t.portion,pupil=t.pupil,path=r.game} end
 end
 function W.arrive(s,t,world)
@@ -440,7 +549,7 @@ function W.stopWalk(s,id)
     for _,t in ipairs(s.work) do
         if t.id==id and not t.closed then
             releaseActor(s,t,t.pupil)
-            t.pupil,t.waitPupil=nil,nil
+            t.pupil,t.waitPupil,t.returnToStove=nil,nil,nil
             t.blocked="已中断，等待重新指派"
             if t.resume then t.worker,t.game,t.resume=t.resume.worker,t.resume.game,nil end
             return
@@ -451,7 +560,7 @@ function W.takeover(s)
     for _,t in ipairs(s.work) do
         if s.playerTask==t.id then
             W.stopWalk(s,t.id)
-            if t.progress==0 and not t.score and not W.recipe(t).automatic then release(s,t) end
+            if not s.opening and t.progress==0 and not t.score and not W.recipe(t).automatic then release(s,t) end
             if s.game and s.game.task==t.id then s.game=nil end
             s.playerTask=nil
             s.skipTo=nil
@@ -512,12 +621,22 @@ function W.score(s,task,portion,pupil,outcome,score)
     for _,t in ipairs(s.work) do
         if t.id==task and t.portion==portion and not t.closed and t.loaded and t.pupil==pupil then
             s.game=nil
-            if outcome=="cancel" then
+            local recipe=W.recipe(t)
+            if outcome=="cancel" and (recipe.game=="panFish" or recipe.game=="fryFish" or recipe.game=="gearPolish") then
+                -- The current fish is already on the board. Complete it normally;
+                -- later portions still offer their own game.
+                t.score,t.failed=nil,false
+                s.skipTo=s.now+t.minutes-t.progress
+                A.note(s,"转为普通生产 · "..recipe.name)
+            elseif outcome=="cancel" then
                 releaseActor(s,t,t.pupil)
                 t.pupil,t.waitPupil=nil,nil
             else
                 t.failed=outcome=="fail"
                 t.score=math.max(0,math.min(100,score))
+                if not t.failed and recipe.game=="panFish" and t.score>=recipe.threshold then
+                    t.minutes=math.max(t.progress+1,t.minutes-recipe.saveMinutes)
+                end
                 s.skipTo=s.now+t.minutes-t.progress
             end
             return
@@ -532,6 +651,7 @@ local function result(s,t,r)
     local skill=W.skill(actor,t.step or t.station)
     local output=Production.output(s,t,r,skill) or (t.failed and r.failure or r.output) or {}
     local items=A.copy(output)
+    if r.game=="fryFish" and t.score and not t.failed then items.FishOil=1 end
     local bonus,carry=0,nil
     if not t.failed and t.score and t.score>=(r.threshold or 100) then
         bonus=r.bonus or 0
@@ -588,7 +708,7 @@ local function finish(s,t)
     local buffer="buffer"..t.station
     local inRoom=m.preferStore
     if inRoom==nil then inRoom=not r.buffer end
-    inRoom=inRoom and report.output<=A.space(s)
+    inRoom=inRoom and report.output<=A.space(s) and not (t.storyCook and t.worker=="player")
     if not inRoom and report.output+A.count(s,nil,buffer)>(m.capacity or r.buffer or 8) then
         t.pending=report
         t.blocked="成品空间不足"
@@ -599,10 +719,20 @@ local function finish(s,t)
         s.bonusRemainder=s.bonusRemainder or {}
         s.bonusRemainder[report.step]=report.carry
     end
-    for _,k in ipairs(A.keys(report.items)) do A.add(s,k,report.items[k],inRoom and "room" or buffer,report.quality) end
+    for _,k in ipairs(A.keys(report.items)) do
+        local b=A.add(s,k,report.items[k],inRoom and "room" or buffer,report.quality)
+        if t.storyCook and k=="Food" and r.energy=="manual" then b.dryFish=true end
+        if t.storyCook and k=="Food" and (r.game=="panFish" or r.game=="fryFish") then b.panFish=true end
+    end
     grow(s,report)
     Production.finish(s,t,r,report)
     s.reports[report.id]=report
+    if s.opening and report.station=="kitchen" then
+        t.foodMade=(t.foodMade or 0)+(report.items.Food or 0)
+        if report.worker=="player" and not report.failed and (report.items.Food or 0)>0 and not s.opening.log.cooked then
+            s.opening.log.cooked={at=report.at,value=report.id}
+        end
+    end
     m.task,m.receipt=nil,report.id
     t.portion,t.left,t.loaded,t.progress=t.portion+1,t.left-1,nil,0
     t.closed=t.left==0
@@ -611,7 +741,22 @@ local function finish(s,t)
     if t.resume then t.worker,t.game,t.resume=t.resume.worker,t.resume.game,nil end
     if t.closed and t.follow~=false and m.notify~=false then
         local extra=report.gain and " · "..s.staff[report.pupil or report.worker].name.." 熟练度 +"..report.gain or ""
-        A.note(s,r.name.." 完成 · "..report.id..extra,"workshop",t.id)
+        if s.opening and report.station=="kitchen" then
+            local line=t.foodMade>0 and ((t.storyCook and r.energy=="manual" and "鱼干" or Meal.name(s,"Food")).."已做好　×"..t.foodMade) or "这批鱼没做好"
+            if r.game=="fryFish" then
+                line=report.failed and "煎过头了，仍可吃 · 没收集到油" or report.items.FishOil and "美味煎鱼和精炼鱼油已做好" or "美味煎鱼已做好"
+            elseif r.step=="glue" or r.step=="soup" then
+                line=r.name.."已做好"
+            elseif r.game=="panFish" then
+                line=(report.failed and "火候没掌握好，仍可食用" or "香煎鱼出锅").." ×"..t.foodMade..
+                    (report.score and ("　"..math.floor(report.score).." 分") or "　普通煎制")
+            end
+            A.note(s,line..extra,"workshop",t.id)
+        elseif s.opening and report.station=="repair" and r.service then
+            if not report.failed then A.note(s,"水泵已修好　请通知顾客"..extra,"workshop",t.id) end
+        else
+            A.note(s,r.name.." 完成 · "..report.id..extra,"workshop",t.id)
+        end
     end
 end
 local function cargo(s,t)
@@ -653,6 +798,10 @@ local function reachWork(s,t,w,world)
     if not t.loaded then load(s,t) end
 end
 function W.collect(s,bin)
+    assert(bin~="buffer熏鱼架","请到餐桌取鱼干")
+    if Meal.enabled(s) and bin=="bufferkitchen" then
+        assert(s.opening.log.collected,"请到食品台亲自领取第一份熟鱼")
+    end
     local space=A.space(s)
     local moved=0
     for _,g in ipairs(C.goods) do
@@ -756,7 +905,8 @@ end
 local function evacuate(s,busy,world)
     for _,r in ipairs(C.recipes) do
         local bin="buffer"..r.id
-        if s.stations[r.id].auto and A.count(s,nil,bin)>0 and A.space(s)>0 then
+        local reserve=r.id=="kitchen" and Meal.enabled(s) and not s.opening.log.collected
+        if not reserve and s.stations[r.id].auto and A.count(s,nil,bin)>0 and A.space(s)>0 then
             for _,i in ipairs(A.keys(s.staff)) do
                 local w=s.staff[i]
                 if not busy[i] and not w.busy and not w.serving and w.carry and W.on(s,w)
@@ -785,7 +935,6 @@ local function evacuate(s,busy,world)
     end
 end
 function W.tick(s,world)
-    s.unpaid=A.power(s) and s.cash==0 and (s.cashCents or 0)==0
     local busy=assign(s,world)
     local running={}
     for _,t in ipairs(s.work) do
@@ -813,7 +962,7 @@ function W.tick(s,world)
             end
             t.blocked=why
             if not why and t.loaded and t.progress<t.minutes then
-                running[t.station]=r.power and true or "manual"
+                running[t.station]=r.power and r or "manual"
             end
         end
     end
@@ -821,12 +970,13 @@ function W.tick(s,world)
     for _,t in ipairs(s.work) do
         if not t.closed then
             local r=W.recipe(t)
-            if s.unpaid and r.power and not t.pending then t.blocked="电费不足" end
+            if s.unpaid and r.power and not t.pending then t.blocked="电费逾期" end
             if not t.blocked and t.loaded and not (s.game and s.game.task==t.id) then
                 if r.cartridge and t.progress<t.minutes then
                     local machine=s.stations[t.station]
                     machine.life=machine.life-1
                 end
+                if s.playerTask==t.id and not r.automatic and t.progress<t.minutes then Fitout.labor(s) end
                 t.progress=math.min(t.minutes,t.progress+1)
                 if t.progress>=t.minutes then finish(s,t) end
             end

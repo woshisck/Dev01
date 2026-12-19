@@ -1,6 +1,7 @@
 local A=require("Harbor.Accounts")
 local P=require("Harbor.Production")
 local C=require("Harbor.Config")
+local Plans=require("Harbor.StationPlans")
 local V={}
 local function inspection(u,s)
     local o=s.commission
@@ -54,6 +55,17 @@ local function inspection(u,s)
 end
 function V.options(u,s,id)
     if id=="repair" then return inspection(u,s) end
+    local list=Plans.list(s,id)
+    if list then
+        -- Keep selections on the panel. Port clears these fields on new/load.
+        local key=id=="filter" and "pure" or "fine"
+        local selected=list[u[key]] or list[1]
+        for i,plan in ipairs(list) do
+            u:button((plan==selected and "● " or "")..plan.name,function() u[key]=i end,"app")
+        end
+        u:text(selected.hint)
+        return selected.option,false,selected
+    end
     if id=="filter" then
         u:button(u.pure and "深度净化 · 切回普通" or "普通净化 · 切换深度净化",function() u.pure=not u.pure end)
         return u.pure and "pure" or nil
@@ -70,6 +82,10 @@ end
 function V.receipt(u,s,t,report)
     if report and report.station=="bench" then
         u:head("实际回收")
+        if t and t.recipe and t.recipe.recover then
+            u:text(t.recipe.name.." · "..report.minutes.." 分钟"..
+                (report.failed and " · 分拣失手，只保住原件" or (report.score and " · "..math.floor(report.score).." 分" or "")))
+        end
         for _,id in ipairs(A.keys(report.items)) do u:text(A.goods[id].name.." × "..report.items[id]) end
         return true
     end

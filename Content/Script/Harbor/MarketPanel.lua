@@ -5,6 +5,7 @@ local M=require("Harbor.Market")
 local View=require("Harbor.CommerceView")
 local Inventory=require("Harbor.InventoryPanel")
 local V={}
+local Cargo=require("Harbor.Cargo")
 local cp=View.cp
 local function eventMark(s,item)
     local tide=s.hazards and s.hazards.tide
@@ -200,6 +201,8 @@ function V.goodsDetail(u,s)
     u:button("切换至"..(buying and "卖出" or "买入"),function() u.detailBuy=not buying end)
     if not near(u,id) or not A.open(s) then return u:text("请在营业期间到场交易。") end
     if id=="black" and buying then return u:text("该渠道只办理买断") end
+    if buying and g.sellOnly then return u:text("商行只收购这件货物。") end
+    if g.hint then u:text(g.hint) end
     u:text("可用 "..n.." 件    实价 "..cp(price).."    品质 "..(b and b.quality or 100))
     if b and b.expires then u:text("剩余 "..(b.expires-s.now).." 分钟    鲜度 "..A.freshness(s,b).."%") end
     if s.history then
@@ -210,7 +213,7 @@ function V.goodsDetail(u,s)
         end
     end
     u:quantity()
-    if n>0 and price>0 then
+    if n>0 and (price>0 or (not buying and id=="official" and k=="FishScale")) then
         u:button("加入"..(buying and "买入" or "卖出").."篮",function()
             change(u,s,k,buying,batch)
             u.page=table.remove(u.stack) or "shop"
@@ -243,22 +246,35 @@ local function basket(u,s,id)
         local net=cp(math.abs(d.net))
         u:text((d.net==0 and "等额互换 " or d.net>0 and "净支付 " or "净收入 ")..net,"amount",net)
         u:text("确认后余额 "..cp(A.balance(s)-d.net))
+        local personal=s.opening and s.opening.rules==4 and s.opening.outside and id=="official"
+        if personal then
+            local due,est=require("Harbor.Electricity").totals(s)
+            local ticket=s.now%1440<C.day.ticketAt and (require("Harbor.Day").ticket(s)+(s.debt or 0)) or 0
+            local rest=A.balance(s)-d.net-ticket-(due+est)/100
+            u:text(rest<0 and ("扣除船票和预计电费还差 "..cp(-rest)) or ("留足票和电费后 "..cp(rest)))
+        end
         if d.net>s.cash then u:text("可用余额不足，还差 "..cp(d.net-A.balance(s))) end
         local pickup=d.cost>0 and u.bag and not s.packOff and u.world and u.world.IsHarborStreet and u.world:IsHarborStreet()
-        local bag=pickup and u.pickup and u.bag
+        local bag=pickup and (personal or u.pickup) and u.bag
         u:act("确认交易   "..(d.net==0 and "等额互换" or (d.net>0 and "付 " or "收 ")..cp(math.abs(d.net))),function(x)
             assert(near(u,id),"已离开交易对象")
             assert(not bag or u.world:IsHarborStreet(),"已离开街区")
+            assert(not personal or d.cost==0 or bag,"请装备背包后再取货")
             local receipt=M.confirm(x,d,bag)
-            A.note(x,"成交 · "..receipt.id.."    可用 "..cp(A.balance(x)),"statement")
+            if x.opening and x.opening.outside and id=="official" and next(receipt.buy) and not x.opening.log.shopping then
+                x.opening.log.shopping={at=x.now,value=next(receipt.buy),receipt=receipt.id}
+            end
+            A.note(x,x.opening and ("成交 · 余额 "..cp(A.balance(x))) or "成交 · "..receipt.id.."    可用 "..cp(A.balance(x)),"statement")
             return receipt
         end,function(receipt)
             clear(u)
-            u.message=receipt.id.." · 成交   "..(receipt.net==0 and "等额互换 " or receipt.net>0 and "支出 " or "收入 ")..cp(math.abs(receipt.net))..
+            u.message=(s.opening and "成交   " or receipt.id.." · 成交   ")..(receipt.net==0 and "等额互换 " or receipt.net>0 and "支出 " or "收入 ")..cp(math.abs(receipt.net))..
                 "   余额 "..cp(A.balance(s))..(receipt.packed and "   入包 "..receipt.packed.." · 街面 "..receipt.floor or "")
-        end)
+        end,s.opening and "primary" or nil)
         u:section("middle","本次交易")
-        if pickup then
+        if personal then
+            u:text("背包自提 · 放不下的留在街面")
+        elseif pickup then
             u:button(bag and "背包自提 · 放不下的留在街面，点击改送仓库" or "送往仓库 · 点击改为背包自提",
                 function() u.pickup=not u.pickup end)
         end
@@ -292,11 +308,20 @@ function V.shop(u,s)
     if not u.tradeBatches or not next(u.buy) and not next(u.sell) then u.tradeBatches={} end
     local m=s.merchants[id]
     u:section("middle","本次交易")
+    if s.opening and s.opening.rules==4 and s.opening.outside and id=="official" and A.day(s)==3 then
+        u:text("工人 · 明早八点换班，来不及等现做。")
+        if not s.opening.log.shift then u:act("记下换班消息",function(x) require("Harbor.Opening").hint(x,"商行") end) end
+    end
     local selected=next(u.buy) or next(u.sell)
     if selected then basket(u,s,id)
     else
-        u:head("选择要买入或卖出的物品")
-        u:text("点击商品或拖到这里，点详情可查看价格和批次。")
+        if s.opening and not s.opening.log.shopping then
+            u:head("挑选明天要用的原料")
+            u:text("点左边的货物买入，点右边的库存卖出。留好 "..require("Harbor.Day").ticket(s).." CP 船票。")
+        else
+            u:head("选择要买入或卖出的物品")
+            u:text("点击商品或拖到这里，点详情可查看价格和批次。")
+        end
         u:section("footer","")
         u:text("净支付    0 CP     ·     尚未选货")
         u:section("middle","本次交易")
@@ -337,9 +362,25 @@ function V.shop(u,s)
             u:go("goodsDetail")
         end,chosen)
     end
+    local shelf=id=="official" and (u.shopShelf or 1) or 1
+    if id=="official" then
+        for i,label in ipairs(Cargo.sections) do
+            u:button((i==shelf and "● " or "")..label,function() u.shopShelf,u.shopPage=i,1 end,"app")
+        end
+    end
     local stock={}
     for _,g in ipairs(C.goods) do
-        if g.id~="Waste" and m.stock[g.id]>0 and id~="black" then stock[#stock+1]=g.id end
+        if (g.shelf or 1)==shelf and not g.sellOnly and g.id~="Waste" and m.stock[g.id]>0 and id~="black" then
+            stock[#stock+1]=g.id
+        end
+    end
+    if s.opening and s.opening.rules==4 and id=="official" then
+        -- Keep both groceries on the first page even when the other shelves are full.
+        for _,item in ipairs({"CleanWater","Minnow"}) do
+            for i,k in ipairs(stock) do
+                if k==item then table.insert(stock,1,table.remove(stock,i)) break end
+            end
+        end
     end
     if #stock==0 then u:text(id=="black" and "仅收购玩家货物" or "暂时无货") end
     View.page(u,"shopPage",stock,function(k) card(k,true,m.stock[k]) end,4)
@@ -348,7 +389,7 @@ function V.shop(u,s)
     local any=false
     for _,g in ipairs(C.goods) do
         local n=A.count(s,g.id,"room")
-        if g.id~="Waste" and n>0 then card(g.id,false,n) any=true end
+        if g.id~="Waste" and n>0 and (not g.shelf or id=="official") then card(g.id,false,n) any=true end
     end
     if not any then u:text("仓库没有可出售的货物") end
     Inventory.nearby(u,s)

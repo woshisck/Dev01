@@ -120,6 +120,9 @@ namespace HarborTiming
 
 float UYogHarborSubsystem::TimingTarget() const
 {
+    if (IsCraft()) return CraftStage==3 ? .37f : CraftStage==4 ? .66f : CraftStage==5 ? .58f : .47f;
+    if (WorkKind==TEXT("filter")) return Hits%2 ? .67f : .38f;
+    if (WorkKind==TEXT("bench")) return Hits%2 ? .34f : .62f;
     constexpr float Heat[]={.44f,.63f,.51f};
     constexpr float Bolts[]={.57f,.41f,.68f};
     if (WorkKind==TEXT("repair")) return Bolts[Hits%3];
@@ -138,6 +141,8 @@ void UYogHarborSubsystem::BeginTiming()
     const bool bRepair=WorkKind==TEXT("repair"), bFood=WorkKind==TEXT("kitchen");
     PC->SetBlockGameInput(true);
     TimingBody->SetVisibility(EVisibility::Visible);
+    TimingBody->SetWidthOverride(IsCraft() ? 562.f : 440.f);
+    if (IsCraft()) { BeginCraft(); return; }
     TimingBody->SetContent(SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
         .BorderBackgroundColor(Ink).Padding(22)
     [
@@ -148,7 +153,7 @@ void UYogHarborSubsystem::BeginTiming()
             + SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
             [
                 SNew(STextBlock).Font(Font(18)).ColorAndOpacity(bFood ? Gold : Aqua)
-                .Text(FText::FromString(bFood ? TEXT("控火煎鱼") : bRepair ? TEXT("校准螺栓") : TEXT("对准刻线")))
+                .Text(FText::FromString(bFood ? TEXT("控火煎鱼") : bRepair ? TEXT("校准螺栓") : WorkKind==TEXT("filter") ? TEXT("净水 · 调节阀压") : WorkKind==TEXT("bench") ? TEXT("拆解 · 对准落锤") : TEXT("对准刻线")))
             ]
             + SHorizontalBox::Slot().AutoWidth()
             [
@@ -201,6 +206,7 @@ void UYogHarborSubsystem::BeginTiming()
 
 void UYogHarborSubsystem::Timing(float DeltaTime)
 {
+    if (IsCraft()) { TickCraft(DeltaTime); return; }
     Phase=FMath::Min(1.f,Phase+DeltaTime/RoundSeconds);
     if (Phase>=1.f) { Strike(false); return; }
     TimingBar->SetPercent(1.f-Phase);
@@ -225,6 +231,8 @@ void UYogHarborSubsystem::Strike(bool bCancel)
         if (Hits<Rounds) { Timing(0); return; }
     }
     bTiming=false;
+    bCraftHeld=false;
+    CraftSurface.Reset();
     TimingBody->SetVisibility(EVisibility::Collapsed);
     PC->SetBlockGameInput(false);
     const int32 Score=Points/Rounds;

@@ -8,8 +8,8 @@
 #include "Engine/World.h"
 #if WITH_EDITOR
 #include "Engine/Engine.h"
-#include "EngineUtils.h"
 #endif
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Logging/MessageLog.h"
 #include "Materials/Material.h"

@@ -79,6 +79,8 @@ function S.decode(data)
     assert(type(s)=="table" and not s.debug and s.version==C.version and s.now==s.wake and s.cash>=0 and s.escrow>=0
         and s.frozen>=0 and s.wakes>0 and not s.sleepUntil and not s.ending,"存档版本或状态不符")
     for _,b in ipairs(s.batches) do assert(A.goods[b.item] and b.n>0) end
+    require("Harbor.Cast").restore(s)
+    require("Harbor.Market").restoreCargo(s)
     for _,g in ipairs(C.goods) do assert(s.quotes[g.id]) end
     for _,r in ipairs(C.recipes) do assert(s.stations[r.id]) end
     local W=require("Harbor.Workshop")
@@ -88,6 +90,7 @@ function S.decode(data)
         end
     end
     W.validate(s.places)
+    require("Harbor.Electricity").restore(s)
     return s
 end
 return S

@@ -5,12 +5,29 @@ local W=require("Harbor.Workshop")
 local C=require("Harbor.Config")
 local People=require("Harbor.People")
 local Production=require("Harbor.Production")
+local Opening=require("Harbor.Opening")
+local Shutter=require("Harbor.Shutter")
+local Fitout=require("Harbor.Fitout")
 local D={}
 local H,K=C.day,C.costs
+local Plan=require("Harbor.OpeningPlan")
+function D.ticket(s)
+    if s.opening and s.opening.rules==4 then return Plan.ticket end
+    return K.ticket
+end
+function D.fine(s)
+    if s.opening and s.opening.rules==4 then return Plan.fine end
+    return K.fine
+end
 function D.new(mode)
     local s=A.new()
     M.init(s)
     W.init(s)
+    if mode=="opening" then
+        for _,r in ipairs(C.recipes) do
+            if r.power then s.stations[r.id].on=false end
+        end
+    end
     People.init(s,mode)
     s.battery,s.oil=C.light.battery,0
     return s
@@ -53,19 +70,39 @@ function D.decide(s,id,action)
     local q=s.queue[1]
     assert(q and q.id==id,"该事件已经处理")
     if q.kind=="ticket" then
-        assert(math.type(K.fine)=="integer" and K.fine>=0,"未配置有效的船票罚金，账单已保留")
+        assert(math.type(D.fine(s))=="integer" and D.fine(s)>=0,"未配置有效的船票罚金，账单已保留")
         if action=="pay" then
             A.money(s,"船票",-q.amount,id)
             s.debt,s.debtFine=nil,nil
         else
             assert(s.cash<q.amount,"余额充足，请缴费")
             if s.grace then D.finish(s,"再次欠票") else
-                s.debt=K.ticket+K.fine
-                s.debtFine=K.fine
+                s.debt=D.ticket(s)+D.fine(s)
+                s.debtFine=D.fine(s)
                 s.grace=true
-                A.note(s,"获得一次宽限，明日 18:00 合缴 "..(s.debt+K.ticket).." CP")
+                A.note(s,"获得一次宽限，明日 18:00 合缴 "..(s.debt+D.ticket(s)).." CP")
             end
         end
+        -- Ticket confirmation has priority at the same hour. The clock is
+        -- paused while the decision is pending, so this is still the due time.
+        if not s.ending then
+            Production.settlePower(s)
+            if s.opening then
+                s.opening.ticketDay=A.day(s)
+                Opening.settle(s)
+            end
+        end
+    elseif q.kind=="meal" then
+        if action=="eat" then
+            for _,k in ipairs({"Food","CleanWater"}) do
+                if not Opening.meal(s)[k] and Opening.portion(s,k) then Opening.eat(s,k,nil,nil,true) end
+            end
+        end
+        local m=Opening.meal(s)
+        if not m.Food or not m.CleanWater then A.note(s,"吃喝还未补全 · 本人做工变慢") end
+    elseif q.kind=="alarm" then
+        assert(action=="ack","请确认避险")
+        if s.playerTask then W.takeover(s) end
     elseif q.kind=="tax" then
         if s.cash<q.amount then D.finish(s,"单房地税不足")
         else A.money(s,"地税",-q.amount,id) end
@@ -224,7 +261,8 @@ end
 function D.sleep(s)
     assert(not s.playerTask and not s.carry and not D.stop(s),"请先结束手头工作")
     local t=s.now%1440
-    assert(not A.between(t,H.powerOn,H.powerOff),"入夜停电后可就寝")
+    local early=s.opening and s.opening.rules==4 and s.opening.ticketDay==A.day(s)
+    assert(early or not A.between(t,H.powerOn,H.powerOff),"交完今天的船票后可以休息")
     s.sleepUntil=s.now+(H.powerOn-t)%1440
 end
 -- Work over [now,now+1) uses the power and shift state at the start of the minute.
@@ -235,6 +273,15 @@ function D.minute(s,minute,atStall,bag,world)
     s.now=minute
     local t,day=minute%1440,A.day(s)
     W.spoilage(s,A.expire(s,bag))
+    Fitout.minute(s)
+    if s.opening and s.opening.rules==4 then require("Harbor.Fishery").tick(s) end
+    if s.opening and Opening.alarmMinute(s)=="alarm" then
+        if s.opening.rules==4 and not s.opening.window.open then
+            A.note(s,"辐射兽警报 · 已闭窗，留在屋内避险")
+        else
+            enqueue(s,"alarm",s.opening.window.open and "辐射兽警报 · 请马上放下木盖板" or "辐射兽警报 · 保持闭窗")
+        end
+    end
     local shock=incidents(s)
     if t==C.market.restockAt or s.lateShipment==minute then
         M.restock(s)
@@ -246,12 +293,17 @@ function D.minute(s,minute,atStall,bag,world)
         M.tick(s)
         O.liquidity(s)
     end
+    local waiting=s.opening and s.opening.window.request
+    if s.opening then
+        if s.commission then Opening.repairMinute(s) end
+        Shutter.tick(s,atStall)
+    end
     if minute%C.market.visit==0 then
         M.visit(s,atStall and not s.playerTask and not s.sleepUntil,function(w,i)
             return W.on(s,w) and w.serving and not busy[i] and not w.busy and (w.main=="stall" or w.second=="stall")
         end)
     end
-    if t==C.visitors.at and not s.disableIncidents then
+    if t==C.visitors.at and not s.disableIncidents and (not s.opening or s.opening.released) then
         enqueue(s,"visit","码头街坊来访 · 在手环消息中答复",0,s.now+C.visitors.duration)
     end
     if t==H.wageAt or t==H.ticketAt or day%7==0 and (t==H.taxAt or t==H.turfAt) then
@@ -271,14 +323,14 @@ function D.minute(s,minute,atStall,bag,world)
             local kind=event.kind
             if kind=="wage" then table.insert(s.queue,{kind="wage"})
             elseif kind=="ticket" then
-                local total=K.ticket+(s.debt or 0)
-                local text="当日船票 "..K.ticket
+                local total=D.ticket(s)+(s.debt or 0)
+                local text="当日船票 "..D.ticket(s)
                 if s.debt then
                     local fine=s.debtFine
                     text=text..(fine and (" + 欠票 "..(s.debt-fine).." + 罚金 "..fine)
                         or (" + 旧欠含罚金 "..s.debt))
                 end
-                if math.type(K.fine)~="integer" or K.fine<0 then
+                if math.type(D.fine(s))~="integer" or D.fine(s)<0 then
                     text=text.." · 未配置有效的船票罚金，账单已保留"
                 end
                 enqueue(s,"ticket",text,total)
@@ -287,8 +339,9 @@ function D.minute(s,minute,atStall,bag,world)
         end
         automatic(s)
     end
+    if t~=H.ticketAt then Production.settlePower(s) end
     if s.lamp==minute and not A.power(s) then A.note(s,"灯已熄灭 · 手工暂停，可补油或就寝") end
-    if s.commission and s.commission.pickup==minute then A.note(s,"客户已到维修台，等待取货") end
+    if s.commission and s.commission.pickup==minute then A.note(s,s.opening and "客户已到窗口，等待取货" or "客户已到维修台，等待取货") end
     if t==H.powerOff then
         s.visitor=s.permit and not s.conflict
         s.visitUntil=minute+K.visit
@@ -296,18 +349,32 @@ function D.minute(s,minute,atStall,bag,world)
     end
     if t==H.powerOn then
         s.lamp,s.light=nil,nil
-        if s.sleepUntil==minute then
+        local slept=s.sleepUntil==minute
+        if slept then
             s.sleepUntil,s.tired,s.fatigue,s.stress=nil,false,0,math.max(0,s.stress-H.stress)
             s.wakes=s.wakes+1
             s.wake=minute
-            A.note(s,"早安 · 工坊恢复供电")
+            if s.opening and s.opening.fitout then s.opening.fitout.spent=0 end
+            A.note(s,s.unpaid and "电费逾期 · 手环查看待缴账单" or "早安 · 工坊恢复供电")
         else
             s.tired=true
             s.stress,s.fatigue=s.stress+H.stress,s.fatigue+H.fatigue
             A.note(s,"整夜未睡 · 本人劳动与交易受影响")
         end
+        if s.opening then Opening.wake(s,not slept) end
+    end
+    if s.opening then
+        local o=s.opening
+        local request=o.window.request
+        local newRequest=request and (not waiting or request.id~=waiting.id)
+        if s.queue[1] or t==H.powerOff or newRequest or o.window.streetStop==s.now or
+            (o.waitJob and (o.waitJob~=s.playerTask or not s.skipTo)) then s.skipTo,o.waitJob=nil,nil end
     end
     if s.skipTo and minute>=s.skipTo then s.skipTo=nil end
+    if not s.skipTo then
+        Fitout.interrupt(s)
+        if s.opening and s.opening.fishing then s.opening.fishing.untilAt=nil end
+    end
     W.nextPortion(s)
 end
 return D

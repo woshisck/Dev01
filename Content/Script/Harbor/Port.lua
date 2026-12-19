@@ -1,3 +1,5 @@
+local Cast=require("Harbor.Cast")
+local icons=require("Harbor.Cargo").icons
 -- One closure per local world. Slate holds opaque action handles, never wallet or stock copies.
 local C=require("Harbor.Config")
 local A=require("Harbor.Accounts")
@@ -7,17 +9,27 @@ local S=require("Harbor.Snapshot")
 local Trade=require("Harbor.CommercePanel")
 local View=require("Harbor.CommerceView")
 local Jobs=require("Harbor.WorkshopPanel")
+local Room=require("Harbor.RoomLayout")
 local People=require("Harbor.People")
 local Social=require("Harbor.PeoplePanel")
+local Story=require("Harbor.TideStory")
+local Guide=require("Harbor.TideGuide")
+local O=require("Harbor.Opening")
+local OG=require("Harbor.OpeningGuide")
+local OV=require("Harbor.OpeningView")
+local Plan=require("Harbor.OpeningPlan")
 local U={}
 U.__index=U
 local apps=C.wrist.apps
-local names={wallet="钱包",market="行情",inventory="库存",orders="订单",workshop="工坊",staff="员工",
+local names={energy="电费账单",powerConfirm="确认电费",wallet="钱包",market="行情",inventory="库存",orders="订单",workshop="工坊",staff="员工",
     workAlert="工序已中断",people="街坊与人脉",person="交谈",relocation="资格与迁居",recruitment="候选与合同",training="熟练与成长",
     bills="账单",goodsDetail="商品详情",statement="流水明细",receipt="单笔明细",route="街区导览",crateOverflow="拆箱暂存",
     contacts="联系人",messages="消息",goals="任务",identity="身份",home="手环",menu="方舟商埠",
     layout="工位布局",pause="暂停",stall="门口摊位",shop="街市商行",bed="住处",decision="待处理",ending="本局结算",settings="设置",quit="离开第七码头"}
 for _,r in ipairs(C.recipes) do names[r.id]=r.name end
+names.guide,names.book,names.origin,names.thanks,names.passTime="潮巷手记","经营手册","潮巷 · 靠岸","街坊回信","等候确认"
+names.business="自营备货"
+for k,v in pairs(OV.names) do names[k]=v end
 function U.time(t)
     return string.format("第%d天  %02d:%02d",t//1440+1,t%1440//60,t%60)
 end
@@ -28,6 +40,14 @@ function U:near(id)
 end
 function U:clearTrade() self.buy,self.sell,self.draft,self.counter={},{},nil,nil end
 function U:go(id,orderId)
+    if self.s and self.s.opening then
+        if id=="route" then id="openMap" end
+        if id=="stall" then id="openWindow" end
+        if id=="repair" then
+            assert(self:near(id),"请到维修台附近")
+            id="openCabinet"
+        end
+    end
     if id=="orders" then self.orderId=orderId end
     self.stack[#self.stack+1]=self.page
     self.page=id
@@ -40,18 +60,22 @@ function U:action(fn)
     return key
 end
 function U:button(label,fn,kind,value)
+    if kind=="primary" or kind=="batch" then value=icons[value] or value end
     table.insert(self.rows,{label,self:action(fn),kind,value})
+end
+function U:stepper(label,value,less,more)
+    table.insert(self.rows,{label,self:action(less),"stepper",value,"",self:action(more)})
 end
 function U:section(column,title)
     table.insert(self.rows,{title,"","section",column})
 end
 function U:tile(label,fn,icon,source,drop,tip,selected,continuation)
-    table.insert(self.rows,{label,self:action(fn),"tile",icon or "",source or "",self:action(drop),tip or "",
+    table.insert(self.rows,{label,self:action(fn),"tile",icons[icon] or icon or "",source or "",self:action(drop),tip or "",
         selected and "selected" or "",continuation and "continuation" or ""})
 end
 function U:product(label,fn,icon,detail,qty)
     local key=self:action(fn)
-    table.insert(self.rows,{label,key,"product",icon,key,self:action(detail),tostring(qty)})
+    table.insert(self.rows,{label,key,"product",icons[icon] or icon,key,self:action(detail),tostring(qty)})
 end
 function U:text(label,kind,value) table.insert(self.rows,{label,"",kind,value}) end
 function U:head(label) table.insert(self.rows,{label,"","head"}) end
@@ -61,7 +85,7 @@ function U:input(label,value,fn)
     self.actions[key]=fn
     table.insert(self.rows,{label,key,"edit",tostring(value or "")})
 end
-function U:act(label,fn,after)
+function U:act(label,fn,after,kind,value)
     self:button(label,function()
         local ok,result=A.commit(self.s,"业务"..(self.s.serial+1),function(x)
             x.serial=x.serial+1
@@ -70,7 +94,7 @@ function U:act(label,fn,after)
         if not ok then error(result,0) end
         self.message="已办理 · "..label
         if after then after(result) end
-    end)
+    end,kind,value)
 end
 function U:goods()
     local g=A.goods[self.item]
@@ -115,6 +139,11 @@ function U:lamp(s)
         if s.light then light("熄灯 · 保留余量","off") end
     end
     light("补油 · 燃料 × 1","refill")
+    if s.opening and s.opening.rules==4 then
+        for _,k in ipairs({"Kerosene","FishOil"}) do
+            if A.count(s,k,"room")>0 then light("补油 · "..A.goods[k].name.." × 1",k) end
+        end
+    end
 end
 
 -- External backpack operations remain authoritative. V1 holds only provenance for its contents.
@@ -147,7 +176,7 @@ local function restoreBag(s,bag)
         end
     end
 end
-function U:start(snapshot,mode)
+function U:start(snapshot,mode,kit)
     local s=snapshot and S.decode(snapshot) or D.new(mode)
     People.init(s)
     if not self.startBag then
@@ -155,7 +184,9 @@ function U:start(snapshot,mode)
         readBag(self.startBag,self.bag)
     end
     if snapshot or self.s then restoreBag(snapshot and s or self.startBag,self.bag) end
-    if not snapshot then readBag(s,self.bag) end
+    if not snapshot and mode=="opening" and Plan.rules==4 then
+        restoreBag(s,self.bag)
+    elseif not snapshot then readBag(s,self.bag) end
     self.s,self.page,self.walk,self.stack,self.workers=s,nil,nil,{},{}
     self.batch,self.keeper,self.preview=nil,nil,nil
     self.qty,self.price,self.item,self.channel=1,C.goods[1].base,C.goods[1].id,"official"
@@ -163,17 +194,44 @@ function U:start(snapshot,mode)
     self.partner,self.proxy,self.quote,self.marketItem,self.deal=nil,nil,nil,nil,nil
     self.movePreview,self.person,self.destination,self.suspendedPage=nil,nil,nil,nil
     self.inspector,self.smoke,self.fine,self.pure,self.origin=nil,nil,nil,nil,nil
+    self.shopShelf,self.shopPage=nil,nil
     self.listId,self.stallId,self.pickup,self.onlyOrders=nil,nil,nil,nil
     self.gridPick,self.gridBatch,self.gridPage,self.forfeit=nil,nil,nil,nil
     self.bagOpen,self.zoom,self.noticeSeen=nil,nil,nil
     self:clearTrade()
     self.restore=s.now
-    A.note(s,"H 手环与导览 · 去红白棚找叶掌柜进货，食品台加工，青白棚摆摊")
+    self.windowQty,self.windowPrice,self.windowSign,self.cookQty=nil,nil,nil,nil
+    if s.opening or not snapshot and (mode=="opening" or mode=="freedom") then
+        if not snapshot then O.start(s,mode=="freedom") end
+        if not s.opening.awake then
+            self.page="broadcast"
+            self.knock=false
+        end
+        self.openNotice,self.shutterStep,self.neighborChoice,self.readingBox=nil,nil,nil,nil
+    elseif self.campaign then
+        if not snapshot then Story.start(s,kit) end
+        Story.observe(s)
+    else A.note(s,"H 手环与导览 · 去红白棚找"..Cast.merchant.."进货，食品台加工，青白棚摆摊") end
 end
 function U:menu()
+    if self.enableOpening then
+        self:head("新手故事    /    守住小店，挣出下一张船票")
+        self:button("开始新局 · 木窗初开",function() self:start(nil,"opening") end)
+        if self.profile.seen then
+            self:button("自由经营 · 街区开放",function() self:start(nil,"freedom") end)
+            self:button("迁居剧本 · 和街坊一起离开",function() self.nextMode="move" self:go("origin") end)
+            self:button("潮巷开张 · 街坊委托",function() self.nextMode="savings" self:go("origin") end)
+        else self:text("在故事中迎来第 "..Plan.unlockDay.." 天清晨，解锁其他剧本。") end
+    elseif self.campaign then
+        self:head("第七码头    /    潮巷")
+        self:text("今天起，这间铺子交给你。先看看门外谁在等你。")
+        self:button("开始新局 · 潮巷开张",function() self.nextMode="savings" self:go("origin") end)
+        self:button("迁居剧本 · 和街坊一起离开",function() self.nextMode="move" self:go("origin") end)
+    else
     self:text("贫民区  /  单房经营     目标 "..C.goal.." CP")
     self:button("开始新局  ·  存款经营",function() self:start() end)
     self:button("迁居剧本  ·  从棚屋到下城区",function() self:start(nil,"move") end)
+    end
     if self.saved then
         if self.backup then self:text("主存档不可用，已找到上一次睡醒的备份") end
         self:button("继续 · "..U.time(self.saved),function() self:start(self.blob) end)
@@ -182,7 +240,8 @@ function U:menu()
     self:button("退出游戏",function() self:go("quit") end)
     self:text("WASD 移动    E 交互    滚轮切换目标    H 手环")
     self:text("Tab 背包    B 布局    按住 Alt 查看    空格暂停    1–5 倍速")
-    self:text("进货、加工、摆摊。每天 18:00 缴船票，夜间到床边休息，睡醒后自动保存。")
+    self:text(self.campaign and "按 T 看下一步。每天 18:00 缴船票，睡醒自动保存。" or
+        "进货、加工、摆摊。每天 18:00 缴船票，夜间到床边休息，睡醒后自动保存。")
 end
 function U:route(s)
     self:text("选择目的地后步行前往，途中按 WASD 接管。到达后按 E 互动。")
@@ -194,12 +253,22 @@ function U:route(s)
     end
 end
 function U:home(s)
+    if s.opening then self:button("今日安排 · "..OG.task(s).title,function() self:go("openGuide") end) end
+    if s.lane then self:button("潮巷手记 · "..Story.task(s).title,function() self:go("guide") end) end
     self:button("街区导览  ·  前往商行、工坊、招工点或住处",function() self:go("route") end)
+    local due,estimate=require("Harbor.Electricity").totals(s)
+    self:button(("电费账单     待缴 %.2f    本期预计 %.2f"):format(due/100,estimate/100),function() self:go("energy") end,"deadline")
+    if s.opening and s.opening.rules==4 then OV.wrist(self,s) end
     self:head("今日待办")
     local ticket=s.now//1440*1440+C.day.ticketAt
     if s.now<ticket then
-        local due=s.debt and " 共需 "..View.cp(C.costs.ticket+s.debt) or " 结算     "..View.cp(C.costs.ticket)
-        self:button("船票缴费      "..U.time(ticket):sub(-5)..due,function() self:go("bills") end,"deadline")
+        local due=s.debt and " 共需 "..View.cp(D.ticket(s)+s.debt) or " 结算     "..View.cp(D.ticket(s))
+        local name="船票缴费      "
+        if s.opening and s.opening.rules==4 then
+            name="船票缴费 · "
+            due=" 弹窗确认   "..View.cp(D.ticket(s)+(s.debt or 0))
+        end
+        self:button(name..U.time(ticket):sub(-5)..due,function() self:go("bills") end,"deadline")
     end
     if next(s.pending) then self:act("一键领取全部到账款",function(x) A.claim(x) end) end
     if s.debt then
@@ -208,7 +277,7 @@ function U:home(s)
             self:go("bills")
         end,"deadline")
     end
-    if s.unpaid then self:button("电费不足 · 查看停机设备",function() self:go("workshop") end) end
+    if s.unpaid then self:button("电费逾期 · 查看停机设备",function() self:go("workshop") end) end
     for _,i in ipairs(A.keys(s.staff)) do
         local w=s.staff[i]
         if w.reminder and w.reminder.untilAt>s.now then
@@ -216,7 +285,7 @@ function U:home(s)
         end
     end
     for _,l in ipairs(s.stalls) do
-        if l.left>0 and (l.request or l.sold==0) then
+        if not s.opening and l.left>0 and (l.request or l.sold==0) then
             local tip=A.open(s) and " · 尚未售出，查看定价" or
                 (" · 尚未售出，%02d:%02d 开市请到摊位"):format(C.day.open//60,C.day.open%60)
             self:button(A.goods[l.item].name..(l.request and " · 等待特批" or tip),function()
@@ -251,16 +320,33 @@ function U:home(s)
 end
 function U:decision(s)
     local q=s.queue[1]
-    self:head(q.text)
-    if q.amount then self:text("合计 "..q.amount.." CP    当前可用 "..View.cp(A.balance(s))) end
+    local ticket=s.opening and q.kind=="ticket"
+    self:head(ticket and (q.text.." CP") or q.text)
+    if ticket then
+        local paid=s.cash>=q.amount
+        local remaining=(s.cash-(paid and q.amount or 0))*100+(s.cashCents or 0)
+        local due,estimate=require("Harbor.Electricity").totals(s)
+        if not paid and not s.grace then
+            self:text("明日 18:00 合缴 "..(2*D.ticket(s)+D.fine(s)).." CP，含罚金 "..D.fine(s).." CP")
+        end
+        if paid or not s.grace then
+            if due+estimate>0 then self:text(("电费另付    待缴 %.2f    预计 %.2f"):format(due/100,estimate/100)) end
+            if not paid then self:text("还差 "..View.cp(q.amount-A.balance(s))) end
+            self:text("可用   "..View.cp(A.balance(s)).."     →     结算后 "..View.cp(remaining/100))
+        else self:text("可用   "..View.cp(A.balance(s))) end
+    elseif q.amount then self:text("合计 "..q.amount.." CP    当前可用 "..View.cp(A.balance(s))) end
     local function decide(label,action)
-        self:act(label,function(x) D.decide(x,q.id,action) end,function()
+        local primary=s.opening and (q.kind=="ticket" or q.kind=="alarm" or q.kind=="meal" and action=="eat")
+        self:act(label,function(x) D.decide(x,q.id,action,self.bag) end,function()
+            if s.opening then self.message=nil end
             if not s.queue[1] then
                 self.page,self.suspendedPage=self.suspendedPage,nil
             end
-        end)
+        end,primary and "primary" or nil)
     end
-    if q.kind=="ticket" or q.kind=="tax" then
+    if q.kind=="alarm" then decide(s.opening.window.open and "去关窗" or "保持闭窗","ack")
+    elseif q.kind=="meal" then decide("取用缺少的食物和净水","eat") decide("暂不取用","skip")
+    elseif q.kind=="ticket" or q.kind=="tax" then
         if s.cash>=q.amount then decide("确认缴纳","pay")
         else decide(q.kind=="ticket" and not s.grace and "没钱 · 接受一次宽限" or "余额不足 · 结算","defer") end
     elseif q.kind=="turf" then decide("缴纳","pay") decide("拒绝","refuse")
@@ -271,18 +357,29 @@ function U:render()
     self.rows,self.actions={},{}
     if not id then return end
     if self.message then self:text(self.message) end
-    if id~="decision" and id~="ending" and id~="crateOverflow" then
+    if id~="decision" and id~="ending" and id~="crateOverflow" and id~="broadcast" then
         if id=="home" or self.stack[1]=="home" then
             self:button(self:isWide() and "还原" or "放大",function() self.zoom=not self:isWide() end,"nav")
         end
-        if #self.stack>0 then self:button("‹  返回",function() self.page=table.remove(self.stack) end) end
-        if id~="menu" then self:button("关闭    H",function()
-            if id=="workAlert" then s.workAlert=nil end
-            self.page=self.stack[1]=="menu" and "menu" or nil
-            self.stack={}
-        end) end
+        if s and s.opening and id~="menu" then
+            local nested=#self.stack>0
+            self:button(nested and "返回    Esc" or "关闭    Esc",function()
+                self:dispatch("open","pause")
+            end,"nav")
+        else
+            if #self.stack>0 then self:button("‹  返回",function() self.page=table.remove(self.stack) end) end
+            if id~="menu" then self:button("关闭    H",function()
+                if id=="workAlert" then s.workAlert=nil end
+                self.page=self.stack[1]=="menu" and "menu" or nil
+                self.stack={}
+            end) end
+        end
     end
-    if Trade[id] then Trade[id](self,s)
+    if OV.names[id] then
+        OV[id](self,s)
+        if self.firstTip and self.tipPage==id then self:text(self.firstTip) end
+    elseif self.campaign and (id=="guide" or id=="book" or id=="origin" or id=="thanks" or id=="passTime" or id=="business") then Guide[id](self,s)
+    elseif Trade[id] then Trade[id](self,s)
     elseif Social[id] then Social[id](self,s)
     elseif Jobs[id] then Jobs[id](self,s)
     elseif A.recipes[id] then Jobs.station(self,s)
@@ -353,6 +450,7 @@ function U:render()
         self:text(self.saved and "退出不会保存当前进度。下次可从 "..U.time(self.saved).." 继续。" or "尚无睡醒存档。退出后需从头开始。")
         self:button("确认退出游戏",function() self.quit=true end)
     elseif id=="settings" then
+        if self.enableOpening then OV.settings(self) end
         self:button("界面宽度 · "..(self.wide and "宽" or "标准"),function() self.wide=not self.wide end)
         self:button("时间倍率   ×"..self.speed,function() self.speed=self.speed%5+1 self.rate=self.speed end)
     elseif id=="ending" then
@@ -363,16 +461,45 @@ function U:render()
             self:text(s.community.region.." · "..s.community.home.."    随行 "..s.ending.followers.." 人")
             self:text("登记号 "..s.community.registration.id.."    已交回 "..s.community.registration.returned)
         end
-        self:button("重新开始",function() self:start(nil,s.mode) end)
+        if s.lane then Guide.ending(self,s) end
+        self:button("重新开始",function()
+            if s.lane then self.nextMode,self.stack,self.page=s.mode,{"menu"},"origin"
+            else self:start(nil,s.mode) end
+        end)
         self:button("返回主菜单",function() self.stack={} self.page="menu" end)
     end
 end
 
 function U:dispatch(cmd,arg)
     local s=self.s
-    if cmd=="front" then self.page="menu" self.stack={}
+    if cmd=="preferences" then
+        if self.enableOpening and arg:match("^[01][01][01]$") then
+            self.profile={seen=arg:sub(1,1)=="1",glow=arg:sub(2,2)=="1",hints=arg:sub(3,3)=="1"}
+        end
+    elseif cmd=="ready" then
+        if s and s.opening and self.page=="broadcast" then OV.ready(self,s) end
+    elseif cmd=="stand" then
+        if s and s.opening and not self.page and s.opening.seated then OV.stand(self,s) end
+    elseif cmd=="primary" then
+        if not (s and s.opening and self.page) then return end
+        for _,r in ipairs(self.rows) do
+            if r[3]=="primary" and self.actions[r[2]] then return self:dispatch(r[2],"") end
+        end
+    elseif cmd=="front" then self.page="menu" self.stack={}
+    elseif cmd=="offerYes" or cmd=="offerNo" then
+        if not s or not s.opening or self.page or D.stop(s) then return end
+        local _,id=require("Harbor.Shutter").bubble(s,self:near("stall"))
+        if not id or tostring(id)~=arg then return end
+        local ok,result=A.commit(s,"reply/"..arg,function(x)
+            return O.reply(x,id,cmd=="offerYes",self:near("stall"))
+        end)
+        if not ok then error(result,0) end
+        if result=="repair" then self.page,self.stack="openPump",{}
+        elseif result=="order" then self.page,self.stack="openWindow",{} end
     elseif cmd=="tick" then
+        if s and s.opening and self.page and not (self.bagOpen and self.page=="inventory") then return end
         D.minute(s,arg,self:near("stall"),self.bag,self.world)
+        if s.lane then Story.observe(s) end
         if s.wake==arg and not s.debug then
             readBag(s,self.bag)
             local ok,blob=pcall(S.encode,s)
@@ -384,26 +511,45 @@ function U:dispatch(cmd,arg)
             A.note(s,"已保存 · "..U.time(s.wake))
         else A.note(s,"写入失败，已保留上一次睡醒存档") end
         self.saving=nil
+    elseif cmd=="layoutDrag" then
+        Room.drag(self,s,arg)
+    elseif cmd=="layoutKey" then
+        Room.key(self,s,arg)
     elseif cmd=="open" then
         if s and s.crateOverflow then return end
         if self.page=="workAlert" then s.workAlert=nil end
-        if self.page=="menu" then return end
+        if self.page=="menu" or self.page=="broadcast" then return end
+        if s and s.opening and arg=="pause" and #self.stack>0 and not D.stop(s) then
+            self.page,self.message=table.remove(self.stack),nil
+            return
+        end
         if self.stack[1]=="menu" then self.page="menu" self.stack={} return end
         if s and D.stop(s) then return end
         self.stack={}
         self.zoom,self.bagOpen=nil,nil
         self.movePreview,self.person,self.partner,self.proxy,self.workers=nil,nil,nil,nil,{}
         self.message,self.orderId,self.preview,self.stallId=nil,nil,nil,nil
+        if Room.enabled(s) then self.layoutId,self.layoutValid,self.layoutKeys=nil,nil,nil end
         self:clearTrade()
         if not s then self.page="menu"
         elseif self.page then self.page=nil
         else
-            assert(arg=="home" or arg=="pause" or arg=="inventory" or arg=="layout" or arg=="wallet" or self:near(arg),"目标已离开")
+            assert(arg=="home" or arg=="pause" or arg=="inventory" or arg=="layout" or arg=="wallet"
+                or (arg=="guide" and (s.lane or s.opening)) or self:near(arg),"目标已离开")
             self.page=({store="inventory",crate="inventory",hire="staff",dock="orders"})[arg] or arg
             self.bagOpen=arg=="inventory"
+            if s.opening and s.opening.rules==4 and self.page=="inventory" then
+                self.gridBatch,self.gridPick=nil,nil
+                local meal,food=O.meal(s),require("Harbor.Meal")
+                local item=not meal.Food and food.first(s,"Food") or not meal.CleanWater and food.first(s,"CleanWater")
+                if item then View.select(self,item.item)
+                elseif not meal.CleanWater and self:near("store") then View.select(self,"CleanWater") end
+            end
             if arg:match("^npc%d+$") then self.person=tonumber(arg:sub(4)) self.page="person" end
             if arg=="hire" or (self.person and C.candidates[self.person]) then s.hireKnown=true end
             if arg=="dock" then self.qty=C.handCapacity end
+            if s.lane and Guide.match(self,s,arg) then self.page="guide" end
+            if s.opening then OV.match(self,s,arg) end
         end
     elseif cmd=="cancel" then
         if self.walk then W.stopWalk(s,self.walk) end
@@ -419,14 +565,14 @@ function U:dispatch(cmd,arg)
             local target=self.destination
             self.destination=nil
             assert(self:near(target),"目标已失效")
-            A.note(s,"已到达 · 按 E 互动，重叠时滚轮切换")
+            if not s.opening then A.note(s,"已到达 · 按 E 互动，重叠时滚轮切换") end
             return
         end
         local id=self.walk
         self.walk=nil
         for _,t in ipairs(s.work) do
-            if t.id==id and self:near(t.station) and not W.place(s,t.station).stowed then
-                W.arrive(s,t,self.world)
+            if t.id==id and self:near(W.walkTarget(s,t)) and not W.place(s,t.station).stowed then
+                if W.walkArrive(s,t,self.world,self.bag) then self.walk=t.id end
                 return
             end
         end
@@ -435,15 +581,17 @@ function U:dispatch(cmd,arg)
         local g=s.game
         local status,score,token=arg:match("^(%a+):([%d.-]+):(.+)$")
         assert(g and status and token==self.gameToken,"小游戏结果已过期")
-        W.score(s,g.task,g.portion,g.pupil,status,tonumber(score))
+        if g.field then require("Harbor.Fishery").score(s,status,tonumber(score))
+        else W.score(s,g.task,g.portion,g.pupil,status,tonumber(score)) end
     elseif cmd=="init" or cmd=="backup" then
         if #arg>0 then
             local ok,data=pcall(S.decode,arg)
-            if ok then self.saved,self.blob,self.backup=data.now,arg,cmd=="backup" end
+            if ok and (not not (data.lane or data.opening))==self.campaign then self.saved,self.blob,self.backup=data.now,arg,cmd=="backup" end
         end
     elseif self.actions[cmd] then
         self.message=nil
         if s then readBag(s,self.bag) end
+        if s and s.opening and s.opening.rules==4 then OV.checkReach(self,s) end
         self.actions[cmd](arg)
     end
 end
@@ -455,6 +603,7 @@ function U:call(cmd,arg,focus,bag,world)
     local previous=self.page
     self.focus,self.bag,self.world=focus or "",bag,world
     self.restore,self.rate=nil,nil
+    if not self.page then self.firstTip=nil end
     local ok,err=pcall(self.dispatch,self,cmd,arg)
     local s=self.s
     if s then People.init(s) end
@@ -463,7 +612,8 @@ function U:call(cmd,arg,focus,bag,world)
         if s then A.note(s,self.message) end
         if cmd=="tick" then error(err) end
     end
-    if s and self.page~="menu" and self.page~="settings" then
+    if s and s.lane and cmd~="tick" then Story.observe(s) end
+    if s and self.page~="menu" and self.page~="settings" and self.stack[1]~="menu" then
         if s.ending then self.page,self.suspendedPage="ending",nil
         elseif s.queue[1] then
             if self.page~="decision" then self.suspendedPage=self.page end
@@ -476,8 +626,20 @@ function U:call(cmd,arg,focus,bag,world)
     local out={active=s~=nil,restore=self.restore,rate=self.rate,page=self.page,validSave=self.saved~=nil,quit=self.quit,
         title=names[self.page],wide=self:isWide(),range=C.range,cell=C.room.cell,
         wrist=self.page=="home" or self.stack[1]=="home",liveBag=self.bagOpen and self.page=="inventory"}
+    if s and s.opening and self.page=="decision" and s.queue[1] then
+        out.title=({ticket="18:00    船票结算",meal="今日饮食",alarm="辐射兽警报"})[s.queue[1].kind] or out.title
+    end
+    if s and s.opening and not s.debug and not s.opening.free and not self.profile.seen and s.opening.wakeDay>=Plan.unlockDay then
+        self.profile.seen,self.profileChanged=true,true
+    end
+    if self.profileChanged then
+        local p=self.profile
+        out.profileWrite=(p.seen and "1" or "0")..(p.glow and "1" or "0")..(p.hints and "1" or "0")
+        self.profileChanged=nil
+    end
     if s then
         out.now=s.now
+        if s.lane and not s.ending then Guide.hud(s,out) end
         local balance=View.amount(A.balance(s))
         local left=(C.day.powerOff-s.now)%1440
         local grid=not A.power(s) and "停电" or left<=C.day.warning and ("即将停电 · "..left.." 分") or "有电"
@@ -518,6 +680,7 @@ function U:call(cmd,arg,focus,bag,world)
                 self.gameKey,self.gameToken=key,key.."/"..self.gameSequence
             end
             out.gameToken=self.gameToken
+            if s.game.field then out.workKind,out.workTitle=s.game.field,s.game.title end
             for _,task in ipairs(s.work) do
                 if task.id==s.game.task then
                     out.workKind=task.station
@@ -528,6 +691,9 @@ function U:call(cmd,arg,focus,bag,world)
             end
         end
         out.rounds,out.roundMs,out.passScore=C.game.rounds,math.floor(C.game.seconds*1000),C.game.threshold
+        if out.game=="panFish" or out.game=="prepFish" or out.game=="fryFish" then
+            out.rounds,out.roundMs,out.passScore=4,math.floor(C.panFish.seconds*1000),C.panFish.pass
+        end
         out.skip=s.sleepUntil or s.skipTo
         out.save=self.saving
         out.working=s.playerTask~=nil
@@ -544,8 +710,19 @@ function U:call(cmd,arg,focus,bag,world)
             out.stationStatus[r.id]=W.status and W.status(s,r.id) or ""
         end
         if self.walk then
-            for _,t in ipairs(s.work) do if t.id==self.walk and not t.closed and t.worker=="player" then out.walk=t.station end end
+            for _,t in ipairs(s.work) do if t.id==self.walk and not t.closed and t.worker=="player" then out.walk=W.walkTarget(s,t) end end
             if not out.walk then self.walk=nil end
+        end
+        if s.opening then
+            OG.hud(self,s,out)
+            if out.walk then
+                local street=Plan.street[out.walk] or out.walk:match("^npc")~=nil
+                if street~=s.opening.outside then
+                    if self.walk then W.stopWalk(s,self.walk) end
+                    self.walk,self.destination,out.walk=nil,nil,nil
+                    out.feed="请先到门口换区"
+                end
+            end
         end
         if cmd~="tick" or self.restore then
             out.places={}
@@ -555,6 +732,7 @@ function U:call(cmd,arg,focus,bag,world)
                     table.insert(out.places,{p.id,p.name,p.x,p.y,x,y})
                 end
             end
+            if s.opening then OG.places(out) end
         end
     else out.hud="[H]  方舟商埠    开始经营" end
     if self.page=="menu" then out.notice,out.conditions,out.feed="","","" end
@@ -566,12 +744,13 @@ function U:call(cmd,arg,focus,bag,world)
         local p=self.preview
         local x,y=W.spot(p)
         out.preview={p.x,p.y,x,y}
+        if Room.enabled(s) then out.preview[5],out.preview[6]=self.layoutValid==true,p.id end
     end
     out.rows=self.rows
     return out
 end
-return function()
-    local u=setmetatable({qty=1,price=C.goods[1].base,item=C.goods[1].id,channel="official",
+return function(campaign,enableOpening)
+    local u=setmetatable({campaign=campaign==true,enableOpening=enableOpening,profile={glow=true,hints=true},qty=1,price=C.goods[1].base,item=C.goods[1].id,channel="official",
         actions={},handle=0,stack={},speed=1,workers={}},U)
     u:clearTrade()
     return function(cmd,arg,focus,bag,world,dev,debugFile,profile,manual)

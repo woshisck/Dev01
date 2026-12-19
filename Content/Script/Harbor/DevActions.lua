@@ -256,7 +256,7 @@ local function trace(v,g,s,key)
     for i,e in ipairs(s.ledger) do
         if match(e.id) then
             hit(v.time(e.at).." · "..(e.devVersion or "base-"..C.version).."   "..ledgerText(e,i))
-            if e.watts then hit(e.watts.." W × "..(e.untilAt-e.at).." 分钟   "..e.cents.." 分") end
+            if e.watts then hit(e.watts.." W × "..(e.minutes or e.untilAt-e.at).." 分钟   "..e.cents.." 分") end
             for _,line in ipairs(e.details and e.details.lines or {}) do
                 hit((line.buy and "买 " or "卖 ")..line.item.." × "..line.n.." @ "..line.price.."   "..(line.batch or "商户标准品"))
             end

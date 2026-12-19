@@ -217,7 +217,9 @@ function A.hands(s)
 end
 function A.freeHands(s)
     local slots=A.hands(s)
-    return math.max(0,2-(slots[1] and 1 or 0)-(slots[2] and 1 or 0)-(s.carry and 1 or 0))
+    local o=s.opening
+    local held=o and o.rules==4 and ((o.box.carried and 1 or 0)+(o.key and o.key.location=="hand" and 1 or 0)+(o.pump and o.pump.location=="hand" and 1 or 0)) or 0
+    return math.max(0,2-(slots[1] and 1 or 0)-(slots[2] and 1 or 0)-(s.carry and 1 or 0)-held)
 end
 function A.move(s,item,n,from,to,batch)
     A.int(n)
