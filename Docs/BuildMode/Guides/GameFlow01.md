@@ -4,6 +4,8 @@
 
 首次同步请在 UGS 里选择包含此入口的完整 Dev01 版本，启用对应的预编译编辑器包，等同步成功后再运行。原始序章、阶段 1 至 5 和 15 张插画首次随 CL239 一起发布。只更新一个 bat 会漏掉插画或继续使用旧的游戏模块。
 
+现在直接在编辑器里播放 `TideLane` 会进入原版 01。想在教程后继续经营七天，请双击 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat)，见[合并版指南](GuildFusion.md)。原版 01 和合并版各用自己的存档目录。
+
 在工程根目录运行 `.\PlayGameFlow01.bat -CheckOnly` 可检查所需资源、引擎和实际加载的 DevKit 模块。检查通过后会打印 `[GameFlow01] OK` 和模块路径。它只读取本次试玩需要的文件，不改工作区。普通启动沿用本版独立存档目录，优先使用当前工程的匹配模块，正式试玩不会加载合并版模式。默认使用本机预览的光照设置，仅影响这次启动。
 
 - 本版在 UE 5.8 的 [TideLane](../../../Content/Building/TideLane.umap) 上运行，魔王城与村庄酒馆共用一个俯视镜头。左键点选或按住拖放，右键取消，WASD 移动镜头，Q / E 旋转，滚轮缩放，Home 复位。
@@ -30,7 +32,7 @@
 
 [GitHub main 对应提交](https://github.com/woshisck/Dev01/commit/0ef2ecf72ce13d4649e4980707efc9dd97d7af50) 收录 P4 CL234、235、236 的镜像代码和指南。这个提交里没有引擎、根目录的启动脚本、角色模型和动画目录，以及 B / C 的 `Content/Slate/InnB` 图集。单独下载仓库 ZIP 无法直接试玩。新版 01 需要带有 `GuildFlow01` 代码和 `Content/Slate/GuildFlow01` 的本地编译版本。
 
-在另一台电脑上跑旧版，优先使用完整的 Dev01 工作区。通过 UGS 打开 `//Dev01/main/DevKit.uproject`，启用预编译编辑器，选择项目 CL236 及匹配的 Editor.zip 第 47 版。进入 Dev01 根目录，任选一行的脚本启动。
+在另一台电脑上试玩，请用 UGS 打开 `//Dev01/main/DevKit.uproject`，启用预编译编辑器，完整同步当前工程和对应的编辑器包。A、B、C 与原版 01、合并版可以在同一个版本中分别运行。进入 Dev01 根目录，任选下表中的脚本启动。
 
 | 版本 | 在完整工程里双击 | 对应开关 | 如何辨认 |
 | --- | --- | --- | --- |
@@ -53,12 +55,14 @@ if (!(Test-Path -LiteralPath $editor)) { $editor = '..\Engine\Binaries\Win64\Unr
 
 ## 给开发者的复测方法
 
-入口是 [GuildTrialSubsystem.cpp](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp)，新模式由 `-GuildFlow01` 选择。[启动脚本](../../../PlayGameFlow01.bat) 会优先使用和当前工作区路径匹配的本机 PlayBuild，否则调用 StartDevKit。编译新版本后再启动。更新项目编译产物时也要保持本机的试玩版本一致。
+入口是 [GuildTrialSubsystem.cpp](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp)。[启动脚本](../../../PlayGameFlow01.bat) 会传入 `-GuildTrial -GuildFlow01`。它先核对当前工作区的模块清单、引擎版本和实际 DLL。当前模块不能运行 01 时，才会查找来源路径绑定到本工程的本机 PlayBuild。两者都不匹配时，窗口会提示重新同步。
 
 [CheckFlow01.py](../../../Scripts/GuildTrial/CheckFlow01.py) 从独立临时目录运行真实渲染的 UE 进程，走鼠标点击、悬停、键盘和拖放。测试依次覆盖正常速度、手动翻页、宽屏、序章停页、失败投放、出售、沙盒三人队与恢复、菜单取消和从头开始。
 
 ```powershell
 python -B .\Scripts\GuildTrial\CheckFlow01.py Natural Story Wide Book
+# 用当前工程的编辑器直接运行地图，检查默认流程
+python -B .\Scripts\GuildTrial\CheckFlow01.py Story --direct
 ```
 
 如当前 Dev01 的原版启动也有 `UI_PlayerMain / WBP_HeatBar` 旧 GUID 的 ensure，可附加 `--baseline-log "原版启动日志路径"`。仅当启动前的具体报错与基准完全一致时单独列出。证据目录中有 check.json、各场景的 Game.log 以及 Saved/Flow01QA 下的原始截图。

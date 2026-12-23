@@ -1,5 +1,6 @@
 #include "Harbor/YogHarborGameMode.h"
 #include "Harbor/YogHarborSubsystem.h"
+#include "GuildTrial/GuildTrialSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
@@ -24,7 +25,7 @@ TSharedRef<SWidget> UYogHarborLoadingScreen::RebuildWidget()
                 .ColorAndOpacity(FLinearColor(.98f,.78f,.46f))
                 .Text(FText::FromString(FParse::Param(FCommandLine::Get(),TEXT("GuildFlow01"))
                     ? TEXT("魔王城    ·    正在翻开序章……")
-                    : TEXT("方舟商埠    /    正在靠泊第七码头…")))
+                    : TEXT("正在准备场景……")))
         ];
 }
 
@@ -84,12 +85,12 @@ void AYogHarborController::SetupInputComponent()
 
 bool AYogHarborController::InputKey(const FInputKeyEventArgs& Params)
 {
-    // The story uses E as a held camera axis. Forward both edges to PlayerInput
-    // without firing the Harbor interact shortcut in this opt-in session.
-    if (Params.Key==EKeys::E && FParse::Param(FCommandLine::Get(),TEXT("GuildFlow01")))
-        return APlayerController::InputKey(Params);
     if (UWorld* World=GetWorld())
     {
+        // E is a camera axis in the story, including PIE without launch flags.
+        if (Params.Key==EKeys::E)
+            if (auto* Trial=World->GetSubsystem<UGuildTrialSubsystem>(); Trial && Trial->UsesStoryCamera())
+                return APlayerController::InputKey(Params);
         if (auto* Harbor=World->GetSubsystem<UYogHarborSubsystem>())
             if (Harbor->HandleKey(Params)) return true;
     }

@@ -14,15 +14,17 @@
 & .\Engine\Binaries\Win64\UnrealEditor.exe "$PWD\DevKit.uproject" /Game/Building/TideLane -game -GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait -windowed -ResX=1600 -ResY=900 -NoLiveCoding -NoScreenMessages -NoDebugExecBindings -HarborPlayer "-UserDir=$env:LOCALAPPDATA\YogProject\GuildFusion\Player"
 ```
 
-GitHub 镜像包含受管的源码和文档，根目录的 `.bat`、`Scripts/GuildTrial/CheckFusion.py`、地图和插画保留在 P4。只有 GitHub 源码时，先补齐与当前版本匹配的 P4 资产、插件和引擎，编译 `DevKitEditor` 后再用上面的命令运行。原有启动入口均可独立使用。
+GitHub 镜像包含受管的源码和文档，根目录的 `.bat`、`Scripts/GuildTrial/CheckFusion.py`、地图和插画保留在 P4。只有 GitHub 源码时，先补齐与当前版本匹配的 P4 资产、插件和引擎，编译 `DevKitEditor` 后再用上面的命令运行。直接在编辑器中播放 `TideLane` 会进入原版 01。要看合并后的酒馆与地宫，请用合并版入口。
 
 | 版本 | 本机脚本 | 地图后的模式参数 |
 | --- | --- | --- |
 | 合并版 | PlayGuildFusion.bat | `-GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait` |
-| 原版 01 | PlayGameFlow01.bat | `-GuildTrial -GuildFlow01 -Guild01Wait` |
+| 原版 01 | PlayGameFlow01.bat | `-GuildTrial -GuildFlow01` |
 | A | PlayGuildTrial.bat | `-GuildTrial` |
 | B | PlayFlowB.bat | `-InnBTutorial` |
 | C | PlayFlowC.bat | `-InnCTutorial` |
+
+原版 01 自动翻阅前五幅序章画面，在第六幅等你点「继续」。手动追加 `-Guild01Wait` 可先停在「开始序章」。合并版默认提供「开始序章」和「直接接手酒馆」两个选择。
 
 ## 顺着序章玩
 
