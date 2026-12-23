@@ -12,6 +12,7 @@
             Box(X+L*.12,Y+L*.21,L*.76,L*(Bar?.25:.31),Sun,1,Bar?3:L*.17);
             Text(Good(Item).Name,X+3,Y+L*.81,L-6,L*.16,Ivory,1,true);
         }
+        else if(Item==It::Coffer)Badge(InnB::ChestArt,X+2,Y+2,L-4,L-4);
         else Pic(int(Item),X+2,Y+2,L-4,L-4);
         if(S.Data.Qty(Item)>1)
         {
@@ -54,9 +55,9 @@
             Pic(Picture,L+7,Y+6,46,39);
             Text(Name,L+55,Y+25,63,15,Active?Pale:Sand,1,true);
         };
-        Tab(EBag::Castle,BoxTab,HasOnlyCastle()?TEXT("物品栏"):TEXT("城堡"));
-        if(S.HasPantry)Tab(EBag::Inn,BarTab,TEXT("酒馆"));
-        if(S.HasChest)Tab(EBag::Chest,LootTab,TEXT("仓库"));
+        if(!S.Live || !S.Trading())Tab(EBag::Castle,BoxTab,HasOnlyCastle()?TEXT("物品栏"):TEXT("城堡"));
+        if(S.HasPantry && (!S.Live || S.Trading()))Tab(EBag::Inn,BarTab,TEXT("酒馆"));
+        if(S.HasChest && !S.Live)Tab(EBag::Chest,LootTab,TEXT("仓库"));
         if(!Open)return;
         TArray<It> Items;
         for(int I=0;I<Stock;++I)
@@ -94,7 +95,7 @@
             Box(1468,688,81,81,Shadow,.54);
             Text(FString::Printf(TEXT("%.1fs"),S.Cooldown),1468,728,81,17,Light,1,true);
         }
-        Text(TEXT("撒灰   [1]"),1443,783,130,15,Cast?Sun:Tawny);
+        Text(Fusion()?TEXT("撒灰   [R]"):TEXT("撒灰   [1]"),1443,783,130,15,Cast?Sun:Tawny);
         if(Hot || S.Beat==Step::Ash)
         {
             Sheet(1059,685,365,113);
@@ -105,6 +106,7 @@
     }
     void Actions()
     {
+        if(S.Live && !S.Testing){CampaignStrip();Skill();return;}
         if(S.Beat==Step::Warning)Btn(E::Prepare,TEXT("准备接敌"),683,814,234,60,true);
         if(S.Beat==Step::Ready)Btn(E::Attack,TEXT("进入战斗"),683,814,234,60,true);
         if((S.Beat>=Step::Build && S.Beat<=Step::ReadyAgain))
@@ -126,7 +128,7 @@
     }
     void Message()
     {
-        if(S.NoticeTime>0)
+        if(S.NoticeTime>0 && !S.Panel())
         {
             Frame(550,666,500,46,Dark,Bronze,9,.95);
             Text(S.Notice,563,688,474,16,Sun);

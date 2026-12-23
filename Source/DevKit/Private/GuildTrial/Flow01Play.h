@@ -97,7 +97,7 @@ struct FGame : TSharedFromThis<FGame>
         if(S.Inn())
         {
             if(Drag==EItem::None)Try(Host,S.Position,197.,33.);
-            if(S.Endless)Try(Merchant,Trader,211,53);
+            if(S.Endless)Try(Merchant,Tavern().Trader,211,53);
         }
         else Try(King,{663,-27},279,57);
         return Chosen;
@@ -106,8 +106,8 @@ struct FGame : TSharedFromThis<FGame>
     {
         for(int I=0;I<3;++I)
         {
-            const auto Q=Screen(Stations[I],68);
-            if((P-Q).Size()<65. || (Plane(P)-Stations[I]).Size()<96)return I;
+            const auto Q=Screen(Tavern().Stations[I],68);
+            if((P-Q).Size()<65. || (Plane(P)-Tavern().Stations[I]).Size()<96)return I;
         }
         return -1;
     }
@@ -118,7 +118,7 @@ struct FGame : TSharedFromThis<FGame>
             const V2 Half=Radius(I)+V2(29,20);
             for(double Z:{0.,60.,110.})
             {
-                const V2 Q=Plane(P,Z)-Tables[I];
+                const V2 Q=Plane(P,Z)-Tavern().Tables[I];
                 if(FMath::Abs(Q.X)<Half.X && FMath::Abs(Q.Y)<Half.Y)return I;
             }
         }
@@ -126,11 +126,42 @@ struct FGame : TSharedFromThis<FGame>
     }
     bool OverPortal(V2 P)const
     {
-        return S.Seal() && (Plane(P,12)-(S.Inn()?Portal:HallSeal)).Size()<123.;
+        return S.Seal() && (Plane(P,12)-(S.Inn()?Tavern().Portal:HallSeal)).Size()<123.;
+    }
+    InnB::FIconAtlas ShopArt;
+    int DragMeal=-1;
+    TOptional<FHit> Pad;
+    void ResetInput(){DragMeal=-1;Drag=EItem::None;Pad.Reset();}
+    bool GuestUnder(V2 P)const
+    {
+        if(!S.Trading() || S.Seller()<0 || S.Building)return false;
+        const V2 AtGuest=FRun::GuestPosition({0,141});
+        const V2 Head=Screen(AtGuest,100);
+        return (P-Head).Size()<76 || (Plane(P,60)-AtGuest).Size()<88;
+    }
+    EPlace UnderDesk(V2 P)const
+    {
+        if(!S.Trading() || S.Building || S.Modal())return EPlace::None;
+        if(GuestUnder(P))return EPlace::Guest;
+        double Nearest=118;
+        EPlace Which=EPlace::None;
+        for(auto D:{EPlace::Bench,EPlace::Rack,EPlace::Nest,EPlace::Garden,EPlace::Dealer,EPlace::Lab,EPlace::Smithy})
+        {
+            const double Distance=(Plane(P,D==EPlace::Dealer?108:77)-WorkPoint(D)).Size();
+            if(Distance<Nearest){Nearest=Distance;Which=D;}
+        }
+        return Which;
+    }
+    void TrackPad(V2 P)
+    {
+        if(!Pad.IsSet() || S.Desk!=EPlace::Lab || S.Workshop())return;
+        const V2 Q=(P-Pad->Min)/(Pad->Max-Pad->Min);
+        S.Pub.Powder=FMath::Clamp(Q.X,.05,.99);
+        S.Pub.Swirl=FMath::Clamp(1.-Q.Y,.05,.99);
     }
     void Hover(V2 P)
     {
-        Mouse=P;
+        Mouse=P;TrackPad(P);
         if(!S.Menu && S.Beat==EBeat::Inspect)S.Watch(Hero(P));
     }
     void ResetCam(){Pan={0,0};Yaw=0;Zoom=1.;}
@@ -161,7 +192,7 @@ struct FGame : TSharedFromThis<FGame>
         if(!PC.IsValid() || !Viewport.IsValid() || !PC->IsLocalController())return false;
         Pawn=Cast<ACharacter>(PC->GetPawn());if(!Pawn.IsValid())return false;
         Boom=Pawn->FindComponentByClass<USpringArmComponent>();Lens=Pawn->FindComponentByClass<UCameraComponent>();
-        if(!Boom.IsValid() || !Lens.IsValid() || !Set.Open(World) || !Artbook.Load())
+        if(!Boom.IsValid() || !Lens.IsValid() || !Set.Open(World) || !Artbook.Load() || (Fusion() && !ShopArt.Load()))
         {Failed=true;UE_LOG(LogGuildTrial,Error,TEXT("GameFlow01 unavailable: check map, art and character assets"));return false;}
         PC->SetIgnoreMoveInput(true);
         Pawn->GetCharacterMovement()->DisableMovement();
@@ -177,7 +208,9 @@ struct FGame : TSharedFromThis<FGame>
         Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         PC->SetInputMode(Mode);
         bAwaitPlayer=FParse::Param(FCommandLine::Get(),TEXT("Guild01Wait"));
+        S.CheckMorning();
         On=true;
+        if(Fusion())UE_LOG(LogGuildTrial,Display,TEXT("GuildFusion ready | GameFlow01, InnB and InnC, 1/2/3x"));
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
         FParse::Value(FCommandLine::Get(),TEXT("Guild01QA="),Case);
 #endif
@@ -212,15 +245,30 @@ struct FGame : TSharedFromThis<FGame>
         case E::Pause:S.SetTime(0);break;
         case E::Normal:S.SetTime(1);break;
         case E::Fast:S.SetTime(2);break;
+        case E::Triple:if(Fusion())S.SetTime(3);break;
+        case E::Guild:
+        {
+            const auto Command=EDeal(Hit.Param);
+            const EBeat Before=S.Beat;
+            S.GuildAction(Command);
+            if(S.Beat!=Before && (S.Beat==EBeat::Crossing || Before==EBeat::Book))
+            {ResetCam();bAwaitPlayer=false;ResetInput();}
+            break;
+        }
+        case E::ProductSlot:
+            if(S.Workshop())break;
+            if(Hit.Param>=100)S.BuyStock(Hit.Param-100);
+            else S.Cook(Hit.Param);
+            break;
         case E::Attack:case E::Test:S.StartBattle();break;
         case E::Ash:S.Cast();break;
         case E::Done:S.Dismiss();break;
-        case E::Portal:if(S.Seal()){S.Travel();ResetCam();}break;
+        case E::Portal:if(S.Seal() && (!S.Live || S.CanTransfer())){S.Travel();ResetCam();}break;
         case E::Take:
             if(Hit.Param>=0 && Hit.Param<3)
             {
                 if(S.Near(Hit.Param))S.Collect(Hit.Param);
-                else S.Walk(Stations[Hit.Param]+V2(0,132));
+                else S.Walk(AtStation(Hit.Param));
             }
             break;
         case E::Anchor:
@@ -234,7 +282,7 @@ struct FGame : TSharedFromThis<FGame>
         case E::Close:S.Deselect();break;
         case E::Restart:S.WantReset=true;break;
         case E::Confirm:
-            if(S.WantReset){S=FRun();Drag=EItem::None;ResetCam();bAwaitPlayer=false;Announced=-1;}break;
+            if(S.WantReset){S=FRun();S.CheckMorning();ResetInput();ResetCam();bAwaitPlayer=Fusion();Announced=-1;}break;
         case E::Sandbox:S.ToggleBox();break;
         case E::Home:ResetCam();break;
         case E::Sound:Audio=!Audio;break;
@@ -246,9 +294,22 @@ struct FGame : TSharedFromThis<FGame>
     bool Down(V2 P,bool Right)
     {
         Hover(P);
-        if(Right){Drag=EItem::None;S.Deselect();return false;}
+        if(Right)
+        {
+            const bool TakeOrder=S.Trading() && !S.Modal() && !S.Panel() && !S.Workshop() && GuestUnder(P);
+            ResetInput();
+            if(TakeOrder)S.AskFor(EPlace::Guest);else S.Deselect();
+            return false;
+        }
         const auto Hit=At(P);
-        if(Drag!=EItem::None)return false;
+        if(Drag!=EItem::None || DragMeal>=0)return false;
+        if(Hit.Act==EAct::Meal && S.Trading() && S.Desk==EPlace::Guest && !S.Workshop())
+        {
+            if(Hit.Param<0 || Hit.Param>InnB::Coat || !S.Pub.Qty[Hit.Param])return false;
+            DragMeal=Hit.Param;DownAt=P;S.Pub.Tray=Hit.Param;return true;
+        }
+        if(Hit.Act==EAct::BrewPad && S.Desk==EPlace::Lab)
+        {Pad=Hit;TrackPad(P);return true;}
         if(Hit.Act==EAct::Item && S.Have(EItem(Hit.Param)) && !S.Modal())
         {
             Drag=EItem(Hit.Param);DownAt=P;S.Focus=S.Profile=-1;return true;
@@ -260,6 +321,14 @@ struct FGame : TSharedFromThis<FGame>
             if(bAwaitPlayer || S.Page<5)Action({EAct::Next});
             return false;
         }
+        if(S.Live && S.Panel()){S.Deselect();return false;}
+        if(S.RaidActive() && S.Combat() && !S.Speed)
+        {
+            const int Who=Hero(P);
+            S.Profile=Who>=0 && Who<3 && Who!=S.Profile?Who:-1;
+            S.Focus=-1;return false;
+        }
+        if(S.Trading() && (S.QueueOrder>=0 || S.WorkLeft>0))return false;
         if(OverPortal(P)){Action({EAct::Portal});return false;}
         if(S.Inn())
         {
@@ -268,20 +337,33 @@ struct FGame : TSharedFromThis<FGame>
                 const int I=SeatSlot(P);
                 S.Focus=I>=0 && S.Data.Placed[I]?I:-1;return false;
             }
+            if(S.Trading())
+            {
+                const auto D=UnderDesk(P);
+                if(D!=EPlace::None)S.AskFor(D);
+                else{S.WalkingTo=EPlace::None;S.Walk(Plane(P));}
+                return false;
+            }
+            if(Fusion() && S.NeededStation()>=0)
+            {
+                const int I=S.NeededStation();
+                if(Station(P)==I || (Plane(P)-AtStation(I)).Size()<76.)
+                {S.Walk(AtStation(I));return false;}
+            }
             // From the default angle a guest's hat can project over the rear
             // aisle. Honour a ground click at the active work surface first.
             const V2 Ground=Plane(P);
             for(int I=0;I<3;++I)if(S.Available(I) && Ground.Y<=-287. &&
-                FMath::Abs(Ground.X-Stations[I].X)<(I==1?148.:106.) && Ground.Y>=-560.)
+                FMath::Abs(Ground.X-Tavern().Stations[I].X)<(I==1?148.:106.) && Ground.Y>=-560.)
             {
-                S.Walk(Stations[I]+V2(0,132));
+                S.Walk(AtStation(I));
                 return false;
             }
             const int Who=Hero(P);
             if(Who==Merchant){S.OpenTrade();return false;}
             if(Who>=0){S.Profile=S.Profile==Who?-1:Who;S.Focus=-1;return false;}
             const int What=Station(P);
-            if(What>=0 && S.Available(What))S.Walk(Stations[What]+V2(0,132));
+            if(What>=0 && S.Available(What))S.Walk(Tavern().Stations[What]+V2(0,132));
             else S.Walk(Plane(P));
         }
         else
@@ -294,6 +376,14 @@ struct FGame : TSharedFromThis<FGame>
     }
     void Drop(V2 P)
     {
+        if(Pad.IsSet()){TrackPad(P);Pad.Reset();return;}
+        if(DragMeal>=0)
+        {
+            const int Id=DragMeal;DragMeal=-1;
+            const auto Target=At(P);
+            if((P-DownAt).Size()>7. && (GuestUnder(P) || (Target.Act==EAct::Guild && Target.Param==int(EDeal::Order))))S.SendOrder(Id);
+            return;
+        }
         const auto Item=Drag;
         Drag=EItem::None;Hover(P);
         if(Item==EItem::None || !S.Have(Item) || S.Modal() || (P-DownAt).Size()<7.)return;
@@ -314,7 +404,9 @@ struct FGame : TSharedFromThis<FGame>
         auto Key=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
         if(Key(EKeys::Escape))
         {
-            if(Drag!=EItem::None){Drag=EItem::None;return;}
+            if(Drag!=EItem::None || DragMeal>=0 || Pad.IsSet()){ResetInput();return;}
+            if(S.Live && !S.Menu && !S.WantReset && (S.Panel() || S.WalkingTo!=EPlace::None))
+            {if(S.WorkLeft<=0)S.CloseDesk();else S.Menu=true;return;}
             if(S.WantReset){S.WantReset=false;return;}
             if(S.Shop || S.Menu || S.Profile>=0 || S.Focus>=0)S.Deselect();
             else S.Menu=true;
@@ -329,10 +421,21 @@ struct FGame : TSharedFromThis<FGame>
         }
         if(S.Beat==EBeat::Crossing)return;
         CamKeys(Dt);
-        if(S.Shop || Drag!=EItem::None)return;
+        if(S.Shop || Drag!=EItem::None || DragMeal>=0 || Pad.IsSet())return;
+        if(Fusion())
+        {
+            if(Key(EKeys::One))S.SetTime(1);
+            if(Key(EKeys::Two))S.SetTime(2);
+            if(Key(EKeys::Three))S.SetTime(3);
+            if(Key(EKeys::R) && S.CanCast())S.Cast();
+            if(Key(EKeys::G) && S.Trading())
+            {if(S.Desk==EPlace::Board)S.CloseDesk();else S.AskFor(EPlace::Board);}
+            if(Key(EKeys::Tab) && S.Live && (S.Trading() || S.Planning()) && S.CanTransfer())
+            {S.Travel();ResetCam();}
+        }
         if(Key(EKeys::F))S.Interact();
-        if(Key(EKeys::SpaceBar) && S.CanTime())S.SetTime(S.Speed>0?0:1);
-        if(Key(EKeys::One) && S.CanCast())S.Cast();
+        if(Key(EKeys::SpaceBar) && (S.CanTime() || (Fusion() && (S.Beat==EBeat::Pause || S.Beat==EBeat::Play))))S.SetTime(S.Speed>0?0:S.Beat==EBeat::Play?1:Fusion()?S.UserRate:1);
+        if(!Fusion() && Key(EKeys::One) && S.CanCast())S.Cast();
     }
     void Announce()
     {
@@ -418,16 +521,16 @@ inline FReply SStory::OnMouseWheel(const FGeometry&,const FPointerEvent& E)
     return FReply::Handled();
 }
 inline void SStory::OnMouseCaptureLost(const FCaptureLostEvent&)
-{if(auto P=Play.Pin())P->Drag=EItem::None;}
+{if(auto P=Play.Pin())P->ResetInput();}
 inline FCursorReply SStory::OnCursorQuery(const FGeometry&,const FPointerEvent&)const
 {
     if(auto P=Play.Pin())
     {
-        if(P->Drag!=EItem::None)return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
+        if(P->Drag!=EItem::None || P->DragMeal>=0 || P->Pad.IsSet())return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
         const auto Hit=P->At(P->Mouse);
-        if(Hit.Act==EAct::Item)return FCursorReply::Cursor(EMouseCursor::GrabHand);
+        if(Hit.Act==EAct::Item || Hit.Act==EAct::Meal)return FCursorReply::Cursor(EMouseCursor::GrabHand);
         if((Hit.Act!=EAct::Nothing && Hit.Act!=EAct::Block) || P->OverPortal(P->Mouse) ||
-            (P->S.Inn() && (P->Hero(P->Mouse)>=0 || P->Station(P->Mouse)>=0)) ||
+            (P->S.Inn() && (P->Hero(P->Mouse)>=0 || P->Station(P->Mouse)>=0 || P->UnderDesk(P->Mouse)!=EPlace::None)) ||
             (!P->S.Inn() && CellAt(P->Plane(P->Mouse))>=0 && P->S.Beat!=EBeat::Book))
             return FCursorReply::Cursor(EMouseCursor::Hand);
     }

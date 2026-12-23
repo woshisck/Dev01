@@ -8,7 +8,8 @@
     void Supper(USceneComponent* G,int I)
     {
         const double R=I?102.:107.;
-        for(double S:{-1.,1.})Stool(G,{S*(R+37),0},46);
+        if(Fusion())Stool(G,{0,-146},46);
+        else for(double S:{-1.,1.})Stool(G,{S*(R+37),0},46);
         Piece(G,Grain,{0,0,41},{63,63,82},Drum);
         Piece(G,Gold,{0,0,67},{90,90,9},Drum);
         Piece(G,Pine,{0,0,78},{2*R,2*R,14},Drum);
@@ -87,6 +88,7 @@
                 Piece(R,Gold,{S*X,581,115},{43,52,11});
             }
             Sconce(R,{S*472,556,110});
+            if(Fusion())continue;
             Piece(R,Hide,{S*746,-200,117},{53,51,234});
             Piece(R,Hide,{S*636,-200,64},{234,27,123});
             Piece(R,FadedOak,{S*636,-200,131},{255,33,14});
@@ -94,6 +96,9 @@
             Sconce(R,{S*520,-183,162});
         }
         for(int J=0;J<3;++J)Piece(R,Granite,{0,621+J*38.,-6.-J*12.},{267,40,15},Cube,FRotator::ZeroRotator,StoneMat);
+        if(Fusion())TradeFloor(R);
+        else
+        {
         Piece(R,Wine,{239,107,1.8},{217,546,2});
         Piece(R,Wine,{122,465,1.6},{450,176,2});
         for(double S:{-1.,1.})
@@ -106,17 +111,18 @@
         for(double X:{-126.,-48.,26.,100.})Piece(BackWall,Hide,{X,40,166},{9,17,164});
         for(double Z:{94.,161.,240.})Piece(BackWall,Hide,{-12,40,Z},{246,17,12});
         Lamp(BackWall,{-8,81,192},{1.f,.61f,.22f},17,547);
-        auto* Taproom=Group(XYZ(Stations[0]),R);
+        auto* Taproom=Group(XYZ(GuildFlow01::Tavern().Stations[0]),R);
         Keg(Taproom,{0,0,2});Keg(Taproom,{-104,-34,1});
         Mug(Taproom,{0,0,125});
-        auto* Baker=Group(XYZ(Stations[1]),R);
+        }
+        auto* Baker=Group(XYZ(GuildFlow01::Tavern().Stations[1]),R);
         for(double S:{-1.,1.})for(double U:{-1.,1.})
             Piece(Baker,Hide,{S*81,U*48,51},{17,17,102});
         Piece(Baker,Wood,{0,0,97},{207,121,22});
         Piece(Baker,Cloth,{0,0,111},{161,93,7});
         for(double X:{-44.,13.,48.})Loaf(Baker,{X,X*.46,123});
         Loaf(Baker,{-12,21,125});Candle(Baker,{85,-41,109});
-        auto* Tub=Group(XYZ(Stations[2]),R);
+        auto* Tub=Group(XYZ(GuildFlow01::Tavern().Stations[2]),R);
         Piece(Tub,Oak,{0,0,48},{133,133,96},Drum);
         for(double Z:{16.,68.,95.})Piece(Tub,Rail,{0,0,Z},{144,144,12},Drum);
         Piece(Tub,Teal,{0,0,101},{124,124,6},Drum);
@@ -127,7 +133,7 @@
             Piece(Tub,TubeLight,{X*13,30,127},{5,5,5},Ball);
         }
         Lamp(Tub,{0,0,169},{.18f,1.f,.42f},3.8f,161);
-        for(int I=0;I<3;++I)Bench[I]=Group(XYZ(Tables[I]),R);
+        for(int I=0;I<3;++I)Bench[I]=Group(XYZ(GuildFlow01::Tavern().Tables[I]),R);
         Supper(Bench[0],0);Supper(Bench[1],1);
         auto* Bar=Bench[2];
         Piece(Bar,Pine,{0,0,53},{683,94,106});
@@ -139,8 +145,17 @@
             Piece(Bar,Hide,{S*342,0,57},{26,105,112});
             Candle(Bar,{S*307,-25,123});
             Mug(Bar,{S*198,7,123});Mug(Bar,{S*258,9,123});
-            Stool(Bar,{S*162,113},61);
+            if(!Fusion())Stool(Bar,{S*162,113},61);
         }
+        if(Fusion())
+        {
+            Piece(Bar,Hide,{0,0,124},{129,81,5});
+            for(double Sign:{-1.,1.})Piece(Bar,Cloth,{Sign*31,0,128},{57,73,4});
+            for(int I=0;I<6;++I)Piece(Bar,Ink,{30,I*9.-25.,131},{42,2,2});
+            Candle(Bar,{-83,15,123});
+        }
+        else
+        {
         Keg(R,{-693,452,1});Keg(R,{-571,459,1});
         Keg(R,{694,-62,1});Keg(R,{697,56,1});
         auto* Firebox=Group({664,387,0},R);
@@ -153,6 +168,7 @@
         Piece(Firebox,Ink,{0,-23,246},{63,63,59});
         Sconce(Firebox,{0,25,142});
         Lamp(R,{594,338,164},{1.f,.24f,.04f},13,337);
+        }
         Lamp(R,{-421,-211,406},{1.f,.60f,.29f},52,1055);
         Lamp(R,{133,153,526},{.92f,.82f,.72f},65,1241);
         Lamp(R,{600,-284,437},{.41f,.59f,1.f},34,984);

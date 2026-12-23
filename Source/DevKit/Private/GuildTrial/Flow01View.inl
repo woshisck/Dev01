@@ -125,6 +125,9 @@ struct FDraw
         Box(X+7,Y+H-5,W-14,2,Shadow,.29);
         Text(Name,X+7,Y+H*.5-1,W-14,Size,!Enabled?0x968981:Lead?Ink:Ivory,1,true);
     }
+    #include "GuildTrial/FusionUI.inl"
+    #include "GuildTrial/FusionShopUI.inl"
+    #include "GuildTrial/FusionBookUI.inl"
     void Title()
     {
         Veil(0x100e12,1);
@@ -155,7 +158,15 @@ struct FDraw
             if(I<=S.Page)Box(X+94+I*41,860,I==S.Page && S.Page<5 && !P.bAwaitPlayer?33*S.Age/3.:33.,4,Sun,1,2);
         }
         Text(FString::Printf(TEXT("%d  /  6"),S.Page+1),X+350,861,74,16,Tawny);
-        if(P.bAwaitPlayer)Btn(E::Next,TEXT("开始序章"),X+W-198,837,198,49,true);
+        if(P.bAwaitPlayer)
+        {
+            if(Fusion())
+            {
+                if(S.SavedDay>0)Choose(K::Continue,FString::Printf(TEXT("继续 · 第 %d 天清晨"),S.SavedDay),X+W-620,837,202,true);
+                Choose(K::StartInn,TEXT("直接接手酒馆"),X+W-404,837,190);
+            }
+            Btn(E::Next,TEXT("开始序章"),X+W-198,837,198,49,true);
+        }
         else
         {
             if(S.Page>0)Btn(E::Back,TEXT("上一页"),X+W-291,837,112,49);
@@ -173,6 +184,7 @@ struct FDraw
     }
     FString Guide()const
     {
+        if(S.Live && !S.Testing)return BusinessGuide();
         switch(S.Beat)
         {
         case Step::Repair:return S.Focus==OldTrap?TEXT("点击「修复 10G」打通通往王座的路。   右键取消选中"):TEXT("你需要花费金币来修复破损房间。点击金色边框内的废墟。");
@@ -193,6 +205,7 @@ struct FDraw
         {
             const int I=S.NeededStation();
             const TCHAR* Object=I==0?TEXT("酒桶"):I==1?TEXT("后厨的桌子"):TEXT("水缸");
+            if(Fusion() && !S.Near(I))return FString::Printf(TEXT("点亮起的%s走到跟前，按 F 取得%s。"),I==0?TEXT("酒桶"):I==1?TEXT("面包桌"):TEXT("水缸"),Good(Product(I)).Name);
             return S.Near(I)?FString::Printf(TEXT("按 F 取得%s。"),Good(Product(I)).Name)
                 :FString::Printf(TEXT("左键点击地面，走到%s旁，按 F 取得%s。"),Object,Good(Product(I)).Name);
         }
@@ -234,7 +247,7 @@ struct FDraw
         Frame(20,19,289,56,Dark,Bronze,9);
         Text(Town?TEXT("村庄酒馆"):TEXT("魔王城"),33,46,98,18,Pale,1,true);
         Box(141,32,1,30,Umber);
-        Text(StepName,151,46,148,16,S.Testing?Lilac:Ivory);
+        Text(S.Live && !S.Testing?FString::Printf(TEXT("第 %d 天 · %s"),S.Pub.Day,S.Pub.Occasion(S.Pub.Day)):FString(StepName),151,46,148,16,S.Testing?Lilac:Ivory);
         Text(TEXT("WASD 移动   Q / E 旋转   滚轮缩放"),20,94,289,13,Tawny,1,false,1,true);
         if(P.Pan.SizeSquared()>2. || FMath::Abs(P.Yaw)>.1 || FMath::Abs(P.Zoom-1.)>.01)
             Btn(E::Home,TEXT("复位镜头   Home"),62,116,192,37,false,true,-1,14);
@@ -247,7 +260,7 @@ struct FDraw
         if(S.HasChest)
         {
             Box(X+89,33,1,27,Umber);
-            Text(TEXT("魂魄"),X+101,45,54,15,Lilac);
+            Text(Fusion()?TEXT("精粹"):TEXT("魂魄"),X+101,45,54,15,Lilac);
             Text(FString::FromInt(S.Data.Souls),X+162,45,35,18,Lilac,0,true);
         }
         if(S.Endless)
@@ -257,7 +270,8 @@ struct FDraw
             Text(FString::FromInt(S.Data.Threat),X+265,45,43,18,Red,0,true);
         }
         Btn(E::Menu,TEXT("菜单"),1526,19,58,55,false,true,-1,14);
-        if(S.Timed())
+        if(Fusion() && (S.Timed() || S.CanTime()))RateControls();
+        else if(S.Timed())
         {
             const E Acts[]={E::Pause,E::Normal,E::Fast};
             const TCHAR* Labels[]={TEXT("暂停"),TEXT("播放"),TEXT("倍速 ×2")};
@@ -287,6 +301,7 @@ struct FDraw
     #include "GuildTrial/Flow01Bag.inl"
     void BattleEnd()
     {
+        if(S.Live && S.Beat==Step::Results){DayResults();return;}
         if(S.Beat==Step::TestEnd)
         {
             Sheet(515,241,570,418);
@@ -345,10 +360,10 @@ struct FDraw
         else if(S.WantReset)
         {
             Veil(Shadow,.59);Sheet(506,287,588,326);
-            Text(TEXT("从序章重新测试？"),539,354,522,24,Ink,1,true);
-            Text(TEXT("本次试玩的进度、库存和布置会清空。"),536,422,528,17,Umber);
+            Text(Fusion()?TEXT("回到序章选单？"):TEXT("从序章重新测试？"),539,354,522,24,Ink,1,true);
+            Text(Fusion()?TEXT("当天进度会丢失，清晨存档保留。"):TEXT("本次试玩的进度、库存和布置会清空。"),536,422,528,17,Umber);
             Btn(E::Close,TEXT("取消"),579,500,197,57);
-            Btn(E::Confirm,TEXT("从头开始"),817,500,206,57,true);
+            Btn(E::Confirm,Fusion()?TEXT("返回选单"):TEXT("从头开始"),817,500,206,57,true);
         }
         else if(S.Menu)
         {
@@ -356,14 +371,16 @@ struct FDraw
             Text(TEXT("暂停"),556,198,488,27,Ink,1,true);
             Line(552,240,496);
             Text(TEXT("WASD 移动镜头      Q / E 旋转      滚轮缩放"),545,282,510,16,Ink);
-            Text(TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
-            Text(TEXT("战斗中空格暂停 / 恢复    1 撒灰"),545,356,510,16,Ink);
+            Text(S.Live?TEXT("右键接单    左键选择或拖放    Tab 切换场景"):TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
+            Text(Fusion()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    G 布告板"):TEXT("战斗中空格暂停 / 恢复    1 撒灰"),545,356,510,16,Ink);
             Btn(E::Resume,TEXT("继续游戏"),589,399,422,58,true);
             Btn(E::Home,TEXT("复位镜头"),589,477,200,54);
             Btn(E::Sound,P.Audio?TEXT("提示音  开"):TEXT("提示音  关"),811,477,200,54);
-            Btn(E::Restart,TEXT("重新测试"),589,553,422,54);
+            Btn(E::Restart,Fusion()?TEXT("回到序章选单"):TEXT("重新测试"),589,553,422,54);
             Btn(E::Quit,TEXT("退出试玩"),589,628,422,54);
-            Text(TEXT("本次试玩单独运行，不写入方舟存档。"),542,718,516,14,Umber);
+            Text(Fusion()?(S.SaveFailed?TEXT("今天存档失败。上一份清晨存档仍可继续。"):
+                S.SavedDay>0?FString::Printf(TEXT("独立存档  ·  第 %d 天清晨    当天进度将在明早保存。"),S.SavedDay):
+                FString(TEXT("进入营业第 2 天起，每天清晨自动存档。"))):FString(TEXT("本次试玩单独运行，不写入方舟存档。")),542,718,516,14,Umber);
         }
         else if(S.Beat==Step::Explain)
         {
@@ -396,7 +413,10 @@ struct FDraw
         if(S.Beat==Step::Book || S.Beat==Step::Crossing)Title();
         else
         {
-            Labels();Top();Ribbon();Actions();Message();LootTrails();
+            Labels();Top();
+            if(!S.Live || S.Testing || S.Planning() || S.Building)Ribbon();
+            Actions();Message();LootTrails();
+            if(S.Live && !S.Testing)TradePanel();
         }
         Overlay();
         return Layer;

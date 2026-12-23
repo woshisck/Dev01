@@ -173,6 +173,7 @@ struct FDiorama : FStage
         Piece(Cup,Gold,{0,0,16},{12,12,15},Drum);
     }
     #include "GuildTrial/Flow01Castle.inl"
+    #include "GuildTrial/FusionSet.inl"
     #include "GuildTrial/Flow01Tavern.inl"
 
     bool Open(UWorld* InWorld)
@@ -227,7 +228,7 @@ struct FDiorama : FStage
         Show(Seal,Active);
         if(Active)
         {
-            Seal->SetRelativeLocation(XYZ(S.Inn()?Portal:HallSeal,S.Inn()?6.:13.));
+            Seal->SetRelativeLocation(XYZ(S.Inn()?GuildFlow01::Tavern().Portal:HallSeal,S.Inn()?6.:13.));
             Seal->SetRelativeRotation(FRotator(0,T*18.,0));
             Seal->SetRelativeScale3D(FVector((S.Inn()?1.:.90)+.036*FMath::Sin(T*3.7)));
             for(int I=0;I<13;++I)
@@ -278,9 +279,30 @@ struct FDiorama : FStage
         if(S.HasStaff){Staff->SetRelativeLocation(XYZ(S.StaffPoint+V2(16.,48.),6));Staff->SetRelativeRotation(FRotator(0,-30,0));}
         Show(Cup,S.Beat==EBeat::Drink);
     }
+    void BusinessPeople(const FRun& S,float Rate)
+    {
+        const auto& P=S.Pub;
+        InnB::FStageFrame Frame;
+        P.FillFrame(Frame);
+        for(auto& F:Figures)if(F.Person)F.Person->SetActorHiddenInGame(true);
+        Visitor.Person->SetActorHiddenInGame(true);
+        Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),153,false,Rate);
+        for(int J=0;J<2;++J)
+        {
+            const auto& Guest=Frame.Guests[J];
+            if(Guest.Role<0)continue;
+            const int I=Guest.Role;
+            auto& F=I==3?Visitor:Figures[I];
+            V2 Point=FRun::GuestPosition(Guest.Pos);
+            if(Guest.Seated)Point=GuildFlow01::Tavern().Tables[J]+V2(0,-146);
+            Pose(F,WorldPos(Point,Guest.Seated?-32.:5.),Guest.Seated?90.:Guest.Face,
+                Guest.Walking,Rate*(Guest.Walking?.89f:1.f));
+            Acting[I==3?4:I].Perform(Guest.Seated,false,Guest.Seated?.42:0.);
+        }
+    }
     void People(const FRun& S)
     {
-        const float Rate=S.TimeStopped()?0.f:S.Combat()?float(S.Speed):1.f;
+        const float Rate=S.TimeStopped()?0.f:Fusion()?float(S.Rate()):S.Combat()?float(S.Speed):1.f;
         if(S.Inn())Pose(Player,WorldPos(S.Position,2),S.Facing,S.Way.Num()>0,Rate);
         else Player.Person->SetActorHiddenInGame(true);
         if(!S.Inn())
@@ -299,6 +321,7 @@ struct FDiorama : FStage
             Acting[3].Perform(false,true,0.,Lunge,FMath::Min(1.,S.Dust*2.5));
         }
         else King.Person->SetActorHiddenInGame(true);
+        if(S.Trading()){BusinessPeople(S,Rate);return;}
         for(int I=0;I<3;++I)
         {
             const auto& H=S.Heroes[I];auto& F=Figures[I];
@@ -326,7 +349,7 @@ struct FDiorama : FStage
         }
         if(S.Beat==EBeat::Free)
         {
-            Pose(Dealer,WorldPos(Trader,2),148,false,Rate);
+            Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),148,false,Rate);
             Pose(Visitor,WorldPos(S.Data.Placed[0]?V2(-646,197):V2(-664,256),S.Data.Placed[0]?-42.:2.),S.Data.Placed[0]?0.:-26.,false,Rate);
             Pose(Figures[Local],WorldPos(S.Data.Placed[1]?V2(125,259):V2(176,300),S.Data.Placed[1]?-42.:2.),S.Data.Placed[1]?180.:-154.,false,Rate);
             Acting[4].Perform(S.Data.Placed[0],false);
@@ -355,6 +378,7 @@ struct FDiorama : FStage
             Rooms(S);Show(Arch,FMath::Cos(FMath::DegreesToRadians(Yaw))>-.44);
             Show(SeatBack,FMath::Sin(FMath::DegreesToRadians(Yaw))<.64);
         }
+        if(Fusion())UpdateShop(S);
         Effects(S);People(S);
     }
 };

@@ -44,6 +44,7 @@
     void RoomInfo()
     {
         const int I=S.Focus;if(I<0 || I>=Count)return;
+        if(S.Planning()){ConfigureRoom(I);return;}
         const auto R=S.Data.Rooms[I];
         const bool CanFix=(S.Beat==Step::Repair || S.Beat==Step::Sandbox) && R==ERoom::Broken;
         const bool CanClear=(S.Beat==Step::Recover || S.Beat==Step::Sandbox) && (R==ERoom::Fire || R==ERoom::Slime);
@@ -75,21 +76,32 @@
     {
         if(Who<0 || Who>Host)return;
         const bool IsC=Who==C,IsHero=Who<3;
-        const bool Anchor=Who==A && S.Data.Anchor && !S.Testing;
-        const double W=309,H=Anchor?318:276;
+        const bool Anchor=Who==A && S.Data.Anchor && !S.Testing && !S.Live;
+        const bool FromShop=IsHero && S.RaidActive() && S.RaidGuest[Who].Slot>=0;
+        const double W=309,H=FromShop?355:Anchor?318:276;
         const V2 Target=IsHero?P.Screen(S.Heroes[Who].At,110):P.Screen(Who==King?V2(663,-27):S.Position);
         const double X=Pinned?(Target.X>800?22.:1269.):FMath::Clamp(Target.X+(Target.X>1123?-W-64.:59.),17.,1583.-W);
         const double Y=Pinned?181.:FMath::Clamp(Target.Y-H*.29,128.,727.-H);
         Sheet(X,Y,W,H);
         if(Pinned)Hit(E::Block,X,Y,W,H);
-        if(Who==A || Who==C)Pic(IsC?Wizard:Fighter,X+22,Y+22,64,64);
+        if(FromShop)Badge(InnB::VisitorFace+S.RaidGuest[Who].Role,X+20,Y+18,72,72);
+        else if(Who==A || Who==C)Pic(IsC?Wizard:Fighter,X+22,Y+22,64,64);
         else
         {
             Box(X+23,Y+23,62,62,Umber,1,14);
             Text(Who==B?TEXT("B"):Who==Host?TEXT("店"):TEXT("王"),X+24,Y+53,60,26,Sand);
         }
-        Text(HeroName(Who),X+101,Y+38,180,20,Ink,0,true);
-        Text(IsHero?FString::Printf(TEXT("勇者 %c"),TCHAR('A'+Who)):TEXT("你的分身"),X+103,Y+68,169,14,Umber,0);
+        if(FromShop)
+        {
+            const auto& Visitor=S.Pub.Profile(S.RaidGuest[Who].Role);
+            Text(Visitor.Name,X+101,Y+38,180,20,Ink,0,true);
+            Text(FString::Printf(TEXT("%s  ·  %s"),Visitor.Job,Visitor.Habit),X+103,Y+68,182,14,Umber,0);
+        }
+        else
+        {
+            Text(HeroName(Who),X+101,Y+38,180,20,Ink,0,true);
+            Text(IsHero?FString::Printf(TEXT("勇者 %c"),TCHAR('A'+Who)):TEXT("你的分身"),X+103,Y+68,169,14,Umber,0);
+        }
         Line(X+20,Y+99,W-40);
         auto Row=[&](int Idx,const FString& Name,const FString& Value)
         {
@@ -97,9 +109,24 @@
             Text(Name,X+27,L,100,15,Umber,0);
             Text(Value,X+119,L,159,16,Ink,2,true);
         };
-        Row(0,TEXT("生命值"),FString::Printf(TEXT("%d / %d"),IsHero?S.Heroes[Who].HP:S.Data.HP,Life(Who)));
+        Row(0,TEXT("生命值"),FString::Printf(TEXT("%d / %d"),IsHero?S.Heroes[Who].HP:S.Data.HP,S.FullLife(Who)));
         Row(1,TEXT("理智值"),IsC?FString::FromInt(S.Heroes[C].Sanity):TEXT("—"));
-        Row(2,TEXT("攻击力"),FString::FromInt(Attack(Who)));
+        Row(2,TEXT("攻击力"),FString::FromInt(S.Power(Who)));
+        if(FromShop)
+        {
+            const auto& T=S.RaidGuest[Who];
+            const auto& Order=S.Pub.Orders[T.Slot];
+            const TCHAR* GoodsText=!Order.Paid?TEXT("没有购买"):T.Blade?(T.Spent?TEXT("薄刃已断"):TEXT("薄刃短剑")):
+                T.Buckle?(T.Spent?TEXT("松扣已脱落"):TEXT("松扣皮甲")):
+                Order.Special?TEXT("拉丝面包"):ItemName(Order.Want);
+            Row(3,TEXT("今日购买"),GoodsText);
+            Row(4,TEXT("防御修正"),FString::Printf(TEXT("%+d"),T.Armour));
+            const FString Trait=S.Heroes[Who].Flee?(T.Loot?TEXT("带宝返乡"):TEXT("撤退中")):
+                S.Heroes[Who].Blind>0?TEXT("无法命中"):T.Effect>=0?FString(ItemName(T.Effect)):
+                S.Heroes[Who].Potion?FString::Printf(TEXT("火抗 (%d, %d)"),T.Memory/Cols,T.Memory%Cols):FString(TEXT("正常"));
+            Row(5,TEXT("状态"),Trait);
+            return;
+        }
         Row(3,TEXT("特性"),Who==A?TEXT("贪财"):IsC?TEXT("胆小"):Who==B?TEXT("皮甲"):Who==King?TEXT("撒灰"):TEXT("卧底"));
         if(Anchor)Text(TEXT("锚点 - 喷火陷阱   (1, 1)"),X+17,Y+273,W-34,16,0x772f84,1,true);
     }
@@ -122,14 +149,14 @@
     void CastleLabels()
     {
         if(S.Beat==Step::Pack || S.Beat==Step::LayTrap || S.Beat==Step::Spark || S.Beat==Step::Warning ||
-            S.Beat==Step::Sandbox || S.Building || S.Beat==Step::ReadyAgain)Preview();
+            S.Planning() || S.Beat==Step::Sandbox || S.Building || S.Beat==Step::ReadyAgain)Preview();
         const int Under=CellAt(P.Plane(P.Mouse));
         for(int I=0;I<Count;++I)
         {
             const bool Target=((S.Beat==Step::Repair || S.Beat==Step::LayTrap || S.Beat==Step::Recover || S.Beat==Step::PutSlime) && I==OldTrap) ||
                 (S.Beat==Step::PutFire && I==NewTrap);
             const bool GoodDrop=P.Drag!=It::None && S.CanPlace(P.Drag,I);
-            if(Target || GoodDrop || S.Focus==I || (S.Beat==Step::Sandbox && Under==I))
+            if(Target || GoodDrop || S.Focus==I || ((S.Beat==Step::Sandbox || S.Planning()) && Under==I))
                 Outline(Cell(I),{183,183},GoodDrop?(Under==I?Light:Jade):Sun,22,Under==I?5.:3.2);
             if(S.Data.Rooms[I]==ERoom::Slime && S.Monster[I]>0 && S.Combat())
             {
@@ -144,14 +171,16 @@
             const auto Q=P.Screen(H.At,I==C?270:239);
             if(S.Combat() || S.Held() || S.Beat==Step::Drink || S.Beat==Step::Inspect)
             {
-                Health(Q,H.HP/double(Life(I)),H.Flee?Blue:Red,63);
-                Text(FString::FromInt(H.HP),Q.X-26,Q.Y-13,52,13,Light,1,true,1,true);
+                Health(Q,H.HP/double(S.FullLife(I)),H.Flee?Blue:Red,63);
+                if(S.RaidActive() && S.RaidGuest[I].Role>=0)
+                    Text(FString::Printf(TEXT("%s  %d"),S.Pub.Profile(S.RaidGuest[I].Role).Name,H.HP),Q.X-43,Q.Y-14,86,13,Light,1,true,1,true);
+                else Text(FString::FromInt(H.HP),Q.X-26,Q.Y-13,52,13,Light,1,true,1,true);
             }
             if(H.Shield)Callout(P.Screen(H.At)+V2(0,31),TEXT("火抗 ×1"),95,Sun,13);
             if(H.Blind>0)Callout(P.Screen(H.At)+V2(0,29),TEXT("致盲"),76,Lilac,14);
         }
         if(S.Beat==Step::Drink)Speech(A,TEXT("我早有准备！"),172,false,95.);
-        if(S.Beat==Step::March && S.Second && !S.Testing && S.Clash==OldTrap)
+        if(S.Beat==Step::March && S.Second && !S.Testing && !S.Live && S.Clash==OldTrap)
             Speech(A,TEXT("怎么会这样！"),168,false,80.);
         if(S.Beat==Step::Panic || (S.Beat==Step::Escape && S.Age<1.2))
             Speech(C,TEXT("天哪，我要赶紧离开这里"),282,false,92.);
@@ -167,13 +196,14 @@
         if(!S.Held() && !S.Modal() && S.Focus>=0)RoomInfo();
         if(S.Speed==0 && S.Timed() && !S.Held())
         {
-            const int Who=P.Hero(P.Mouse);if(Who>=0)HeroStats(Who);
+            if(S.RaidActive() && S.Profile>=0)HeroStats(S.Profile,true);
+            else {const int Who=P.Hero(P.Mouse);if(Who>=0)HeroStats(Who);}
         }
     }
     void Order(int I,EItem Item)
     {
         const V2 At=P.Screen(S.Heroes[I].At,I==A?212.:248.);
-        const double Separation=P.Screen(Seats[C],248.).X-P.Screen(Seats[A],212.).X;
+        const double Separation=P.Screen(Tavern().Seats[C],248.).X-P.Screen(Tavern().Seats[A],212.).X;
         const double Slide=(I==A?-1.:1.)*(Separation>=0?1.:-1.)*
             FMath::Clamp(64.-.5*FMath::Abs(Separation),14.,64.);
         const double X=At.X-52+Slide,Y=At.Y-69;
@@ -194,11 +224,11 @@
             {
                 const bool Drop=S.Fits(P.Drag,I);
                 if(Drop || S.Data.Placed[I] || P.Drag==It::None)
-                    Outline(Tables[I],Radius(I),Drop?Jade:S.Focus==I?Sun:Tawny,S.Data.Placed[I]?95:9.,Drop?4.:2.);
+                    Outline(Tavern().Tables[I],Radius(I),Drop?Jade:S.Focus==I?Sun:Tawny,S.Data.Placed[I]?95:9.,Drop?4.:2.);
             }
             if(S.Focus>=0)
             {
-                const V2 Q=P.Screen(Tables[S.Focus],166);
+                const V2 Q=P.Screen(Tavern().Tables[S.Focus],166);
                 Btn(E::Remove,FString(TEXT("收回"))+Good(Furniture(S.Focus)).Name,Q.X-76,Q.Y-27,152,50,true);
             }
             return;
@@ -213,7 +243,7 @@
             if(!S.Available(I))continue;
             const bool Near=S.Near(I),Target=S.NeededStation()==I;
             if(!Target && !Near && P.Station(P.Mouse)!=I)continue;
-            const V2 Pos=Stations[I];
+            const V2 Pos=Tavern().Stations[I];
             const double H=I==0?138.:I==1?112.:127.;
             const V2 Q=P.Screen(Pos,H);
             const double W=I==2?165.:144.;
@@ -248,7 +278,7 @@
         if(S.Beat==Step::MageLine)Speech(C,TEXT("这次我也来帮你"),210);
         if(S.Beat==Step::Free)
         {
-            const auto Q=P.Screen(Trader,211);
+            const auto Q=P.Screen(Tavern().Trader,211);
             Btn(E::Trade,TEXT("游商  ·  出售"),Q.X+29,Q.Y+11,156,43,false,true,-1,15);
         }
         if(S.Profile>=0 && !S.Modal())HeroStats(S.Profile,true);
@@ -290,15 +320,15 @@
     }
     void Labels()
     {
-        if(S.Inn())TavernLabels();else CastleLabels();
+        if(S.Trading() && !S.Building)GuestLabels();else if(S.Inn())TavernLabels();else CastleLabels();
         for(const auto& F:S.Floats)
         {
             const V2 Q=P.Screen(F.At,F.Height);
             Text(F.Text,Q.X-95,Q.Y-17.-48*(1.-F.Remaining),190,23,F.Color,1,true,FMath::Min(1.,F.Remaining*6.),true);
         }
-        if(S.Seal())
+        if(S.Seal() && (!S.Live || S.Testing))
         {
-            const V2 Q=P.Screen(S.Inn()?Portal:HallSeal,6.);
+            const V2 Q=P.Screen(S.Inn()?Tavern().Portal:HallSeal,6.);
             const double X=FMath::Clamp(Q.X-76,14.,1434.),Y=FMath::Clamp(Q.Y+54.,125.,694.);
             Btn(E::Portal,S.Inn()?TEXT("返回城堡"):TEXT("前往酒馆"),X,Y,152,42,false,true,-1,15);
         }

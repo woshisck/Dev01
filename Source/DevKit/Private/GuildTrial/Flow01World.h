@@ -10,8 +10,8 @@ using V2 = FVector2D;
 constexpr int Rows=3, Cols=4, Count=Rows*Cols, Gate=0, OldTrap=5, NewTrap=6, Dais=7;
 constexpr double Side=400., MarchSpeed=100., AttackInterval=1.5;
 constexpr int RepairCost=10, ReclaimCost=20;
-enum class ERoom : uint8 { Broken, Floor, Entry, Throne, Fire, Slime };
-enum class EItem : int8 { None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Num };
+enum class ERoom : uint8 { Broken, Floor, Entry, Throne, Fire, Slime, Treasure };
+enum class EItem : int8 { None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer, Num };
 enum class EBag : int8 { Shut=-1, Castle, Inn, Chest };
 enum class EBeat : uint8
 {
@@ -25,7 +25,7 @@ enum class EAct : uint8
 {
     Nothing, Block, Next, Back, Go, Repair, Tab, Item, Prepare, Pause, Normal, Fast,
     Attack, Ash, Done, Portal, Take, Anchor, Build, Recover, Remove, Trade, Sell, Close,
-    Restart, Confirm, Sandbox, Test, Home, Sound, Menu, Resume, Quit, Replay
+    Restart, Confirm, Sandbox, Test, Home, Sound, Menu, Resume, Quit, Replay, Triple, Guild, Meal, ProductSlot, BrewPad
 };
 constexpr int A=0, B=1, C=2, King=3, Host=4, Merchant=5, HpMax=50;
 constexpr int Stock=int(EItem::Num);
@@ -37,7 +37,7 @@ inline int CellAt(V2 P)
 }
 inline const TCHAR* RoomName(ERoom R)
 {
-    static const TCHAR* const Names[]={TEXT("破损房间"),TEXT("空房间"),TEXT("入口大门"),TEXT("王座厅"),TEXT("喷火陷阱房"),TEXT("大史莱姆 · 怪物房")};
+    static const TCHAR* const Names[]={TEXT("破损房间"),TEXT("空房间"),TEXT("入口大门"),TEXT("王座厅"),TEXT("喷火陷阱房"),TEXT("大史莱姆 · 怪物房"),TEXT("工会宝箱")};
     return Names[int(R)];
 }
 inline const TCHAR* HeroName(int I)
@@ -68,7 +68,8 @@ inline const FGood& Good(EItem Item)
         {TEXT("吧台"),T::Inn,TEXT("拖到后厨前的长条位置放下。\n配套的高脚凳也会一起摆好。"),0},
         {TEXT("长剑"),T::Chest,TEXT("初次讨伐时，盔甲战士遗落的长剑。\n可出售给酒馆里的游商。"),8},
         {TEXT("盔甲"),T::Chest,TEXT("大史莱姆啃过的金属甲。\n可出售给酒馆里的游商。"),12},
-        {TEXT("橡木法杖"),T::Chest,TEXT("法师仓皇逃跑时丢下的法杖。\n可出售给酒馆里的游商。"),10}
+        {TEXT("橡木法杖"),T::Chest,TEXT("法师仓皇逃跑时丢下的法杖。\n可出售给酒馆里的游商。"),10},
+        {TEXT("工会宝箱"),T::Castle,TEXT("第一个带宝撤退的勇者会为工会扬名。\n名望 +2，明日多一位顾客。"),0}
     };
     static_assert(UE_ARRAY_COUNT(Goods)==Stock);
     return Goods[int(Item)];
@@ -91,33 +92,55 @@ struct FState
         for(int I=0;I<3;++I)if(Placed[I]!=R.Placed[I])return false;
         return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor;
     }
-    TArray<int> Route()const
+    TArray<int> Route(int From=Gate,int To=Dais,int Avoid=-1)const
     {
         int Via[Count], Queue[Count], Head=0,Tail=1;
         for(int& I:Via)I=-1;
-        Via[Gate]=Gate;Queue[0]=Gate;
-        while(Head<Tail && Via[Dais]<0)
+        Via[From]=From;Queue[0]=From;
+        while(Head<Tail && Via[To]<0)
         {
             const int I=Queue[Head++];
             // East before south breaks ties consistently when opening a shortcut.
             for(int J:{I+1,I+Cols,I-1,I-Cols})
             {
-                if(!Open(J) || Via[J]>=0 || FMath::Abs(I%Cols-J%Cols)+FMath::Abs(I/Cols-J/Cols)!=1)continue;
+                if(J==Avoid || !Open(J) || Via[J]>=0 || FMath::Abs(I%Cols-J%Cols)+FMath::Abs(I/Cols-J/Cols)!=1)continue;
                 Via[J]=I;Queue[Tail++]=J;
             }
         }
         TArray<int> R;
-        if(Via[Dais]<0)return R;
-        for(int I=Dais;I!=Gate;I=Via[I])R.Insert(I,0);
-        R.Insert(Gate,0);return R;
+        if(Via[To]<0)return R;
+        for(int I=To;I!=From;I=Via[I])R.Insert(I,0);
+        R.Insert(From,0);return R;
     }
 };
 
 // Work surfaces and seating are also the source of the picking and path bounds.
-inline const V2 Stations[]={{-581,-446},{-210,-455},{180,-450}};
-inline const V2 Tables[]={{-502,197},{-14,259},{0,-193}};
-inline const V2 Seats[]={{-162,-80},{-470,305},{162,-80}};
-inline const V2 Trader(544,128), Portal(563,-386), HallSeal(555,52);
+inline bool Fusion()
+{
+    // Query after engine startup. Keep the old four entry points independent.
+    static const bool Active=FParse::Param(FCommandLine::Get(),TEXT("GuildFusion"));
+    return Active;
+}
+struct FInnLayout
+{
+    V2 Stations[3],Tables[3],Seats[3],Trader,Portal;
+};
+inline const FInnLayout& Tavern()
+{
+    static const FInnLayout Original={
+        {{-581,-446},{-210,-455},{180,-450}},{{-502,197},{-14,259},{0,-193}},
+        {{-162,-80},{-470,305},{162,-80}},{544,128},{563,-386}};
+    static const FInnLayout Trade={
+        {{616,-352},{-610,-345},{612,-48}},{{-276,-43},{276,-43},{0,301}},
+        {{-155,175},{0,164},{155,175}},{636,151},{0,-409}};
+    return Fusion()?Trade:Original;
+}
+inline V2 AtStation(int I)
+{
+    return Tavern().Stations[I]+(Fusion()?V2(I==1?155.:-142.,0):V2(0,132));
+}
+inline const V2 HallSeal(555,52);
+inline const V2 Smith(634,405),Herbs(-650,-32),Kettle(-610,392),HostSpot(0,459);
 inline EItem Furniture(int I){return I==2?EItem::Counter:EItem::Table;}
 inline EItem Product(int I){return EItem(int(EItem::Ale)+I);}
 inline V2 Radius(int I){return I==2?V2(355,62):V2(115,110);}
@@ -129,10 +152,23 @@ struct FWalk
     explicit FWalk(const FState& Data,bool bInFree)
     {
         auto Add=[&](V2 P,V2 R){Barriers.Add({P-R,P+R});};
+        if(Fusion())
+        {
+            for(int I=0;I<3;++I)
+            {
+                Add(Tavern().Stations[I],I==1?V2(141,121):V2(120,117));
+                if(Data.Placed[I])Add(Tavern().Tables[I],Radius(I)+V2(36,39));
+                if(I<2 && Data.Placed[I])Add(Tavern().Tables[I]+V2(0,-146),{74,71});
+            }
+            Add(Smith,{140,139});Add(Herbs,{117,152});Add(Kettle,{145,147});
+            if(bInFree)Add(Tavern().Trader,{71,70});
+            else for(int I:{A,C})Add(Tavern().Seats[I],{62,61});
+            return;
+        }
         for(int I=0;I<3;++I)
         {
-            Add(Stations[I],{I==1?149.:111.,119.});
-            if(Data.Placed[I]) Add(Tables[I],Radius(I)+V2(38,37));
+            Add(Tavern().Stations[I],{I==1?149.:111.,119.});
+            if(Data.Placed[I]) Add(Tavern().Tables[I],Radius(I)+V2(38,37));
         }
         // Fixed scenery still blocks walking with the counter packed away.
         for(double Sign:{-1.,1.})Add({Sign*635.,-200.},{165.,63.});
@@ -142,9 +178,9 @@ struct FWalk
         Add({664.,387.},{133.,128.});
         if(Data.Placed[2])for(double Sign:{-1.,1.})Add({Sign*162.,-80.},{69.,73.});
         for(int I=0;I<2;++I)if(Data.Placed[I])
-            for(double Sign:{-1.,1.})Add(Tables[I]+V2(Sign*(I?139.:144.),0.),{68.,71.});
-        if(bInFree){Add(Trader,{69,70});Add({-664,256},{64,62});Add({176,300},{58,68});}
-        else{Add(Seats[A],{58,65});Add(Seats[C],{58,65});}
+            for(double Sign:{-1.,1.})Add(Tavern().Tables[I]+V2(Sign*(I?139.:144.),0.),{68.,71.});
+        if(bInFree){Add(Tavern().Trader,{69,70});Add({-664,256},{64,62});Add({176,300},{58,68});}
+        else{Add(Tavern().Seats[A],{58,65});Add(Tavern().Seats[C],{58,65});}
     }
     static bool Inside(V2 P,FRect R){return P.X>R.L.X && P.X<R.H.X && P.Y>R.L.Y && P.Y<R.H.Y;}
     bool Valid(V2 P) const

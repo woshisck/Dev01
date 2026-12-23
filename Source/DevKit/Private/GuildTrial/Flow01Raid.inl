@@ -11,7 +11,7 @@
         Result=FResult{};Floats.Reset();Clash=-1;RoomIndex=0;Seen=false;
         Drank=HasStaff=false;
         Cooldown=Dust=KingHit=KingStrike=EntryTime=Along=RunBack=EnemyClock=DefenderClock=0.;
-        Speed=1;
+        Speed=Live?UserRate:1;
     }
     void Spawn(bool Again)
     {
@@ -21,12 +21,12 @@
             if(!Testing && I!=A && I!=(Inn() || Again?C:B))continue;
             auto& H=Heroes[I];H.Present=true;H.HP=Life(I);H.Sanity=I==C?5:-1;
             H.Potion=Again && !Testing && Data.Anchor && I==A;
-            H.At=Inn()?V2(I==A?-80:80,623):Cell(Gate)+V2(Lane(I),-161);
+            H.At=Inn()?(Fusion()?V2(I==A?-49:49,-523):V2(I==A?-80:80,623)):Cell(Gate)+V2(Lane(I),-161);
         }
     }
     double Lane(int I)const
     {
-        return Testing?(1-I)*88.:(I==A?62.:-62.);
+        return (Testing || Live)?(1-I)*88.:(I==A?62.:-62.);
     }
     int CountAlive(bool OnlyForward=false)const
     {
@@ -37,7 +37,15 @@
     {
         if(Beat==EBeat::Pause && Value==0){Speed=0;SetBeat(EBeat::Inspect);}
         else if(Beat==EBeat::Play && Value==1){Speed=1;SetBeat(EBeat::Ready);}
-        else if(CanTime())Speed=Value;
+        else if(CanTime())
+        {
+            Speed=Value;
+            if(Fusion() && Value>0)
+            {
+                UserRate=Value;
+                if(RaidActive())Profile=-1;
+            }
+        }
     }
     void Watch(int I)
     {
@@ -86,6 +94,7 @@
     void Defeat(int I)
     {
         auto& H=Heroes[I];H.HP=0;H.Shield=false;H.Fall=.001;++Result.Kills;
+        if(RaidActive()){TakeSalvage(I);return;}
         if(I==C || !Heroes[C].Forward())return;
         auto& Mage=Heroes[C];
         Mage.Sanity=0;Mage.Flee=true;Mage.Shield=false;
@@ -115,6 +124,7 @@
             const uint16 Mark=uint16(1<<CellId);
             if((H.Visited & Mark)!=0)continue;
             H.Visited|=Mark;
+            if(RaidActive())MeetRoom(I,CellId);
             if(Data.Rooms[CellId]!=ERoom::Fire)continue;
             Jets[CellId]=1.05;Bell=4;
             UE_LOG(LogGuildTrial,Display,TEXT("Flow01 fire actor=%d room=%d hpBefore=%d immune=%d"),I,CellId,H.HP,H.Shield);
@@ -147,7 +157,9 @@
             {
                 if(IsKing)KingStrike=.38;
                 else Bounce[Clash]=.42;
-                Harm(I,!IsKing && I==A?10:5);
+                const int Hit=IsKing?5:SlimePower()*(I==A?2:1);
+                const int Guard=RaidActive()?RaidGuest[I].Armour:0;
+                Harm(I,FMath::Max(1,Hit-Guard));
                 break;
             }
         }
@@ -159,9 +171,21 @@
             H.Swing=.39;
             if(H.Blind>1.e-6){++Result.Blocks;Pop(H.At,TEXT("未命中"),0xefe2ff);continue;}
             int& HP=IsKing?Data.HP:Monster[Clash];
-            HP=FMath::Max(0,HP-Attack(I));
+            const int Hit=Power(I);
+            HP=FMath::Max(0,HP-Hit);
+            if(RaidActive())
+            {
+                auto& T=RaidGuest[I];
+                if(!T.Spent && (T.Blade || T.Buckle))
+                {
+                    T.Spent=true;
+                    if(T.Blade)T.Damage=FMath::Max(1,T.Damage-4);
+                    if(T.Buckle)T.Armour=-1;
+                    Pop(H.At,T.Blade?TEXT("薄刃断裂"):TEXT("甲扣脱落"),0xffcd70,263);
+                }
+            }
             const V2 Point=Cell(Clash)+V2(IsKing?68.:48.,I*31.-20.);
-            Pop(Point,FString::Printf(TEXT("−%d"),Attack(I)),0xff9a7b,158.+(I*32));
+            Pop(Point,FString::Printf(TEXT("−%d"),Hit),0xff9a7b,158.+(I*32));
             if(IsKing)
             {
                 KingHit=.36;
@@ -176,6 +200,7 @@
     void EndRaid()
     {
         Result.Won=Data.HP>0;
+        if(RaidActive()){TallyNight(false);return;}
         if(Testing)
         {
             Data=BeforeTest;
@@ -213,13 +238,24 @@
             ResetRaid();Bag=EBag::Castle;SetBeat(EBeat::Sandbox);return;
         }
         if(Beat!=EBeat::Results)return;
+        if(Live){NextBusiness();return;}
         Data.HP=FMath::Min(HpMax,Data.HP+HpMax/10);
         if(Second){SetBeat(EBeat::Gather);Endless=true;}
         else SetBeat(EBeat::ToInn);
     }
     void AdvanceRaid(double Dt)
     {
-        if(Heroes[C].Flee && !Heroes[C].Gone)
+        if(RaidActive())
+        {
+            ImpLeft=FMath::Max(0.,ImpLeft-Dt);
+            RetreatParty(Dt);
+            if(MistLeft>0 && CountAlive(true))
+            {
+                MistLeft=FMath::Max(0.,MistLeft-Dt);
+                return;
+            }
+        }
+        else if(Heroes[C].Flee && !Heroes[C].Gone)
         {
             RunBack=FMath::Max(-160.,RunBack-Dt*182.);
             auto& H=Heroes[C];
@@ -236,8 +272,8 @@
             const int Here=Road[RoomIndex];
             const double NextDoor=(RoomIndex+.5)*Side;
             const bool Danger=(Here==Dais || Monster[Here]>0);
-            const double Engage=RoomIndex*Side-(Testing?109.:126.);
-            const bool Potion=Heroes[A].Forward() && Heroes[A].Potion && !Drank &&
+            const double Engage=RoomIndex*Side-(Testing || Live?109.:126.);
+            const bool Potion=!Live && Heroes[A].Forward() && Heroes[A].Potion && !Drank &&
                 Road.IsValidIndex(RoomIndex+1) && Road[RoomIndex+1]==OldTrap;
             const double Stop=Danger?Engage:Potion?NextDoor-94.:NextDoor;
             Along=FMath::Min(Stop,Along+Dt*MarchSpeed);
@@ -270,9 +306,15 @@
             {
                 const double S=I==A?-1.:1.;
                 // Follow the centre aisle; split before reaching the inner table.
+                if(Fusion())
+                {
+                    const V2 Start(S*49,-523),Middle(S*83,71);
+                    const V2 P=T<.8?FMath::Lerp(Start,Middle,T/.8):FMath::Lerp(Middle,Tavern().Seats[I],(T-.8)/.2);
+                    H.Turn=T>=1.?90.:Angle(P-H.At);H.At=P;continue;
+                }
                 const V2 Start(S*67,616),Mid(S*235,422),End(S*235,41);
                 const V2 P=T<.3?FMath::Lerp(Start,Mid,T/.3):T<.80?
-                    FMath::Lerp(Mid,End,(T-.3)/.50):FMath::Lerp(End,Seats[I],(T-.80)/.20);
+                    FMath::Lerp(Mid,End,(T-.3)/.50):FMath::Lerp(End,Tavern().Seats[I],(T-.80)/.20);
                 H.Turn=T>=1.?-90.:Angle(P-H.At);H.At=P;
             }
             else H.At=Cell(Gate)+V2(Lane(I),-161.*(1.-T));
@@ -290,6 +332,7 @@
             if(Dir.Size()<=Dt*338.){Position=Way[0];Way.RemoveAt(0);}
             else Position+=Dir.GetSafeNormal()*(Dt*338.);
         }
+        if(Trading())MarketTick(Dt);
         if(!TimeStopped())
         {
             const double Sim=Dt*(Combat()?Speed:1);
@@ -342,8 +385,13 @@
     void Tick(double Dt)
     {
         if(Menu || WantReset || Shop)return;
-        // Bound the discretisation independently of rendering and of 2x speed.
-        for(double T=FMath::Min(Dt,.25);T>1.e-7;)
+        if(Fusion() && ((CanTime() && Speed==0) || (Live && Desk==EPlace::Board)))return;
+        // Speed changes simulation time only. Keep book pages, hover and camera
+        // movement in wall time. Combat clocks already apply Speed internally.
+        double Factor=1.;
+        if(Fusion() && Beat!=EBeat::Book && Beat!=EBeat::Crossing && !Held())
+            Factor=CanTime() && !Combat()?Rate():1.13;
+        for(double T=FMath::Min(Dt,.25)*Factor;T>1.e-7;)
         {
             const double D=FMath::Min(T,1./120.);
             TickStep(D);T-=D;

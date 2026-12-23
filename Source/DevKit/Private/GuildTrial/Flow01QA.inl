@@ -71,6 +71,21 @@
     }
     bool Click(EAct Which,int Param=-2,const V2* EndAt=nullptr,bool Look=false)
     {
+        // A desk can cover a world label and supply its own shortcut. Use
+        // only a visible control with the exact action and argument.
+        if(Fusion() && S.Live)
+        {
+            for(int I=Hits.Num()-1;I>=0;--I)
+            {
+                const auto H=Hits[I];
+                if(H.Act!=Which || (Param!=-2 && H.Param!=Param))continue;
+                const auto Top=At(H.Center());
+                if(Top.Act==Which && Top.Param==H.Param)return Pointer(H.Center(),false,Look,EndAt);
+            }
+            if(Which==EAct::Guild && S.Panel() && Param>=int(EDeal::Order) && Param<=int(EDeal::Palace))
+                Click(EAct::Guild,int(EDeal::Close));
+            return false;
+        }
         for(auto Hit:Hits)
         {
             if(Hit.Act==Which && (Param==-2 || Param==Hit.Param))
@@ -240,7 +255,7 @@
             {
                 if(S.Way.IsEmpty())
                 {
-                    const auto Point=Screen(Stations[I]+V2(0,131));
+                    const auto Point=Screen(Fusion()?AtStation(I):Tavern().Stations[I]+V2(0,131));
                     if(Elapsed-ProgressAt>.6 && !Photos.Contains(TEXT("pick-check")))Capture(TEXT("pick-check"));
                     Pointer(Point);
                 }
@@ -253,11 +268,11 @@
         case Step::ServeA:
             if(!Require(S.Have(It::Stretch) && !S.Have(It::Bread) && !S.Have(It::Baby),TEXT("mixing quantities")))return;
             if(S.Age<1.8)return;
-            if(!Shot(TEXT("21-service")))DragOver(It::Ale,Screen(Seats[A],88));
+            if(!Shot(TEXT("21-service")))DragOver(It::Ale,Screen(Tavern().Seats[A],88));
             break;
         case Step::ServeC:
             if(!Require(S.Data.Gold==22,TEXT("ale price")))return;
-            if(S.Age>1.2)DragOver(It::Stretch,Screen(Seats[C],103));break;
+            if(S.Age>1.2)DragOver(It::Stretch,Screen(Tavern().Seats[C],103));break;
         case Step::Memory:
             if(!Require(S.Data.Gold==27 && !S.Data.Anchor,TEXT("bread price or premature memory")))return;
             if(!Shot(TEXT("22-memory")))Click(E::Anchor);
@@ -295,7 +310,7 @@
         auto MoveAndPick=[&](int I)
         {
             if(S.Near(I)){Tap(EKeys::F);++Phase;}
-            else if(S.Way.IsEmpty())Pointer(Screen(Stations[I]+V2(0,129)));
+            else if(S.Way.IsEmpty())Pointer(Screen(Tavern().Stations[I]+V2(0,129)));
         };
         if(S.Beat==Step::TestEnd)
         {
@@ -335,19 +350,19 @@
         case 16:
             if(!Require(S.Have(It::Stretch),TEXT("second recipe under free play")))return;
             Advance(Click(E::Build));break;
-        case 17:Advance(Pointer(Screen(Tables[0],85)));break;
+        case 17:Advance(Pointer(Screen(Tavern().Tables[0],85)));break;
         case 18:Advance(Click(E::Remove));break;
         case 19:
             if(!Require(!S.Data.Placed[0] && S.Have(It::Table),TEXT("furniture collection")))return;
             Advance(DragOver(It::Table,Screen({347,301})));break;
         case 20:
             if(!Require(!S.Data.Placed[0] && S.Have(It::Table),TEXT("free furniture placement allowed")))return;
-            WrongPlace=true;Advance(DragOver(It::Table,Screen(Tables[0])));break;
+            WrongPlace=true;Advance(DragOver(It::Table,Screen(Tavern().Tables[0])));break;
         case 21:
             if(!Require(S.Data.Placed[0] && !S.Have(It::Table),TEXT("table slot")))return;
-            Advance(Pointer(Screen(Tables[2],87)));break;
+            Advance(Pointer(Screen(Tavern().Tables[2],87)));break;
         case 22:Advance(Click(E::Remove));break;
-        case 23:if(!Shot(TEXT("33-slots")))Advance(DragOver(It::Counter,Screen(Tables[2])));break;
+        case 23:if(!Shot(TEXT("33-slots")))Advance(DragOver(It::Counter,Screen(Tavern().Tables[2])));break;
         case 24:
             if(!Require(S.Data.Placed[2] && !S.Have(It::Counter),TEXT("counter slot")))return;
             Advance(Click(E::Build));break;
@@ -400,6 +415,7 @@
         default:End(false,TEXT("unexpected free-play phase"));break;
         }
     }
+    #include "GuildTrial/FusionQA.inl"
     void Replay(double Dt)
     {
         Elapsed+=Dt;
@@ -410,11 +426,11 @@
         {
             StepMark=int(S.Beat);PhaseMark=Phase;ProgressAt=Elapsed;
         }
-        if(Elapsed>240. || Elapsed-ProgressAt>32.)
+        if(Elapsed>(Fusion()?540.:240.) || Elapsed-ProgressAt>32.)
         {
             End(false,FString::Printf(TEXT("timeout at (%.0f,%.0f) way=%d profile=%d focus=%d speed=%d input=%d"),
                 S.Position.X,S.Position.Y,S.Way.Num(),S.Profile,S.Focus,S.Speed,int(At(Mouse).Act)));return;
         }
         Next=Elapsed+.09;
-        RunStory();
+        if(Fusion())FusionTest();else RunStory();
     }
