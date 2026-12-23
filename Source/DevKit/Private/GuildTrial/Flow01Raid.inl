@@ -1,0 +1,351 @@
+    // Party movement, damage and retreat run in simulation seconds. Hit freeze
+    // suspends the exact current attack clocks, including any leftover cooldown.
+    void ResetRaid()
+    {
+        for(auto& H:Heroes)H=FHero{};
+        for(int I=0;I<Count;++I)
+        {
+            Monster[I]=Data.Rooms[I]==ERoom::Slime?40:0;
+            Jets[I]=Bounce[I]=0.;
+        }
+        Result=FResult{};Floats.Reset();Clash=-1;RoomIndex=0;Seen=false;
+        Drank=HasStaff=false;
+        Cooldown=Dust=KingHit=KingStrike=EntryTime=Along=RunBack=EnemyClock=DefenderClock=0.;
+        Speed=1;
+    }
+    void Spawn(bool Again)
+    {
+        ResetRaid();
+        for(int I=0;I<3;++I)
+        {
+            if(!Testing && I!=A && I!=(Inn() || Again?C:B))continue;
+            auto& H=Heroes[I];H.Present=true;H.HP=Life(I);H.Sanity=I==C?5:-1;
+            H.Potion=Again && !Testing && Data.Anchor && I==A;
+            H.At=Inn()?V2(I==A?-80:80,623):Cell(Gate)+V2(Lane(I),-161);
+        }
+    }
+    double Lane(int I)const
+    {
+        return Testing?(1-I)*88.:(I==A?62.:-62.);
+    }
+    int CountAlive(bool OnlyForward=false)const
+    {
+        int N=0;for(const auto& H:Heroes)if(OnlyForward?H.Forward():H.Alive())++N;
+        return N;
+    }
+    void SetTime(int Value)
+    {
+        if(Beat==EBeat::Pause && Value==0){Speed=0;SetBeat(EBeat::Inspect);}
+        else if(Beat==EBeat::Play && Value==1){Speed=1;SetBeat(EBeat::Ready);}
+        else if(CanTime())Speed=Value;
+    }
+    void Watch(int I)
+    {
+        if(Beat==EBeat::Inspect && (I==A || I==B))Seen=true;
+        if(Beat==EBeat::Inspect && Seen && I!=A && I!=B)SetBeat(EBeat::Play);
+    }
+    void StartBattle()
+    {
+        if(!(Beat==EBeat::Ready || Beat==EBeat::ReadyAgain || Beat==EBeat::Sandbox))return;
+        Road=Data.Route();
+        if(!Road.Num()){Note(TEXT("道路没有连通，请先修复房间。"));return;}
+        if(Testing){BeforeTest=Data;Spawn(false);EntryTime=1.3;}
+        for(int I=0;I<3;++I)if(Heroes[I].Present)Heroes[I].At=Cell(Gate)+V2(Lane(I),0);
+        Bag=EBag::Shut;Speed=FMath::Max(Speed,1);Bell=3;
+        SetBeat(EBeat::March);
+    }
+    V2 AlongRoad(double Distance,int I)const
+    {
+        if(Road.Num()<2)return Cell(Gate);
+        const double T=FMath::Clamp(Distance/Side,0.,double(Road.Num()-1));
+        const int K=FMath::Min(FMath::FloorToInt(T),Road.Num()-2);
+        const V2 D=Cell(Road[K+1])-Cell(Road[K]);
+        // Rotate lanes around a corner over the last metre. The three silhouettes
+        // remain separated even when viewed from directly above the entry.
+        V2 N(D.Y/Side,-D.X/Side);
+        if(K+2<Road.Num() && T-K>.70)
+        {
+            const V2 Next=Cell(Road[K+2])-Cell(Road[K+1]);
+            N=FMath::Lerp(N,V2(Next.Y/Side,-Next.X/Side),((T-K)-.7)/.3).GetSafeNormal();
+        }
+        if(K==0 && D.X>0 && T<.30)N=FMath::Lerp(V2(1,0),N,T/.30).GetSafeNormal();
+        // Stagger along the eastbound corridor. A helmet, the mage's hat
+        // and their damage numbers would otherwise occupy the same pixels.
+        const V2 Formation(N.X-N.Y*.93,-N.Y);
+        return Cell(Road[K])+D*(T-K)+Formation*Lane(I);
+    }
+    static double Angle(V2 D){return FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));}
+    void MoveParty()
+    {
+        for(int I=0;I<3;++I)
+        {
+            auto& H=Heroes[I];if(!H.Forward())continue;
+            H.At=AlongRoad(Along,I);H.Turn=Angle(AlongRoad(Along+3,I)-H.At);
+        }
+    }
+    void Defeat(int I)
+    {
+        auto& H=Heroes[I];H.HP=0;H.Shield=false;H.Fall=.001;++Result.Kills;
+        if(I==C || !Heroes[C].Forward())return;
+        auto& Mage=Heroes[C];
+        Mage.Sanity=0;Mage.Flee=true;Mage.Shield=false;
+        RunBack=Along;StaffPoint=Mage.At;HasStaff=true;Mage.Turn+=180.;
+        Pop(Mage.At,TEXT("−5  理智"),0x74cfff,245);
+        if(!Testing){SetBeat(EBeat::Panic);Speed=0;Bell=5;}
+        else Note(TEXT("法师目睹了同伴倒下，理智归零，开始逃离。"));
+    }
+    void Harm(int I,int Amount)
+    {
+        auto& H=Heroes[I];
+        if(!H.Alive())return;
+        H.HP=FMath::Max(0,H.HP-Amount);H.Hurt=.32;
+        Pop(H.At,FString::Printf(TEXT("−%d"),Amount),0xff9879,I==A?235:194);
+        if(H.HP==0)Defeat(I);
+    }
+    void CrossDoors()
+    {
+        // Each actor crosses the door in its own time. In particular the two
+        // bursts in the first raid are not collapsed into one party damage event.
+        for(int I=0;I<3;++I)
+        {
+            auto& H=Heroes[I];if(!H.Forward())continue;
+            const int CellId=CellAt(H.At);
+            if(!Data.Open(CellId))continue;
+            if(CellId!=OldTrap && (H.Visited & (1<<OldTrap))!=0)H.Shield=false;
+            const uint16 Mark=uint16(1<<CellId);
+            if((H.Visited & Mark)!=0)continue;
+            H.Visited|=Mark;
+            if(Data.Rooms[CellId]!=ERoom::Fire)continue;
+            Jets[CellId]=1.05;Bell=4;
+            UE_LOG(LogGuildTrial,Display,TEXT("Flow01 fire actor=%d room=%d hpBefore=%d immune=%d"),I,CellId,H.HP,H.Shield);
+            if(H.Shield)
+            {
+                H.Shield=false;Pop(H.At,TEXT("火焰免疫"),0x98ebef);
+            }
+            else Harm(I,10);
+        }
+    }
+    void Cast()
+    {
+        if(!CanCast())return;
+        for(auto& H:Heroes)if(H.Forward())H.Blind=3.;
+        Cooldown=10.;Dust=1.12;Bell=6;
+        if(Beat==EBeat::Ash){SetBeat(EBeat::March);Speed=1;}
+        Note(TEXT("撒灰命中    致盲 3 秒"),1.6);
+    }
+    void Fight(double Dt)
+    {
+        if(!CountAlive(true))return;
+        const bool IsKing=Clash==Dais;
+        DefenderClock+=Dt;EnemyClock+=Dt;
+        if(DefenderClock>=1.-1.e-6)
+        {
+            DefenderClock-=1.;
+            // Metal is first in the priority list. The slime gets the bonus,
+            // the king does not. Damage is never changed to force a tutorial win.
+            for(int I:{A,B,C})if(Heroes[I].Forward())
+            {
+                if(IsKing)KingStrike=.38;
+                else Bounce[Clash]=.42;
+                Harm(I,!IsKing && I==A?10:5);
+                break;
+            }
+        }
+        if(Held() || EnemyClock<AttackInterval-1.e-6)return;
+        EnemyClock-=AttackInterval;
+        for(int I=0;I<3;++I)
+        {
+            auto& H=Heroes[I];if(!H.Forward())continue;
+            H.Swing=.39;
+            if(H.Blind>1.e-6){++Result.Blocks;Pop(H.At,TEXT("未命中"),0xefe2ff);continue;}
+            int& HP=IsKing?Data.HP:Monster[Clash];
+            HP=FMath::Max(0,HP-Attack(I));
+            const V2 Point=Cell(Clash)+V2(IsKing?68.:48.,I*31.-20.);
+            Pop(Point,FString::Printf(TEXT("−%d"),Attack(I)),0xff9a7b,158.+(I*32));
+            if(IsKing)
+            {
+                KingHit=.36;
+                if(!Testing && !Second && !ShowHP)
+                {
+                    ShowHP=true;Speed=0;Bell=6;SetBeat(EBeat::Ash);return;
+                }
+            }
+            if(HP<=0){Clash=-1;break;}
+        }
+    }
+    void EndRaid()
+    {
+        Result.Won=Data.HP>0;
+        if(Testing)
+        {
+            Data=BeforeTest;
+            for(int I=0;I<Count;++I){Monster[I]=Data.Rooms[I]==ERoom::Slime?40:0;Jets[I]=Bounce[I]=0.;}
+            for(auto& H:Heroes)H=FHero{};
+            Floats.Reset();Clash=-1;HasStaff=false;Dust=Cooldown=KingHit=KingStrike=0;
+            Speed=1;SetBeat(EBeat::TestEnd);Bell=Result.Won?1:5;
+            return;
+        }
+        Result.Coin=Second?15:20;Result.Souls=1;Result.Threat=Second && Result.Escaped?10:0;
+        Speed=1;SetBeat(EBeat::Defeated);
+    }
+    bool PickingUp()const
+    {
+        return (Beat==EBeat::Defeated && !Second) || Beat==EBeat::Gather;
+    }
+    double PickupTravel()const
+    {
+        if(!PickingUp())return 0.;
+        const double T=FMath::Clamp((Age-(Second?1.32:2.17))/.84,0.,1.);
+        return T*T*(3.-2.*T);
+    }
+    void CollectLoot()
+    {
+        Data.Gold+=Result.Coin;Data.Souls+=Result.Souls;Data.Threat+=Result.Threat;
+        if(Second){++Data.Qty(EItem::Mail);++Data.Qty(EItem::Staff);HasStaff=false;}
+        else ++Data.Qty(EItem::Sword);
+        HasChest=true;Bag=EBag::Chest;Bell=1;
+        for(auto& H:Heroes)H.Gone=true;
+    }
+    void Dismiss()
+    {
+        if(Beat==EBeat::TestEnd)
+        {
+            ResetRaid();Bag=EBag::Castle;SetBeat(EBeat::Sandbox);return;
+        }
+        if(Beat!=EBeat::Results)return;
+        Data.HP=FMath::Min(HpMax,Data.HP+HpMax/10);
+        if(Second){SetBeat(EBeat::Gather);Endless=true;}
+        else SetBeat(EBeat::ToInn);
+    }
+    void AdvanceRaid(double Dt)
+    {
+        if(Heroes[C].Flee && !Heroes[C].Gone)
+        {
+            RunBack=FMath::Max(-160.,RunBack-Dt*182.);
+            auto& H=Heroes[C];
+            const V2 Prev=H.At;
+            H.At=RunBack>=0?AlongRoad(RunBack,C):Cell(Gate)+V2(Lane(C),RunBack);
+            H.Turn=Angle(H.At-Prev);
+            if(RunBack<=-159.99){H.Gone=true;++Result.Escaped;}
+        }
+        if(Clash>=0)Fight(Dt);
+        else if(CountAlive(true) && RoomIndex<Road.Num())
+        {
+            // Stop just short of the remembered door only after the previous
+            // room is clear. Drink once even if its contents have changed.
+            const int Here=Road[RoomIndex];
+            const double NextDoor=(RoomIndex+.5)*Side;
+            const bool Danger=(Here==Dais || Monster[Here]>0);
+            const double Engage=RoomIndex*Side-(Testing?109.:126.);
+            const bool Potion=Heroes[A].Forward() && Heroes[A].Potion && !Drank &&
+                Road.IsValidIndex(RoomIndex+1) && Road[RoomIndex+1]==OldTrap;
+            const double Stop=Danger?Engage:Potion?NextDoor-94.:NextDoor;
+            Along=FMath::Min(Stop,Along+Dt*MarchSpeed);
+            MoveParty();CrossDoors();
+            if(Along>=Stop-1.e-5)
+            {
+                if(Danger)
+                {
+                    Clash=Here;EnemyClock=DefenderClock=0.;
+                    for(auto& H:Heroes)if(H.Forward())H.Turn=Angle(Cell(Here)-H.At);
+                }
+                else if(Potion)
+                {
+                    Heroes[A].Shield=true;Heroes[A].Potion=false;
+                    Drank=true;SetBeat(EBeat::Drink);Bell=0;return;
+                }
+                else if(Road.IsValidIndex(RoomIndex+1))++RoomIndex;
+            }
+        }
+        if(!Held() && (!CountAlive() || Data.HP<=0))EndRaid();
+    }
+    void MoveGuests(double Dt)
+    {
+        EntryTime+=Dt;
+        const double T=FMath::Min(1.,EntryTime/(Inn()?4.2:1.4));
+        for(int I=0;I<3;++I)
+        {
+            auto& H=Heroes[I];if(!H.Present)continue;
+            if(Inn())
+            {
+                const double S=I==A?-1.:1.;
+                // Follow the centre aisle; split before reaching the inner table.
+                const V2 Start(S*67,616),Mid(S*235,422),End(S*235,41);
+                const V2 P=T<.3?FMath::Lerp(Start,Mid,T/.3):T<.80?
+                    FMath::Lerp(Mid,End,(T-.3)/.50):FMath::Lerp(End,Seats[I],(T-.80)/.20);
+                H.Turn=T>=1.?-90.:Angle(P-H.At);H.At=P;
+            }
+            else H.At=Cell(Gate)+V2(Lane(I),-161.*(1.-T));
+        }
+        if(T>=1.)SetBeat(Inn()?EBeat::Ale:Second?EBeat::Build:EBeat::Pause);
+    }
+    void TickStep(double Dt)
+    {
+        Time+=Dt; Age+=Dt;
+        Glow=FMath::Max(0.,Glow-Dt);NoticeTime-=Dt;PickTime-=Dt;
+        if(Inn() && !Building && Way.Num()>0)
+        {
+            const V2 Dir=Way[0]-Position;
+            Facing=Angle(Dir);
+            if(Dir.Size()<=Dt*338.){Position=Way[0];Way.RemoveAt(0);}
+            else Position+=Dir.GetSafeNormal()*(Dt*338.);
+        }
+        if(!TimeStopped())
+        {
+            const double Sim=Dt*(Combat()?Speed:1);
+            for(auto& H:Heroes)
+            {
+                H.Hurt=FMath::Max(0.,H.Hurt-Sim);
+                H.Swing=FMath::Max(0.,H.Swing-Sim);
+                H.Blind=FMath::Max(0.,H.Blind-Sim);
+                if(H.Fall>0)H.Fall+=Sim;
+            }
+            for(auto& X:Floats)X.Remaining-=Sim;
+            Floats.RemoveAll([](const FFloat& X){return X.Remaining<=0;});
+            for(int I=0;I<Count;++I){Jets[I]=FMath::Max(0.,Jets[I]-Sim);Bounce[I]=FMath::Max(0.,Bounce[I]-Sim);}
+            Cooldown=FMath::Max(0.,Cooldown-Sim);Dust=FMath::Max(0.,Dust-Sim);
+            KingStrike=FMath::Max(0.,KingStrike-Sim);KingHit=FMath::Max(0.,KingHit-Sim);
+        }
+        switch(Beat)
+        {
+        case EBeat::Book: if(Page<5 && Age>=3.)PageNext();break;
+        case EBeat::Spark:
+            if(Age>=1.1){++Data.Qty(EItem::Fire);SetBeat(EBeat::Pack);}break;
+        case EBeat::Arrive:case EBeat::Return:case EBeat::Sit:MoveGuests(Dt);break;
+        case EBeat::March:case EBeat::Escape:if(Speed>0)AdvanceRaid(Dt*Speed);break;
+        case EBeat::Defeated:
+            if(Second && Age>=1.22){SetBeat(EBeat::Results);Bell=1;}
+            else if(!Second)
+            {
+                Heroes[B].Gone=Age>.14;
+                Heroes[A].Gone=Age>1.22;
+                if(Age>=3.02){CollectLoot();SetBeat(EBeat::Priest);}
+            }
+            break;
+        case EBeat::Priest:if(Age>=3.8)SetBeat(EBeat::Results);break;
+        case EBeat::Gather:
+            Heroes[A].Gone=true;
+            if(Age>=2.17){CollectLoot();SetBeat(EBeat::Rest);}
+            break;
+        case EBeat::Panic:
+            // Finish the knockdown pose without advancing either combat clock.
+            Heroes[A].Fall=FMath::Min(.46,Heroes[A].Fall+Dt);
+            break;
+        case EBeat::Crossing:if(Age>=2.8)Arrive();break;
+        case EBeat::Thank:if(Age>=3.4)SetBeat(EBeat::Memory);break;
+        case EBeat::PotionLine:if(Age>=3.8)SetBeat(EBeat::MageLine);break;
+        case EBeat::MageLine:if(Age>=2.85)SetBeat(EBeat::ToCastle);break;
+        case EBeat::Drink:if(Age>=2.35)SetBeat(EBeat::March);break;
+        default:break;
+        }
+    }
+    void Tick(double Dt)
+    {
+        if(Menu || WantReset || Shop)return;
+        // Bound the discretisation independently of rendering and of 2x speed.
+        for(double T=FMath::Min(Dt,.25);T>1.e-7;)
+        {
+            const double D=FMath::Min(T,1./120.);
+            TickStep(D);T-=D;
+        }
+    }

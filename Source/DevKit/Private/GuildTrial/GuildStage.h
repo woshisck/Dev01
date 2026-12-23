@@ -471,6 +471,21 @@ struct FStage
                 Wear(Head,Cone,Plum,{0,-8,52},{54,51,64},FRotator(9,0,0));
                 Wear(Head,Ball,Guide,{0,-12,86},{13,13,13});
             }
+            else if (Style==Knight && ClothColor==Steel)
+            {
+                Wear(Head,Ball,Steel,{0,1,18},{39,41,32});
+                Wear(Head,Cube,Ink,{0,19,12},{31,6,12});
+                for(double X:{-13.,-6.5,0.,6.5,13.})Wear(Head,Cube,Tin,{X,22,12},{3,3,14});
+                Wear(Head,Ball,Wine,{0,-8,39},{16,39,24},FRotator(0,0,18));
+                Wear(Head,Ball,Red,{0,-25,34},{13,25,17},FRotator(0,0,-20));
+                Wear(Chest,Cube,Tin,{0,18,0},{37,9,32});
+                for(double X:{-1.,1.})Wear(Chest,Ball,Steel,{29*X,0,7},{29,41,28});
+            }
+            else if (Style==Raider && ClothColor==Leather)
+            {
+                Wear(Head,Ball,Leather,{0,-4,21},{39,38,25});
+                Wear(Chest,Cube,Hide,{0,21,0},{14,7,49},FRotator(-35,0,0));
+            }
             else if (Style==Local)Wear(Head,Drum,Ochre,{0,-1,24},{56,53,9});
             else Wear(Head,Ball,ClothColor,{0,-6,34},{15,30,26});
             Wear(Chest,Cube,ClothColor,{0,-24,-25},{47,6,84},FRotator(0,0,-11));
@@ -490,7 +505,7 @@ struct FStage
         A->SetActorScale3D(FVector(bLord?1.28:1.04));
         return {A,false};
     }
-    bool Init(UWorld* InWorld)
+    bool Init(UWorld* InWorld, bool bBuildOriginalSet=true)
     {
         World=InWorld;
         Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -535,9 +550,9 @@ struct FStage
         }
         Part(Root,Void,{0,0,-283},{12500,12500,15})->SetCastShadow(false);
         Inn=Group({InnX,0,0}); Keep=Group({KeepX,0,0});
-        Tavern();Dungeon();
+        if (bBuildOriginalSet){Tavern();Dungeon();}
         Player=Figure(Model,Plum,-1); King=Figure(Model,Wine,-2);
-        const EColor Hues[CastSize]={Amber,Teal,Violet,FadedOak};
+        const EColor Hues[CastSize]={bBuildOriginalSet?Amber:Steel,bBuildOriginalSet?Teal:Leather,Violet,FadedOak};
         for(int i=0;i<CastSize;i++)Figures[i]=Figure(Model,Hues[i],i);
         UE_LOG(LogGuildTrial,Display,TEXT("Stage ready | TideLane props + HarborKit + ThirdPersonWalk | %d components"),Actor->GetComponents().Num());
         return true;

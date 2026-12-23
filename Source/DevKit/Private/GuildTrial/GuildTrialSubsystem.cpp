@@ -42,12 +42,15 @@ DEFINE_LOG_CATEGORY_STATIC(LogGuildTrial, Log, All);
 
 #include "GuildTrial/GuildPlay.h"
 #include "GuildTrial/GuildView.inl"
+#include "GuildTrial/Flow01Play.h"
+#include "GuildTrial/Flow01View.inl"
 
 bool UGuildTrialSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
     auto* World=Cast<UWorld>(Outer);
     return World && World->IsGameWorld() && !World->IsNetMode(NM_DedicatedServer)
-        && FParse::Param(FCommandLine::Get(),TEXT("GuildTrial")) && Super::ShouldCreateSubsystem(Outer);
+        && (FParse::Param(FCommandLine::Get(),TEXT("GuildTrial")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("GuildFlow01"))) && Super::ShouldCreateSubsystem(Outer);
 }
 
 void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
@@ -57,6 +60,12 @@ void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
     // The ordinary Harbor session must not start or load a wake save in this world.
     if (auto* Harbor=InWorld.GetSubsystem<UYogHarborSubsystem>())
         Harbor->SetTickableTickType(ETickableTickType::Never);
+    if (FParse::Param(FCommandLine::Get(),TEXT("GuildFlow01")))
+    {
+        Story=MakeShared<GuildFlow01::FGame>();
+        UE_LOG(LogGuildTrial,Display,TEXT("GameFlow01 active on %s"),*InWorld.GetMapName());
+        return;
+    }
     Session=MakeShared<GuildTrial::FPlay>();
     UE_LOG(LogGuildTrial,Display,TEXT("Trial active on %s"),*InWorld.GetMapName());
 }
@@ -64,11 +73,14 @@ void UGuildTrialSubsystem::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
     if (Session && GetWorld()->HasBegunPlay()) Session->Step(GetWorld(),DeltaTime);
+    if (Story && GetWorld()->HasBegunPlay()) Story->Step(GetWorld(),DeltaTime);
 }
 void UGuildTrialSubsystem::Deinitialize()
 {
     if (Session) Session->Close();
     Session.Reset();
+    if (Story) Story->Close();
+    Story.Reset();
     Super::Deinitialize();
 }
 TStatId UGuildTrialSubsystem::GetStatId() const

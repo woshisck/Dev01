@@ -5,6 +5,7 @@
 #include "GuildTrialSubsystem.generated.h"
 
 namespace GuildTrial { struct FPlay; }
+namespace GuildFlow01 { struct FGame; }
 
 /** Opt-in, single-view castle and tavern trial on the existing TideLane set. */
 UCLASS()
@@ -20,4 +21,5 @@ public:
 
 private:
     TSharedPtr<GuildTrial::FPlay> Session;
+    TSharedPtr<GuildFlow01::FGame> Story;
 };
