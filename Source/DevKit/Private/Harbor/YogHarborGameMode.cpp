@@ -1,5 +1,6 @@
 #include "Harbor/YogHarborGameMode.h"
 #include "Harbor/YogHarborSubsystem.h"
+#include "GuildTrial/GuildTrialSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
@@ -7,6 +8,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputKeyEventArgs.h"
 #include "InputMappingContext.h"
+#include "Misc/CommandLine.h"
 #include "Time/YogGameClockSubsystem.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
@@ -21,7 +23,9 @@ TSharedRef<SWidget> UYogHarborLoadingScreen::RebuildWidget()
             SNew(STextBlock)
                 .Font(FCoreStyle::GetDefaultFontStyle("Regular",24))
                 .ColorAndOpacity(FLinearColor(.98f,.78f,.46f))
-                .Text(FText::FromString(TEXT("方舟商埠    /    正在靠泊第七码头…")))
+                .Text(FText::FromString(FParse::Param(FCommandLine::Get(),TEXT("GuildFlow01"))
+                    ? TEXT("魔王城    ·    正在翻开序章……")
+                    : TEXT("正在准备场景……")))
         ];
 }
 
@@ -83,6 +87,10 @@ bool AYogHarborController::InputKey(const FInputKeyEventArgs& Params)
 {
     if (UWorld* World=GetWorld())
     {
+        // E is a camera axis in the story, including PIE without launch flags.
+        if (Params.Key==EKeys::E)
+            if (auto* Trial=World->GetSubsystem<UGuildTrialSubsystem>(); Trial && Trial->UsesStoryCamera())
+                return APlayerController::InputKey(Params);
         if (auto* Harbor=World->GetSubsystem<UYogHarborSubsystem>())
             if (Harbor->HandleKey(Params)) return true;
     }

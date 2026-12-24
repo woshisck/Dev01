@@ -1,6 +1,6 @@
 # 魔王城卧底 · 第一次守城
 
-在 Dev01 双击 [PlayGuildTrial.bat](../../../PlayGuildTrial.bat)。进入《方舟》的 TideLane 3D 俯视场景。第一次从魔王城开始。退出后不保留进度，结算时可以直接从酒馆换个卖法再试。
+在 Dev01 双击 [PlayGuildTrial.bat](../../../PlayGuildTrial.bat)。从魔王城开始，使用 TideLane 的 3D 俯视场景。直接在编辑器里播放 TideLane 会进入[原版 01](GameFlow01.md)。退出后不保留进度，结算时可以直接从酒馆换个卖法再试。
 
 本轮依据 [GameFlow-A](https://gcnpwzkldqv6.feishu.cn/wiki/VZLNwu6BliJ811k1RUOcabdznZb) 里的[可行性版本](https://gcnpwzkldqv6.feishu.cn/wiki/InPDwPA4MivKFikJgorcT2eFn8c)。只验证同一位骑士如何把第一次守城的记忆带到酒馆，再把你卖的东西带回魔王城。
 
@@ -37,7 +37,7 @@
 
 ## 工程与验证
 
-- [入口](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp) 只在带 `-GuildTrial` 的 TideLane 游戏世界启用。会话数据只存内存。默认使用独立的 `%LOCALAPPDATA%\YogProject\GuildTrial`。普通 [PlayTideLane.bat](../../../PlayTideLane.bat) 不带此开关。启动脚本仅为这次试玩传入 `-NoDebugExecBindings`，让 F1 打开手记，避免触发引擎的线框视图。
+- [Flow A 入口](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp) 由 `PlayGuildTrial.bat` 单独传入 `-GuildTrial`。会话数据只存内存。默认使用独立的 `%LOCALAPPDATA%\YogProject\GuildTrial`。直接运行 TideLane 默认进入[原版 01](GameFlow01.md)，[合并版](GuildFusion.md) 用独立入口。启动脚本仅为这次试玩传入 `-NoDebugExecBindings`，让 F1 打开手记，避免触发引擎的线框视图。
 - [规则](../../../Source/DevKit/Private/GuildTrial/GuildRules.h) 持有房间、来客、交易和战斗，按 60 Hz 更新。技能和每个单位各自计时。金币、库存和交付结果只在抵达柜台并完成动作时结算。
 - [场景](../../../Source/DevKit/Private/GuildTrial/GuildStage.h) 按相同路径取样移动，使用既有骨架、动作和材质。[交互](../../../Source/DevKit/Private/GuildTrial/GuildPlay.h) 使用 Harbor 角色、碰撞与镜头。[界面](../../../Source/DevKit/Private/GuildTrial/GuildView.inl) 共用场景坐标投影和命中区域。
 

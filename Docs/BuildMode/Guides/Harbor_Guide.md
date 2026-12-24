@@ -1,15 +1,15 @@
 ---
-status: current
+status: archived
 type: guide
 owner: programming
-updated: 2026-12-18
+updated: 2026-12-23
 ---
 
 # 方舟商埠 V1 · 第七码头试玩与配表
 
-在已同步本版项目模块的 Dev01 里双击 [PlayHarbor.bat](../../../PlayHarbor.bat) 开始游戏。它调用工作区的 UE 5.8 Installed Build，以玩家模式运行 [Harbor](../../../Content/Building/Harbor.umap)，不显示 GM。要看开发工具，打开 DevKit.uproject，运行默认地图，或从 Dev01 执行 `PlayHarbor.bat dev`。旧地图 BuildTest 仍保留给原有建造流程。
-
-拿到独立 Win64 试玩目录时，保留整个目录，双击其中的 **PlayHarbor.bat** 即可，不需要打开编辑器。直接打开 DevKit.exe 也默认关闭 GM。Development 构建可执行 `PlayHarbor.bat dev` 开启 F9。Shipping 构建不带 GM 脚本和自动回放入口。按 Esc 选「退出游戏」，确认页会告知下次可继续的时点。
+> 历史试玩记录，适用于 P4 CL224 时的第七码头版本。工程根目录的方舟独立入口已撤下。当前试玩请看 [原版 01](GameFlow01.md) 或 [夜鸦工会合并版](GuildFusion.md)。
+>
+> 旧地图 [Harbor](../../../Content/Building/Harbor.umap) 仍用于生成共用场景，保留了相关的角色、材质与回归工具。以下说明供核对旧存档和历史版本时参考。
 
 ## 开局和操作
 
