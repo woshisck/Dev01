@@ -48,6 +48,11 @@ void FDungeonSimulation::ProcessPathRequests()
 		const int32 PathID = Navigation.AllocatePath();
 		FDungeonPath* Path = Navigation.GetPath(PathID);
 		Path->Steps = MoveTemp(Scratch.Steps);
+		// A same-cell path has no grid steps but can still require a formation adjustment.
+		if (Path->Steps.IsEmpty() && Brain.Action == EUnitAction::Moving && Brain.OrderCell == Scratch.GoalCell)
+		{
+			Path->Steps.AddDefaulted_GetRef().Cell = Brain.OrderCell;
+		}
 		Path->Revision = Scratch.Revision;
 		Path->GoalCell = Scratch.GoalCell;
 
@@ -260,8 +265,11 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 			return false;
 		}
 
-		const FVector2f StepPosition = Grid.CellCenter(StepCell);
-		const float ArriveDistance = bIsLast ? FMath::Max(25.f, Move.Radius * 0.5f) : FMath::Max(40.f, Move.Radius);
+		const bool bFormation = bIsLast && Brain.Action == EUnitAction::Moving && Step.Cell == Brain.OrderCell
+			&& !Brain.OrderOffset.IsNearlyZero();
+		const FVector2f StepPosition = Grid.CellCenter(StepCell) + (bFormation ? Brain.OrderOffset : FVector2f::ZeroVector);
+		const float ArriveDistance = bFormation ? 10.f :
+			(bIsLast ? FMath::Max(25.f, Move.Radius * 0.5f) : FMath::Max(40.f, Move.Radius));
 		if (FVector2f::Distance(Move.Position, StepPosition) <= ArriveDistance)
 		{
 			++Move.PathStep;
@@ -269,6 +277,10 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 		}
 
 		SteerToward(Slot, StepPosition, 1.f);
+		if (bFormation)
+		{
+			Move.DesiredVelocity = Move.DesiredVelocity.GetClampedToMaxSize(FVector2f::Distance(Move.Position, StepPosition) / StepSeconds);
+		}
 		return false;
 	}
 

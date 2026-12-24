@@ -6,7 +6,7 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | UE 5.8 DevKitEditor built. All 14 dungeon tests passed. Headless launcher started a 128×128 grid with 6 units and 4 structures. Visuals and input still need a hands-on check. |
+| Status | UE 5.8 DevKitEditor built. All 15 dungeon tests passed. Headless launcher started a 128×128 grid with 6 units and 4 structures. |
 | Last updated | 2026-12-24 |
 
 ## 1. How to launch
@@ -53,6 +53,7 @@ Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets ar
 | Esc | Leave the current build mode |
 
 Input is polled from raw keys, so no Input Mapping Context assets are needed.
+Move and attack-move request paths on the first simulation step that processes the order. Autonomous AI still runs once every four steps. Groups use up to four destinations per walkable cell (100 units apart by default). Oversized units cause the group to use one destination per cell. Workers move without engaging on attack-move.
 If a CommonUI root widget is active in the viewport it may swallow keys; this mode does not create one.
 
 ## 3. Architecture
@@ -135,6 +136,7 @@ Units are rendered as one instanced component per unit definition. Dungeon geome
 | `Navigation.SiegeUnitsBreachWhenFasterThanTheDetour` | Breach versus detour per profile |
 | `Tasks.CancelReleasesClaimsAndReservations` | Claim and reservation cleanup |
 | `Orders.NewPlayerOrderReplacesCurrentOrder` | Order interruption, stale handles in commands |
+| `Orders.ImmediateCompactGroupMove` | Four warriors move on the command step and settle in one cell without overlapping. |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
 | `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
 | `Debug.SpawnHeroAndStartWaveCommands` | Spawn a knight, reject an unknown unit and start the wave early. |

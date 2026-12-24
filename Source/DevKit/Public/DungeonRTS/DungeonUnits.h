@@ -104,6 +104,7 @@ struct FUnitBrainData
 
 	/** Move / AttackMove / Patrol destination, and the flow-field goal for adventurers. */
 	int32 OrderCell = INDEX_NONE;
+	FVector2f OrderOffset = FVector2f::ZeroVector;
 	int32 OrderCellB = INDEX_NONE;
 
 	/** Explicit target for AttackTarget and Follow. */

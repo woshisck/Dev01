@@ -610,6 +610,48 @@ bool FDungeonDebugCommandsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonMoveResponseTest,
+	"DevKit.Dungeon.Orders.ImmediateCompactGroupMove",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonMoveResponseTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+	FDungeonCommand Command;
+	Command.Type = EDungeonCommandType::Move;
+	Command.Cell = FIntPoint(12, 12);
+	const FVector2f Center = World.Grid.CellCenter(Command.Cell);
+	TArray<FUnitHandle> Group;
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const FVector2f Start = World.Grid.CellCenter(FIntPoint(8, 11 + Index));
+		Group.Add(Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("GoblinWarrior")), Start, true));
+	}
+	Command.Units = Group;
+	Sim.SubmitCommand(MoveTemp(Command));
+	World.StepFor(1);
+	for (const FUnitHandle Unit : Group)
+	{
+		const auto& Move = Sim.Units.Movement[Unit.Index];
+		TestTrue(TEXT("Every AI phase moves on the command step"), Move.Position.X > Move.PrevPosition.X);
+	}
+	World.StepFor(160);
+	for (const FUnitHandle Unit : Group)
+	{
+		const FVector2f Position = Sim.Units.Movement[Unit.Index].Position;
+		TestTrue(TEXT("All four fit within the destination cell"), FVector2f::Distance(Position, Center) < 90.f);
+		for (const FUnitHandle Other : Group)
+		{
+			if (Unit.Index < Other.Index)
+			{
+				TestTrue(TEXT("Warriors do not overlap"), FVector2f::Distance(Position, Sim.Units.Movement[Other.Index].Position) >= 70.f);
+			}
+		}
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonReinforcementTest,
 	"DevKit.Dungeon.Defense.KnightBountyFundsReinforcement",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

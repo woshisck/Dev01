@@ -46,7 +46,7 @@ void FDungeonSimulation::UpdateAI()
 
 // Orders
 
-void FDungeonSimulation::SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, EOrderSource Source)
+void FDungeonSimulation::SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, EOrderSource Source, FVector2f Offset)
 {
 	FUnitBrainData& Brain = Units.Brain[Slot];
 
@@ -70,6 +70,14 @@ void FDungeonSimulation::SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, i
 	Brain.OrderCell = Cell;
 	Brain.OrderCellB = CellB;
 	Brain.OrderTarget = Target;
+	Brain.OrderOffset = Offset;
+
+	// Start player movement before the staggered AI pass, including queued waypoints.
+	if (Source == EOrderSource::Player && (Type == EUnitOrderType::Move || Type == EUnitOrderType::AttackMove))
+	{
+		Brain.RetryTimer = 0.f;
+		BeginMoveTo(Slot, Cell, false, false);
+	}
 
 	if (Type == EUnitOrderType::Guard || Type == EUnitOrderType::HoldPosition)
 	{
@@ -77,7 +85,7 @@ void FDungeonSimulation::SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, i
 	}
 }
 
-void FDungeonSimulation::IssueOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, bool bQueue)
+void FDungeonSimulation::IssueOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, bool bQueue, FVector2f Offset)
 {
 	const FUnitBrainData& Brain = Units.Brain[Slot];
 	const bool bBusyWithPlayerOrder = Brain.OrderSource == EOrderSource::Player
@@ -92,12 +100,13 @@ void FDungeonSimulation::IssueOrder(int32 Slot, EUnitOrderType Type, int32 Cell,
 		Queued.Cell = Cell;
 		Queued.CellB = CellB;
 		Queued.Target = Target;
+		Queued.Offset = Offset;
 		QueuedOrders.FindOrAdd(Slot).Add(Queued);
 		return;
 	}
 
 	QueuedOrders.Remove(Slot);
-	SetOrder(Slot, Type, Cell, CellB, Target, EOrderSource::Player);
+	SetOrder(Slot, Type, Cell, CellB, Target, EOrderSource::Player, Offset);
 }
 
 void FDungeonSimulation::CompleteOrder(int32 Slot)
@@ -112,7 +121,7 @@ void FDungeonSimulation::CompleteOrder(int32 Slot)
 			{
 				QueuedOrders.Remove(Slot);
 			}
-			SetOrder(Slot, Next.Type, Next.Cell, Next.CellB, Next.Target, EOrderSource::Player);
+			SetOrder(Slot, Next.Type, Next.Cell, Next.CellB, Next.Target, EOrderSource::Player, Next.Offset);
 			return;
 		}
 		QueuedOrders.Remove(Slot);
@@ -261,7 +270,7 @@ void FDungeonSimulation::UpdateMonsterAI(int32 Slot)
 			return;
 		}
 
-		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell));
+		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell)) + Brain.OrderOffset;
 		if (FVector2f::Distance(Move.Position, Goal) <= NearDistance || Brain.PathFailures >= 2)
 		{
 			CompleteOrder(Slot);
@@ -286,7 +295,7 @@ void FDungeonSimulation::UpdateMonsterAI(int32 Slot)
 			return;
 		}
 
-		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell));
+		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell)) + Brain.OrderOffset;
 		if (FVector2f::Distance(Move.Position, Goal) <= NearDistance || Brain.PathFailures >= 2)
 		{
 			if (Brain.OrderType == EUnitOrderType::Patrol && Brain.OrderCellB != INDEX_NONE)
@@ -419,7 +428,7 @@ void FDungeonSimulation::UpdateWorkerAI(int32 Slot)
 			return;
 		}
 
-		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell));
+		const FVector2f Goal = Grid.CellCenter(Grid.ToPoint(Brain.OrderCell)) + Brain.OrderOffset;
 		if (FVector2f::Distance(Move.Position, Goal) <= Grid.GetCellSize() * 0.9f || Brain.PathFailures >= 2)
 		{
 			CompleteOrder(Slot);

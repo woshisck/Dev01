@@ -266,6 +266,7 @@ private:
 		EUnitOrderType Type = EUnitOrderType::None;
 		int32 Cell = INDEX_NONE;
 		int32 CellB = INDEX_NONE;
+		FVector2f Offset = FVector2f::ZeroVector;
 		FUnitHandle Target;
 	};
 
@@ -316,8 +317,8 @@ private:
 	void UpdateAdventurerAI(int32 Slot);
 	void UpdateWorkerAI(int32 Slot);
 	bool TryEngage(int32 Slot, float Leash, const FVector2f& Anchor);
-	void SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, EOrderSource Source);
-	void IssueOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, bool bQueue);
+	void SetOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, EOrderSource Source, FVector2f Offset = FVector2f::ZeroVector);
+	void IssueOrder(int32 Slot, EUnitOrderType Type, int32 Cell, int32 CellB, const FUnitHandle& Target, bool bQueue, FVector2f Offset = FVector2f::ZeroVector);
 	void CompleteOrder(int32 Slot);
 	void BeginMoveTo(int32 Slot, int32 Cell, bool bGoalIsTarget, bool bFlow);
 	void AssignTasks();

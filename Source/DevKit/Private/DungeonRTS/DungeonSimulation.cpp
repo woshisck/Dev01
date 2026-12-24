@@ -293,8 +293,15 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 			return;
 		}
 
+		// Four quarter-cell centers leave room for the unit radius and avoidance margin.
+		const float Quarter = Grid.GetCellSize() * 0.25f;
+		const bool bCompact = Slots.Num() > 1 && !Slots.ContainsByPredicate([&](int32 Slot)
+		{
+			return Units.Movement[Slot].Radius + 4.f > Quarter;
+		});
+		const int32 PerCell = bCompact ? 4 : 1;
 		TArray<int32> FormationCells;
-		Navigation.CollectOpenCellsNear(Grid.ToIndex(Goal), Slots.Num(), FormationCells);
+		Navigation.CollectOpenCellsNear(Grid.ToIndex(Goal), (Slots.Num() + PerCell - 1) / PerCell, FormationCells);
 		if (FormationCells.Num() == 0)
 		{
 			RejectCommand(TEXT("No reachable ground there"));
@@ -304,8 +311,12 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		const EUnitOrderType Type = Command.Type == EDungeonCommandType::Move ? EUnitOrderType::Move : EUnitOrderType::AttackMove;
 		for (int32 Index = 0; Index < Slots.Num(); ++Index)
 		{
-			const int32 Cell = FormationCells[FMath::Min(Index, FormationCells.Num() - 1)];
-			IssueOrder(Slots[Index], Type, Cell, INDEX_NONE, FUnitHandle(), Command.bQueue);
+			const int32 Cell = FormationCells[(Index / PerCell) % FormationCells.Num()];
+			const FVector2f Offset = bCompact
+				? FVector2f((Index & 1) ? Quarter : -Quarter, (Index & 2) ? Quarter : -Quarter)
+				: FVector2f::ZeroVector;
+			const bool bWorker = Units.Brain[Slots[Index]].Role == EDungeonUnitRole::Worker;
+			IssueOrder(Slots[Index], bWorker ? EUnitOrderType::Move : Type, Cell, INDEX_NONE, FUnitHandle(), Command.bQueue, Offset);
 		}
 		return;
 	}
