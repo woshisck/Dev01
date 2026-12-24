@@ -30,7 +30,7 @@ static void CancelAbilitiesWithTagIfValid(UAbilitySystemComponent* ASC, const TC
 UGA_HitReaction::UGA_HitReaction(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Action.HitReact")));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("Action.HitReact")));
 
     ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.HitReact")));
     ActivationBlockedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.Knockback")));

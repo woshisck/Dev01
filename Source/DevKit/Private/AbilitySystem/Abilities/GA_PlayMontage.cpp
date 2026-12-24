@@ -130,7 +130,7 @@ void UGA_PlayMontage::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 		};
 		for (const FGameplayTag& PreferredTag : PreferredAbilityTags)
 		{
-			if (PreferredTag.IsValid() && AbilityTags.HasTagExact(PreferredTag))
+			if (PreferredTag.IsValid() && GetAssetTags().HasTagExact(PreferredTag))
 			{
 				AbilityDataTag = PreferredTag;
 				break;
@@ -138,7 +138,7 @@ void UGA_PlayMontage::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 		}
 		if (!AbilityDataTag.IsValid())
 		{
-			for (const FGameplayTag& Tag : AbilityTags)
+			for (const FGameplayTag& Tag : GetAssetTags())
 			{
 				AbilityDataTag = Tag;
 				break;
@@ -422,7 +422,7 @@ void UGA_PlayMontage::OnEventReceived(FGameplayTag EventTag, const FGameplayEven
 
 FGameplayTag UGA_PlayMontage::GetPrimaryAbilityTag() const
 {
-	for (const FGameplayTag& Tag : AbilityTags)
+	for (const FGameplayTag& Tag : GetAssetTags())
 	{
 		return Tag;
 	}

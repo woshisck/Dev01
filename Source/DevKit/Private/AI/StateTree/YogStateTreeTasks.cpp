@@ -227,7 +227,7 @@ EStateTreeRunStatus FStateTreeTask_ActivateAbilityByTag::EnterState(
 	bool bStillActive = false;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
 	{
-		if (Spec.IsActive() && Spec.Ability && Spec.Ability->AbilityTags.HasTagExact(ActivatedTag))
+		if (Spec.IsActive() && Spec.Ability && Spec.Ability->GetAssetTags().HasTagExact(ActivatedTag))
 		{
 			bStillActive = true;
 			break;
@@ -254,7 +254,7 @@ EStateTreeRunStatus FStateTreeTask_ActivateAbilityByTag::EnterState(
 		 WeakYogAI = TWeakObjectPtr<AYogAIController>(YogAI),
 		 WeakCharacter = TWeakObjectPtr<AYogCharacterBase>(YogCharacter)](const FAbilityEndedData& Data)
 		{
-			if (!Data.AbilityThatEnded || !Data.AbilityThatEnded->AbilityTags.HasTagExact(ActivatedTag))
+			if (!Data.AbilityThatEnded || !Data.AbilityThatEnded->GetAssetTags().HasTagExact(ActivatedTag))
 			{
 				return;
 			}

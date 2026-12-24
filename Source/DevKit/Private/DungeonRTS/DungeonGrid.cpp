@@ -1,0 +1,370 @@
+#include "DungeonRTS/DungeonGrid.h"
+
+DEFINE_LOG_CATEGORY(DevKitDungeon);
+
+void FDungeonGrid::Initialize(int32 InWidth, int32 InHeight, int32 InLayers, float InCellSize, const FVector2D& InOrigin, int32 InChunkSize)
+{
+	Width = FMath::Max(1, InWidth);
+	Height = FMath::Max(1, InHeight);
+	Layers = FMath::Max(1, InLayers);
+	ChunkSize = FMath::Max(1, InChunkSize);
+	CellSize = FMath::Max(10.f, InCellSize);
+	Origin = InOrigin;
+
+	ChunkCountX = FMath::DivideAndRoundUp(Width, ChunkSize);
+	ChunkCountY = FMath::DivideAndRoundUp(Height, ChunkSize);
+
+	GridRevision = 0;
+	NavigationRevision = 0;
+
+	FDungeonGridCell VoidCell;
+	VoidCell.TerrainType = static_cast<uint8>(EDungeonTerrainType::Void);
+	VoidCell.Flags = BaseFlagsForTerrain(EDungeonTerrainType::Void);
+	Cells.Init(VoidCell, Width * Height * Layers);
+
+	Chunks.Reset();
+	Chunks.SetNum(ChunkCountX * ChunkCountY);
+	PendingChangedCells.Reset();
+	MarkAllChunksVisualDirty();
+}
+
+const FDungeonGridCell* FDungeonGrid::FindCell(const FIntPoint& Cell) const
+{
+	return IsInBounds(Cell) ? &Cells[ToIndex(Cell)] : nullptr;
+}
+
+FVector2f FDungeonGrid::CellCenter(const FIntPoint& Cell) const
+{
+	return FVector2f(
+		static_cast<float>(Origin.X + (Cell.X + 0.5) * CellSize),
+		static_cast<float>(Origin.Y + (Cell.Y + 0.5) * CellSize));
+}
+
+FVector2f FDungeonGrid::CellMin(const FIntPoint& Cell) const
+{
+	return FVector2f(
+		static_cast<float>(Origin.X + Cell.X * CellSize),
+		static_cast<float>(Origin.Y + Cell.Y * CellSize));
+}
+
+FIntPoint FDungeonGrid::PosToCell(const FVector2f& Pos) const
+{
+	return FIntPoint(
+		FMath::FloorToInt((Pos.X - static_cast<float>(Origin.X)) / CellSize),
+		FMath::FloorToInt((Pos.Y - static_cast<float>(Origin.Y)) / CellSize));
+}
+
+bool FDungeonGrid::IsWalkable(int32 Index) const
+{
+	const FDungeonGridCell& Cell = Cells[Index];
+	return Cell.HasFlag(EDungeonCellFlags::Walkable) && !Cell.HasFlag(EDungeonCellFlags::BlocksMovement);
+}
+
+bool FDungeonGrid::IsWalkable(const FIntPoint& Cell) const
+{
+	return IsInBounds(Cell) && IsWalkable(ToIndex(Cell));
+}
+
+bool FDungeonGrid::BlocksMovement(int32 Index) const
+{
+	return Cells[Index].HasFlag(EDungeonCellFlags::BlocksMovement);
+}
+
+bool FDungeonGrid::BlocksVision(int32 Index) const
+{
+	return Cells[Index].HasFlag(EDungeonCellFlags::BlocksVision);
+}
+
+bool FDungeonGrid::HasLineOfSight(const FVector2f& From, const FVector2f& To) const
+{
+	FIntPoint Cell = PosToCell(From);
+	const FIntPoint EndCell = PosToCell(To);
+	if (Cell == EndCell)
+	{
+		return true;
+	}
+
+	const FVector2f Delta = To - From;
+	const int32 StepX = Delta.X > 0.f ? 1 : -1;
+	const int32 StepY = Delta.Y > 0.f ? 1 : -1;
+
+	const float LocalX = From.X - static_cast<float>(Origin.X);
+	const float LocalY = From.Y - static_cast<float>(Origin.Y);
+
+	float TMaxX = TNumericLimits<float>::Max();
+	float TMaxY = TNumericLimits<float>::Max();
+	float TDeltaX = TNumericLimits<float>::Max();
+	float TDeltaY = TNumericLimits<float>::Max();
+
+	if (!FMath::IsNearlyZero(Delta.X))
+	{
+		const float NextBoundaryX = (Cell.X + (StepX > 0 ? 1 : 0)) * CellSize;
+		TMaxX = (NextBoundaryX - LocalX) / Delta.X;
+		TDeltaX = CellSize / FMath::Abs(Delta.X);
+	}
+	if (!FMath::IsNearlyZero(Delta.Y))
+	{
+		const float NextBoundaryY = (Cell.Y + (StepY > 0 ? 1 : 0)) * CellSize;
+		TMaxY = (NextBoundaryY - LocalY) / Delta.Y;
+		TDeltaY = CellSize / FMath::Abs(Delta.Y);
+	}
+
+	const int32 MaxSteps = FMath::Abs(EndCell.X - Cell.X) + FMath::Abs(EndCell.Y - Cell.Y) + 2;
+	for (int32 Step = 0; Step < MaxSteps; ++Step)
+	{
+		if (TMaxX < TMaxY)
+		{
+			Cell.X += StepX;
+			TMaxX += TDeltaX;
+		}
+		else
+		{
+			Cell.Y += StepY;
+			TMaxY += TDeltaY;
+		}
+
+		if (Cell == EndCell)
+		{
+			return true;
+		}
+		if (!IsInBounds(Cell) || BlocksVision(ToIndex(Cell)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool FDungeonGrid::SetTerrain(const FIntPoint& Cell, EDungeonTerrainType Type, uint16 Durability)
+{
+	if (!IsInBounds(Cell))
+	{
+		return false;
+	}
+
+	const int32 Index = ToIndex(Cell);
+	FDungeonGridCell& Target = Cells[Index];
+	if (Target.StructureID != INDEX_NONE)
+	{
+		return false;
+	}
+
+	const uint8 NewType = static_cast<uint8>(Type);
+	if (Target.TerrainType == NewType && Target.TerrainDurability == Durability)
+	{
+		return true;
+	}
+
+	Target.TerrainType = NewType;
+	Target.TerrainDurability = Durability;
+	Target.BaseMovementCost = BaseMoveCostForTerrain(Type);
+	Target.Flags = BaseFlagsForTerrain(Type) | (Target.Flags & MetaFlagMask);
+	MarkCellChanged(Index, true);
+	return true;
+}
+
+bool FDungeonGrid::SetStructure(const FIntPoint& Cell, int32 StructureID, EDungeonCellFlags AddFlags)
+{
+	if (!IsInBounds(Cell))
+	{
+		return false;
+	}
+
+	const int32 Index = ToIndex(Cell);
+	FDungeonGridCell& Target = Cells[Index];
+	if (Target.StructureID != INDEX_NONE)
+	{
+		return false;
+	}
+
+	const uint16 OldFlags = Target.Flags;
+	Target.StructureID = StructureID;
+	Target.Flags |= static_cast<uint16>(AddFlags);
+
+	const uint16 NavMask = static_cast<uint16>(EDungeonCellFlags::Walkable | EDungeonCellFlags::BlocksMovement | EDungeonCellFlags::Destructible | EDungeonCellFlags::HasTrap);
+	MarkCellChanged(Index, ((OldFlags ^ Target.Flags) & NavMask) != 0);
+	return true;
+}
+
+bool FDungeonGrid::ClearStructure(const FIntPoint& Cell)
+{
+	if (!IsInBounds(Cell))
+	{
+		return false;
+	}
+
+	const int32 Index = ToIndex(Cell);
+	FDungeonGridCell& Target = Cells[Index];
+	if (Target.StructureID == INDEX_NONE)
+	{
+		return false;
+	}
+
+	const uint16 OldFlags = Target.Flags;
+	Target.StructureID = INDEX_NONE;
+	Target.Flags = BaseFlagsForTerrain(Target.GetTerrain()) | (OldFlags & MetaFlagMask);
+
+	const uint16 NavMask = static_cast<uint16>(EDungeonCellFlags::Walkable | EDungeonCellFlags::BlocksMovement | EDungeonCellFlags::Destructible | EDungeonCellFlags::HasTrap);
+	MarkCellChanged(Index, ((OldFlags ^ Target.Flags) & NavMask) != 0);
+	return true;
+}
+
+void FDungeonGrid::SetMetaFlag(const FIntPoint& Cell, EDungeonCellFlags Flag, bool bSet)
+{
+	if (!IsInBounds(Cell) || (static_cast<uint16>(Flag) & MetaFlagMask) == 0)
+	{
+		return;
+	}
+
+	FDungeonGridCell& Target = Cells[ToIndex(Cell)];
+	if (bSet)
+	{
+		Target.Flags |= static_cast<uint16>(Flag);
+	}
+	else
+	{
+		Target.Flags &= ~static_cast<uint16>(Flag);
+	}
+}
+
+void FDungeonGrid::SetOwner(const FIntPoint& Cell, uint8 OwnerID)
+{
+	if (IsInBounds(Cell))
+	{
+		Cells[ToIndex(Cell)].OwnerID = OwnerID;
+	}
+}
+
+void FDungeonGrid::InvalidateNavigation(const FIntPoint& Cell)
+{
+	if (IsInBounds(Cell))
+	{
+		MarkCellChanged(ToIndex(Cell), true);
+	}
+}
+
+int32 FDungeonGrid::GetChunkIndexForCell(const FIntPoint& Cell) const
+{
+	return (Cell.X / ChunkSize) + (Cell.Y / ChunkSize) * ChunkCountX;
+}
+
+void FDungeonGrid::GetChunkCellRange(int32 ChunkIndex, FIntPoint& OutMin, FIntPoint& OutMaxExclusive) const
+{
+	const int32 ChunkX = ChunkIndex % ChunkCountX;
+	const int32 ChunkY = ChunkIndex / ChunkCountX;
+	OutMin = FIntPoint(ChunkX * ChunkSize, ChunkY * ChunkSize);
+	OutMaxExclusive = FIntPoint(FMath::Min(Width, OutMin.X + ChunkSize), FMath::Min(Height, OutMin.Y + ChunkSize));
+}
+
+void FDungeonGrid::ConsumeDirtyVisualChunks(TArray<int32>& OutChunks)
+{
+	for (int32 ChunkIndex = 0; ChunkIndex < Chunks.Num(); ++ChunkIndex)
+	{
+		if (Chunks[ChunkIndex].bVisualDirty)
+		{
+			Chunks[ChunkIndex].bVisualDirty = false;
+			OutChunks.Add(ChunkIndex);
+		}
+	}
+}
+
+void FDungeonGrid::MarkAllChunksVisualDirty()
+{
+	for (FDungeonChunk& Chunk : Chunks)
+	{
+		Chunk.bVisualDirty = true;
+		++Chunk.VisualRevision;
+	}
+}
+
+void FDungeonGrid::DrainChangedCells(TArray<int32>& OutCells)
+{
+	OutCells.Append(PendingChangedCells);
+	PendingChangedCells.Reset();
+}
+
+void FDungeonGrid::MarkCellChanged(int32 Index, bool bNavigationRelevant)
+{
+	++GridRevision;
+	PendingChangedCells.Add(Index);
+
+	const FIntPoint Cell = ToPoint(Index);
+	const int32 OwnChunk = GetChunkIndexForCell(Cell);
+	Chunks[OwnChunk].OccupancyRevision = GridRevision;
+
+	if (bNavigationRelevant)
+	{
+		++NavigationRevision;
+		Chunks[OwnChunk].NavigationRevision = NavigationRevision;
+		Chunks[OwnChunk].bNavigationDirty = true;
+	}
+
+	// Wall culling looks at neighbours, so a change on a chunk border dirties the adjacent chunks too.
+	int32 Touched[4];
+	int32 TouchedCount = 0;
+	for (int32 DY = -1; DY <= 1; ++DY)
+	{
+		for (int32 DX = -1; DX <= 1; ++DX)
+		{
+			const FIntPoint Neighbor(Cell.X + DX, Cell.Y + DY);
+			if (!IsInBounds(Neighbor))
+			{
+				continue;
+			}
+
+			const int32 ChunkIndex = GetChunkIndexForCell(Neighbor);
+			bool bAlreadyTouched = false;
+			for (int32 I = 0; I < TouchedCount; ++I)
+			{
+				if (Touched[I] == ChunkIndex)
+				{
+					bAlreadyTouched = true;
+					break;
+				}
+			}
+			if (bAlreadyTouched || TouchedCount >= 4)
+			{
+				continue;
+			}
+
+			Touched[TouchedCount++] = ChunkIndex;
+			Chunks[ChunkIndex].bVisualDirty = true;
+			++Chunks[ChunkIndex].VisualRevision;
+		}
+	}
+}
+
+uint16 FDungeonGrid::BaseFlagsForTerrain(EDungeonTerrainType Type)
+{
+	switch (Type)
+	{
+	case EDungeonTerrainType::SolidRock:
+		return static_cast<uint16>(EDungeonCellFlags::Diggable | EDungeonCellFlags::BlocksMovement | EDungeonCellFlags::BlocksVision);
+	case EDungeonTerrainType::ReinforcedRock:
+		return static_cast<uint16>(EDungeonCellFlags::BlocksMovement | EDungeonCellFlags::BlocksVision);
+	case EDungeonTerrainType::DirtFloor:
+	case EDungeonTerrainType::StoneFloor:
+		return static_cast<uint16>(EDungeonCellFlags::Walkable | EDungeonCellFlags::Buildable);
+	case EDungeonTerrainType::Bridge:
+	case EDungeonTerrainType::Ramp:
+		return static_cast<uint16>(EDungeonCellFlags::Walkable);
+	case EDungeonTerrainType::Water:
+	case EDungeonTerrainType::Lava:
+	case EDungeonTerrainType::Void:
+	default:
+		return static_cast<uint16>(EDungeonCellFlags::BlocksMovement);
+	}
+}
+
+uint16 FDungeonGrid::BaseMoveCostForTerrain(EDungeonTerrainType Type)
+{
+	switch (Type)
+	{
+	case EDungeonTerrainType::StoneFloor:
+		return 90;
+	case EDungeonTerrainType::Ramp:
+		return 120;
+	default:
+		return 100;
+	}
+}

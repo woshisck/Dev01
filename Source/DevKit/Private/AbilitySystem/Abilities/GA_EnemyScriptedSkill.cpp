@@ -64,7 +64,7 @@ TSubclassOf<UGA_EnemyScriptedSkill> UGA_EnemyScriptedSkill::GetClassForSlot(cons
 
 	for (const TSubclassOf<UGA_EnemyScriptedSkill>& SlotClass : SlotClasses)
 	{
-		if (SlotClass->GetDefaultObject<UGA_EnemyScriptedSkill>()->AbilityTags.HasTagExact(SlotTag))
+		if (SlotClass->GetDefaultObject<UGA_EnemyScriptedSkill>()->GetAssetTags().HasTagExact(SlotTag))
 		{
 			return SlotClass;
 		}
@@ -665,20 +665,20 @@ void UGA_EnemyScriptedSkill::ReleaseMontageTask()
 
 UGA_EnemyScriptedSkill1::UGA_EnemyScriptedSkill1()
 {
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill1"))));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill1"))));
 }
 
 UGA_EnemyScriptedSkill2::UGA_EnemyScriptedSkill2()
 {
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill2"))));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill2"))));
 }
 
 UGA_EnemyScriptedSkill3::UGA_EnemyScriptedSkill3()
 {
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill3"))));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill3"))));
 }
 
 UGA_EnemyScriptedSkill4::UGA_EnemyScriptedSkill4()
 {
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill4"))));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(FName(TEXT("Enemy.Skill.Skill4"))));
 }

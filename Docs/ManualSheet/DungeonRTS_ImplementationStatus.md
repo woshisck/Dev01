@@ -1,0 +1,142 @@
+# Dungeon RTS — Implementation Status
+
+| Field | Value |
+|---|---|
+| Scope | Vertical slice of `Manual_DungeonRTS.md`, roadmap phases 0–5 plus basic economy and RPG persistence |
+| Audience | Programmers, then designers tuning waves and units |
+| Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
+| Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
+| Status | **Written but never compiled or run.** Expect a round of compile fixes and tuning. |
+| Last updated | 2026-12-23 |
+
+## 1. How to launch
+
+No map or asset is required. The dungeon is generated and rendered at runtime from engine basic shapes.
+
+| Method | Steps |
+|---|---|
+| Console / PIE URL | Open any map with `?game=/Script/DevKit.DungeonGameMode` |
+| World setting | Set the map's **GameMode Override** to `DungeonGameMode` |
+
+Tunables live in **Project Settings > Game > Dungeon RTS** (`FDungeonSimSettings`): grid size, economy, wall health, wave sizes, `WavesToWin`, `bInstantConstruction` (skip workers while prototyping).
+Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets are listed in the same settings page.
+
+## 2. Controls
+
+| Input | Action |
+|---|---|
+| Arrow keys / screen edge / mouse wheel | Pan / pan / zoom |
+| Left click, drag | Select, box select (Shift adds) |
+| Ctrl+0–9 / 0–9 | Save / recall control group |
+| Right click | Move, or attack an enemy under the cursor (Shift queues) |
+| A, P | Armed attack-move, armed patrol (then left click the destination) |
+| H, S, X | Hold position, stop, retreat to lair |
+| D, W, E, T | Dig, wall, reinforced wall, trap (left drag a rectangle) |
+| R, C | Remove structure, cancel designation |
+| F1, F2, F3 | Recruit goblin warrior, goblin archer, goblin worker |
+| Space, Tab | Pause, cycle speed 1x/2x/3x |
+| F10 | Debug statistics and path overlay |
+| F | Jump the camera to the next living hero (press again to cycle) |
+| Home | Jump the camera to the lair |
+| F5 / Shift+F5 | Beta test: spawn a hero Knight / Human Archer at the cursor, free |
+| F6 | Beta test: start the next wave now |
+| Enter | Restart after victory or defeat |
+| Esc | Leave the current build mode |
+
+Input is polled from raw keys, so no Input Mapping Context assets are needed.
+If a CommonUI root widget is active in the viewport it may swallow keys; this mode does not create one.
+
+## 3. Architecture
+
+```
+Presentation   UDungeonPresentationSubsystem   chunked ISM geometry, pooled unit ISMs, interpolation
+               ADungeonHUD / ADungeonPlayerController / ADungeonCameraPawn
+Gameplay       ADungeonGameMode               start, restart, camera framing
+               UDungeonSimulationSubsystem    owns the sim, fixed-step tick, event delegate
+Simulation     FDungeonSimulation (plain C++) 20 Hz step, 15 ordered phases (manual 16.3)
+               FDungeonNavigation             A*, flow fields, request queue, path pool
+               FDungeonUnitStorage            SoA + generational handles
+               FDungeonCharacterManager       persistent monster identity, XP, levels
+Data           FDungeonGrid                   flat cells, chunks, grid + navigation revisions
+               FDungeonStructureStore         walls, traps, relic, treasure
+               UDungeonSettings / UDungeonUnitDefinition
+```
+
+Rules the slice keeps:
+
+| Rule | Where |
+|---|---|
+| The simulation never touches UObjects or actors, so it runs headless in tests | `FDungeonSimulation` |
+| Input only produces `FDungeonCommand`; the sim validates and executes it at the start of a step | `ADungeonPlayerController` |
+| Presentation never writes back into the simulation | `UDungeonPresentationSubsystem` |
+| Terrain and structure are separate; terrain cannot change under a structure | `FDungeonGrid::SetTerrain` |
+| Unit handles carry a generation; stale handles are dropped at command time | `FUnitHandle` |
+| Subsystems stay dormant until `StartSimulation`, so other maps pay nothing | `IsTickable` overrides |
+
+Units are rendered as one instanced component per unit definition. Dungeon geometry is one instanced component per chunk per layer, rebuilt only when the grid marks the chunk dirty.
+
+## 4. Manual coverage
+
+| Manual area | Roadmap phase | Status |
+|---|---|---|
+| Grid, chunks, revisions, controlled mutation | 1 | Built |
+| Chunked instanced rendering, camera, selection | 1–2 | Built (placeholder shapes) |
+| Unit storage, handles, spatial buckets | 2 | Built |
+| A*, flow fields, siege-aware costs, path queue | 3 | Built |
+| Orders, queued orders, formation, utility AI with hysteresis | 4 | Built |
+| Melee and ranged combat, projectiles, armor, death, XP | 5 | Built |
+| Traps (hidden until fired, then penalised in routing) | 5 | Built |
+| Digging, building, worker task manager with reservations | 5–6 | Built |
+| Economy (stone from digging, gold from kills, recruit cost) | 6 | Built, global stockpile only |
+| Adventurer parties (relic / treasure / retreat by greed), waves, win and loss | 5–7 | Built |
+| Character persistence (name, level, XP, kills) | 8 | In-memory only |
+| Debug overlay (manual 23.3) | 1 | Built (counts, step timings, revisions) |
+| Save and load | 9 | **Not built** |
+| Multiplayer | 10 | **Not built** |
+| GPU vertex animation, dungeon lighting texture, LOD tiers | 7 | Not built |
+| Needs (hunger, fatigue, happiness, loyalty), relationships, equipment, traits | 8 | Not built |
+| Character inspection screen | 8 | Not built (selection card shows the basics) |
+| Influence maps | 6 | Not built |
+| Resource transport and storage | 6 | Not built |
+| Repair tasks, doors, multiple layers, corpses, congestion cost | 6–7 | Not built |
+| Benchmark maps and scenarios | 10 | Not built |
+
+## 5. Deviations from the manual
+
+| Manual | Slice | Reason |
+|---|---|---|
+| Enhanced Input assets | Raw key polling | No asset creation was possible, and the mode must work on any map |
+| Authored art and materials | Engine `BasicShapes` with tinted dynamic materials | Same |
+| Authored map | Generated starter dungeon (`FDungeonGenerator`) | Same |
+| Resources carried to storage | Credited globally on mining and kills | Transport is out of scope for the slice |
+| Class names | `Dungeon*` prefix, not the project's `Yog*` | Follows the manual; keeps the mode separable from the roguelike code |
+
+## 6. Tests
+
+`Private/Tests/DungeonTests.cpp`, run from Session Frontend > Automation, filter `DevKit.Dungeon`.
+
+| Test | Covers |
+|---|---|
+| `Grid.IndexConversionAndBounds` | Index round trip, invalid cells |
+| `Grid.RevisionsTrackChanges` | Revision bumps, dirty chunk reporting |
+| `Structures.PlacementValidationAndRemoval` | Placement rules, navigation invalidation |
+| `Units.StaleHandlesAreRejectedAfterSlotReuse` | Generational handles |
+| `Navigation.PathsAvoidSolidRock` | A* around an obstacle, sealed map |
+| `Navigation.SiegeUnitsBreachWhenFasterThanTheDetour` | Breach versus detour per profile |
+| `Tasks.CancelReleasesClaimsAndReservations` | Claim and reservation cleanup |
+| `Orders.NewPlayerOrderReplacesCurrentOrder` | Order interruption, stale handles in commands |
+| `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
+| `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
+| `Waves.FirstWaveFightsTheStarterMinions` | Full starter dungeon: wave spawns at the entrance, fights the starter minions, and resolves (cleared or relic lost) within 300 s |
+| `Waves.UndefendedRelicIsReachedAndHit` | Starter dungeon with no minions: heroes path from the entrance to the relic and damage it |
+
+The combat and wave tests print a summary line (kills, damage events, peak heroes) through `AddInfo`; read it in the automation report.
+
+Not covered: flow-field behaviour in isolation, saving, balance (the wave test only asserts that the wave resolves, not who wins).
+
+## 7. First things to check after compiling
+
+1. `Cube`, `Cylinder` and `Sphere` load from `/Engine/BasicShapes/`, and the `Color` parameter on `BasicShapeMaterial` tints them. If the dungeon is white, that parameter name is the suspect.
+2. Camera framing: pitch -58, yaw 90 puts +Y at the top of the screen. The entrance is at the bottom and the relic at the top.
+3. Wave pacing: first wave after 45 s, then 25 s rests. Lower `FirstWaveDelay` while testing.
+4. The siege test depends on wall health 300 and the Light/Heavy breach rates (8 and 45 DPS); retune the test if those change.

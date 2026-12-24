@@ -1592,14 +1592,14 @@ bool FPlayerActionAbilitiesExposeCombatDeckIntentTest::RunTest(const FString& Pa
 		Attack->GetCombatDeckActionType(), ECardRequiredAction::Any);
 	TestEqual(TEXT("Melee attack lets attack cards author starter/catalyst roles"),
 		Attack->GetCombatDeckFlowRole(), ECombatDeckFlowRole::Any);
-	Attack->AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Attack.Combo4"), false));
+	Attack->AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Attack.Combo4"), false));
 	TestFalse(TEXT("Melee attack combo tags no longer promote combat deck cards to finishers"),
 		Attack->IsCombatDeckComboFinisher());
 	const FGameplayTag AttackTag = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Attack"), false);
 	TestTrue(TEXT("Attack combo 1 remains the broad attack entry point"),
-		NewObject<UGA_PlayerAttack_Combo1>()->AbilityTags.HasTagExact(AttackTag));
+		NewObject<UGA_PlayerAttack_Combo1>()->GetAssetTags().HasTagExact(AttackTag));
 	TestFalse(TEXT("Attack combo 2 no longer responds to broad attack input"),
-		NewObject<UGA_PlayerAttack_Combo2>()->AbilityTags.HasTagExact(AttackTag));
+		NewObject<UGA_PlayerAttack_Combo2>()->GetAssetTags().HasTagExact(AttackTag));
 
 	UGA_WeaponSkill* WeaponSkill = NewObject<UGA_WeaponSkill>();
 	TestTrue(TEXT("Weapon skill resolves combat deck cards"),
@@ -1615,9 +1615,9 @@ bool FPlayerActionAbilitiesExposeCombatDeckIntentTest::RunTest(const FString& Pa
 		SharedCooldownTag.IsValid() && WeaponSkill->GetActivationBlockedTags().HasTagExact(SharedCooldownTag));
 	const FGameplayTag WeaponSkillTag = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.WeaponSkill"), false);
 	TestTrue(TEXT("Weapon skill combo 1 remains the broad weapon skill entry point"),
-		NewObject<UGA_WeaponSkill_Combo1>()->AbilityTags.HasTagExact(WeaponSkillTag));
+		NewObject<UGA_WeaponSkill_Combo1>()->GetAssetTags().HasTagExact(WeaponSkillTag));
 	TestFalse(TEXT("Weapon skill combo 2 no longer responds to broad weapon skill input"),
-		NewObject<UGA_WeaponSkill_Combo2>()->AbilityTags.HasTagExact(WeaponSkillTag));
+		NewObject<UGA_WeaponSkill_Combo2>()->GetAssetTags().HasTagExact(WeaponSkillTag));
 
 	const TArray<FGameplayTag> MusketWeaponSkillReleaseTags = UGA_Musket_HeavyAttack::GetReleaseEventTags();
 	const FGameplayTag WeaponSkillReleaseTag = FGameplayTag::RequestGameplayTag(TEXT("GameplayEvent.WeaponSkill.Release"), false);

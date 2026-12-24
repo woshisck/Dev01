@@ -9,10 +9,10 @@
 
 UGA_Musket_SprintAttack::UGA_Musket_SprintAttack()
 {
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Ability.Musket.SprintAtk"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Ability.Musket.SprintAtk"));
     // Attack input shares the ranged attack tag; ActivationRequiredTags selects sprint fire.
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Attack"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Attack"));
     ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
 
     // 必须在冲刺（DashInvincible 标签）中才能激

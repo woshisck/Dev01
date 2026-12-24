@@ -149,8 +149,8 @@ bool FTHSwordWeaponSkillComboStageTest::RunTest(const FString& Parameters)
 		FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill.Combo1"), false);
 	const FGameplayTag Combo2Tag =
 		FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill.Combo2"), false);
-	TestFalse(TEXT("Slot 1 tag is removed before slot 2 montage lookup"), ComboAbility->AbilityTags.HasTagExact(Combo1Tag));
-	TestTrue(TEXT("Slot 2 tag is the sole prepared character combo tag"), ComboAbility->AbilityTags.HasTagExact(Combo2Tag));
+	TestFalse(TEXT("Slot 1 tag is removed before slot 2 montage lookup"), ComboAbility->GetAssetTags().HasTagExact(Combo1Tag));
+	TestTrue(TEXT("Slot 2 tag is the sole prepared character combo tag"), ComboAbility->GetAssetTags().HasTagExact(Combo2Tag));
 
 	ComboAbility->SetCurrentComboSlotForTesting(4);
 	TestFalse(

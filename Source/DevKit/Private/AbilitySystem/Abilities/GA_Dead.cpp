@@ -12,7 +12,7 @@
 UGA_Dead::UGA_Dead(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Action.Dead")));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("Action.Dead")));
     ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.Dead")));
     InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 
@@ -41,7 +41,7 @@ void UGA_Dead::ActivateAbility(
     }
 
     // ---- 读取 AbilityData：蒙太奇 + 消解 GC Tag ----
-    const FGameplayTag LookupTag = AbilityTags.IsEmpty() ? FGameplayTag() : AbilityTags.GetByIndex(0);
+    const FGameplayTag LookupTag = GetAssetTags().IsEmpty() ? FGameplayTag() : GetAssetTags().GetByIndex(0);
     UAnimMontage* DeathMontage = nullptr;
     CachedDissolveTag = FGameplayTag();
 

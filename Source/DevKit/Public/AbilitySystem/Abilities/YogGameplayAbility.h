@@ -134,7 +134,20 @@ public:
 	FGameplayTag GetFirstTagFromContainer(const FGameplayTagContainer& Container);
 	
 	UFUNCTION(BlueprintCallable)
-	FGameplayTagContainer& GetAbilityTags();
+	const FGameplayTagContainer& GetAbilityTags() const;
+
+	/**
+	 * Edit the ability's default asset tags (formerly AbilityTags). Intended for constructors; the engine
+	 * only supports SetAssetTags there. UGA_WeaponSkill_THSwordCombo re-stamps its combo-stage tags per
+	 * activation, which is why a runtime path exists.
+	 */
+	void AddDefaultAssetTag(const FGameplayTag& Tag);
+	void RemoveDefaultAssetTag(const FGameplayTag& Tag);
+
+private:
+	void ApplyAssetTags(const FGameplayTagContainer& NewTags);
+
+public:
 	UFUNCTION(BlueprintCallable)
 	FGameplayTagContainer& GetCancelAbilitiesWithTag();
 	UFUNCTION(BlueprintCallable)

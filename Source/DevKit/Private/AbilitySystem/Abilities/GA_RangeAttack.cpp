@@ -18,8 +18,8 @@ UGA_RangeAttack::UGA_RangeAttack()
 
 	const FGameplayTag AttackTag          = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Attack"));
 	const FGameplayTag CharacterAttackTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.Attack"));
-	AbilityTags.AddTag(CharacterAttackTag);
-	AbilityTags.AddTag(AttackTag);
+	AddDefaultAssetTag(CharacterAttackTag);
+	AddDefaultAssetTag(AttackTag);
 	ActivationOwnedTags.AddTag(CharacterAttackTag);
 	ActivationBlockedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.Dead")));
 	ActivationBlockedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.HitReact")));
@@ -136,13 +136,13 @@ UAnimMontage* UGA_RangeAttack::ResolveAttackMontage(const FGameplayAbilityActorI
 		static const FGameplayTag PreferredTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.Attack"), false);
 
 		FGameplayTag MontageKey;
-		if (PreferredTag.IsValid() && AbilityTags.HasTagExact(PreferredTag))
+		if (PreferredTag.IsValid() && GetAssetTags().HasTagExact(PreferredTag))
 		{
 			MontageKey = PreferredTag;
 		}
 		if (!MontageKey.IsValid())
 		{
-			for (const FGameplayTag& Tag : AbilityTags) { MontageKey = Tag; break; }
+			for (const FGameplayTag& Tag : GetAssetTags()) { MontageKey = Tag; break; }
 		}
 
 		if (MontageKey.IsValid())

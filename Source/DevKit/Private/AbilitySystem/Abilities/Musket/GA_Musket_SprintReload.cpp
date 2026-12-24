@@ -6,10 +6,10 @@
 
 UGA_Musket_SprintReload::UGA_Musket_SprintReload()
 {
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Ability.Musket.SprintReload"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Ability.Musket.SprintReload"));
     // Reload 按键时与 Reload_Single/All 共用同一激Tag，由 ActivationRequiredTags 区分
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Reload"));
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Reload"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Reload"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Reload"));
     ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Reload"));
 
     // 必须在冲刺状态（DashInvincible）中才能激

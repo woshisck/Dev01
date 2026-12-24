@@ -118,8 +118,8 @@ UGA_PlayerDash::UGA_PlayerDash()
 	// make dash fail to cancel attacks or become usable after death.
 	const FGameplayTag DashTag = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Dash"));
 	const FGameplayTag CharacterDashTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Movement.Dash"));
-	AbilityTags.AddTag(CharacterDashTag);
-	AbilityTags.AddTag(DashTag);
+	AddDefaultAssetTag(CharacterDashTag);
+	AddDefaultAssetTag(DashTag);
 	ActivationOwnedTags.AddTag(CharacterDashTag);
 	ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Buff.DashInvincible")));
 	CancelAbilitiesWithTag.AddTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast")));
@@ -187,8 +187,8 @@ void UGA_PlayerDash::PreActivate(
 		if (!Spec.IsActive() || !Spec.Ability) continue;
 		if (Spec.Handle == Handle) continue; // 不取消冲GA 自身
 
-		// AbilityTags public UPROPERTY，可直接访问
-		const FGameplayTagContainer& AbilityOwnedTags = Spec.Ability->AbilityTags;
+		// Asset tags are read through GetAssetTags(); the AbilityTags member is deprecated.
+		const FGameplayTagContainer& AbilityOwnedTags = Spec.Ability->GetAssetTags();
 		if (!AbilityOwnedTags.HasAny(SavedCancelTags)) continue;
 
 		// 豁免：AbilityTags 含保护标

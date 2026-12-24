@@ -491,9 +491,39 @@ FGameplayTag UYogGameplayAbility::GetFirstTagFromContainer(const FGameplayTagCon
 	return *Container.CreateConstIterator();
 }
 
-FGameplayTagContainer& UYogGameplayAbility::GetAbilityTags()
+const FGameplayTagContainer& UYogGameplayAbility::GetAbilityTags() const
 {
-	return this->AbilityTags;
+	return GetAssetTags();
+}
+
+void UYogGameplayAbility::AddDefaultAssetTag(const FGameplayTag& Tag)
+{
+	FGameplayTagContainer Tags = GetAssetTags();
+	Tags.AddTag(Tag);
+	ApplyAssetTags(Tags);
+}
+
+void UYogGameplayAbility::RemoveDefaultAssetTag(const FGameplayTag& Tag)
+{
+	FGameplayTagContainer Tags = GetAssetTags();
+	Tags.RemoveTag(Tag);
+	ApplyAssetTags(Tags);
+}
+
+void UYogGameplayAbility::ApplyAssetTags(const FGameplayTagContainer& NewTags)
+{
+	if (HasAnyFlags(RF_NeedInitialization))
+	{
+		SetAssetTags(NewTags);
+		return;
+	}
+
+	// SetAssetTags is construction-only and asserts afterwards. The only runtime caller is the stage-based
+	// weapon skill combo, which swaps its stage tag on the instance before activation. This is the single
+	// place that still touches the deprecated member; replace it when that ability moves to DynamicAbilityTags.
+	PRAGMA_DISABLE_DEPRECATION_WARNINGS
+	AbilityTags = NewTags;
+	PRAGMA_ENABLE_DEPRECATION_WARNINGS
 }
 
 FGameplayTagContainer& UYogGameplayAbility::GetCancelAbilitiesWithTag()

@@ -196,7 +196,7 @@ static bool TryActivateAbilityByExactTagName(UAbilitySystemComponent* ASC, const
 	TArray<FGameplayAbilitySpecHandle> MatchingHandles;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
 	{
-		if (Spec.Ability && Spec.Ability->AbilityTags.HasTagExact(Tag))
+		if (Spec.Ability && Spec.Ability->GetAssetTags().HasTagExact(Tag))
 		{
 			MatchingHandles.Add(Spec.Handle);
 		}
@@ -226,7 +226,7 @@ static bool HasComboAbilityTag(const UGameplayAbility* Ability)
 		return false;
 	}
 
-	for (const FGameplayTag& AbilityTag : Ability->AbilityTags)
+	for (const FGameplayTag& AbilityTag : Ability->GetAssetTags())
 	{
 		if (AbilityTag.IsValid() && AbilityTag.ToString().Contains(TEXT(".Combo")))
 		{
@@ -258,8 +258,8 @@ static UGA_MeleeAttack* FindActiveBroadAttackInstance(UAbilitySystemComponent* A
 		}
 
 		const bool bAttackSpec =
-			(CharacterAttackTag.IsValid() && Spec.Ability->AbilityTags.HasTagExact(CharacterAttackTag))
-			|| (LegacyAttackTag.IsValid() && Spec.Ability->AbilityTags.HasTagExact(LegacyAttackTag));
+			(CharacterAttackTag.IsValid() && Spec.Ability->GetAssetTags().HasTagExact(CharacterAttackTag))
+			|| (LegacyAttackTag.IsValid() && Spec.Ability->GetAssetTags().HasTagExact(LegacyAttackTag));
 		if (!bAttackSpec)
 		{
 			continue;
@@ -410,8 +410,8 @@ UGA_MeleeAttack::UGA_MeleeAttack()
 	// Runtime guards that should not depend on Blueprint class defaults.
 	const FGameplayTag AttackTag = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.Attack"));
 	const FGameplayTag CharacterAttackTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.Attack"));
-	AbilityTags.AddTag(CharacterAttackTag);
-	AbilityTags.AddTag(AttackTag);
+	AddDefaultAssetTag(CharacterAttackTag);
+	AddDefaultAssetTag(AttackTag);
 	ActivationOwnedTags.AddTag(CharacterAttackTag);
 	ActivationBlockedTags.AddTag(FGameplayTag::RequestGameplayTag("Buff.Dead"));
 	ActivationBlockedTags.AddTag(FGameplayTag::RequestGameplayTag("Buff.HitReact"));
@@ -514,7 +514,7 @@ bool UGA_MeleeAttack::TryActivateBroadAttackComboContinuation(UAbilitySystemComp
 	bool bBroadAttackAbility = false;
 	const FGameplayTag ContinuationTag = ResolveBroadAttackAbilityDataTag(
 		ActiveAbilityData,
-		ActiveAttack->AbilityTags,
+		ActiveAttack->GetAssetTags(),
 		State->LastResolvedComboSlot + 1,
 		ResolvedComboSlot,
 		bBroadAttackAbility);
@@ -1035,7 +1035,7 @@ void UGA_MeleeAttack::ActivateAbility(
 
 	const FGameplayTag BroadAttackComboTag = ResolveBroadAttackAbilityDataTag(
 		ActiveAbilityData,
-		AbilityTags,
+		GetAssetTags(),
 		BroadAttackComboSlot,
 		BroadAttackComboSlot,
 		bBroadAttackAbility);
@@ -1105,7 +1105,7 @@ void UGA_MeleeAttack::ActivateAbility(
 	{
 		for (const FGameplayTag& PreferredTag : PreferredAbilityTags)
 		{
-			if (PreferredTag.IsValid() && AbilityTags.HasTagExact(PreferredTag))
+			if (PreferredTag.IsValid() && GetAssetTags().HasTagExact(PreferredTag))
 			{
 				FirstTag = PreferredTag;
 				const FString TagText = PreferredTag.ToString();
@@ -1132,7 +1132,7 @@ void UGA_MeleeAttack::ActivateAbility(
 	}
 	if (!FirstTag.IsValid())
 	{
-		for (const FGameplayTag& Tag : AbilityTags) { FirstTag = Tag; break; }
+		for (const FGameplayTag& Tag : GetAssetTags()) { FirstTag = Tag; break; }
 	}
 
 	UAnimMontage* Montage = (CD && CD->AbilityData && FirstTag.IsValid())

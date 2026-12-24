@@ -46,6 +46,7 @@ Docs/BuildMode/
 | --- | --- |
 | Ark Workshop V1 — milestones mapping the V1 gameplay design onto the building mode (P0, M0-M4), gap analysis, early decisions | [V1_UE_DevelopmentPlan](Plans/V1_UE_DevelopmentPlan.md) |
 | V1 module cases — a short case (player scenario, rules, done-when, packages, current UE state) for each of the 26 V1 modules, plus build order | [V1_ModuleCases](Plans/V1_ModuleCases.md) |
+| SYS-01 currency build plan — 21 features with phase and package, rules the wallet must enforce, 6-step plan with checkboxes and the design's test numbers | [SYS01_Currency_BuildPlan](Plans/SYS01_Currency_BuildPlan.md) |
 | Trading future work — AI-managed stock / prices / cash, stall, offering and quest-demand kinds, fees and haggling | [Trade_FuturePlan](Plans/Trade_FuturePlan.md) |
 
 | Journey | Record |

@@ -6,11 +6,11 @@
 UGA_WeaponSkill::UGA_WeaponSkill(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Ability.Player.WeaponSkill")));
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill")));
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill.Combo1")));
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.WeaponSkill")));
-	AbilityTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.WeaponSkill.Combo1")));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("Ability.Player.WeaponSkill")));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill")));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill.Combo1")));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.WeaponSkill")));
+	AddDefaultAssetTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast.WeaponSkill.Combo1")));
 	ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill")));
 	ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.WeaponSkill.Combo1")));
 	const FGameplayTag SharedSkillCooldownTag = FGameplayTag::RequestGameplayTag(TEXT("PlayerState.Cooldown.SkillShared"), false);
@@ -61,15 +61,15 @@ void UGA_WeaponSkill::ConfigureWeaponSkillComboTag(const TCHAR* ComboTagName)
 			FName(*FString::Printf(TEXT("Character.State.Skill.WeaponSkill.Combo%d"), ComboSlot)));
 		const FGameplayTag ExistingLegacyComboTag = FGameplayTag::RequestGameplayTag(
 			FName(*FString::Printf(TEXT("PlayerState.AbilityCast.WeaponSkill.Combo%d"), ComboSlot)));
-		AbilityTags.RemoveTag(ExistingCharacterComboTag);
-		AbilityTags.RemoveTag(ExistingLegacyComboTag);
+		RemoveDefaultAssetTag(ExistingCharacterComboTag);
+		RemoveDefaultAssetTag(ExistingLegacyComboTag);
 		ActivationOwnedTags.RemoveTag(ExistingCharacterComboTag);
 		ActivationOwnedTags.RemoveTag(ExistingLegacyComboTag);
 	}
 	if (bIsCombo1)
 	{
-		AbilityTags.AddTag(CharacterBroadTag);
-		AbilityTags.AddTag(BroadTag);
+		AddDefaultAssetTag(CharacterBroadTag);
+		AddDefaultAssetTag(BroadTag);
 		ActivationOwnedTags.AddTag(CharacterBroadTag);
 		if (SharedSkillCooldownTag.IsValid())
 		{
@@ -79,8 +79,8 @@ void UGA_WeaponSkill::ConfigureWeaponSkillComboTag(const TCHAR* ComboTagName)
 	}
 	else
 	{
-		AbilityTags.RemoveTag(CharacterBroadTag);
-		AbilityTags.RemoveTag(BroadTag);
+		RemoveDefaultAssetTag(CharacterBroadTag);
+		RemoveDefaultAssetTag(BroadTag);
 		ActivationOwnedTags.RemoveTag(CharacterBroadTag);
 		ActivationOwnedTags.RemoveTag(BroadTag);
 		if (SharedSkillCooldownTag.IsValid())
@@ -89,8 +89,8 @@ void UGA_WeaponSkill::ConfigureWeaponSkillComboTag(const TCHAR* ComboTagName)
 		}
 		bStartsSharedSkillCooldown = false;
 	}
-	AbilityTags.AddTag(CharacterComboTag);
-	AbilityTags.AddTag(ComboTag);
+	AddDefaultAssetTag(CharacterComboTag);
+	AddDefaultAssetTag(ComboTag);
 	ActivationOwnedTags.AddTag(CharacterComboTag);
 }
 

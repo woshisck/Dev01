@@ -1,0 +1,635 @@
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "Misc/AutomationTest.h"
+
+#include "DungeonRTS/DungeonGenerator.h"
+#include "DungeonRTS/DungeonGrid.h"
+#include "DungeonRTS/DungeonNavigation.h"
+#include "DungeonRTS/DungeonSimulation.h"
+#include "DungeonRTS/DungeonUnitDefinition.h"
+
+/** Headless simulation over an open dirt-floor grid. No world, no subsystems. */
+struct FDungeonTestWorld
+{
+	FDungeonGrid Grid;
+	TUniquePtr<FDungeonSimulation> Sim;
+
+	FDungeonTestWorld(int32 Width, int32 Height)
+	{
+		FDungeonSimSettings Settings;
+		Settings.GridWidth = Width;
+		Settings.GridHeight = Height;
+		Settings.FirstWaveDelay = 1.0e6f;
+
+		Grid.Initialize(Width, Height, 1, Settings.CellSize, FVector2D::ZeroVector, Settings.ChunkSize);
+
+		TArray<FDungeonUnitDefData> Definitions;
+		UDungeonUnitDefinition::BuildDefaultDefinitions(Definitions);
+
+		Sim = MakeUnique<FDungeonSimulation>(Grid);
+		Sim->Initialize(Settings, Definitions);
+
+		for (int32 Y = 0; Y < Height; ++Y)
+		{
+			for (int32 X = 0; X < Width; ++X)
+			{
+				Grid.SetTerrain(FIntPoint(X, Y), EDungeonTerrainType::DirtFloor, 0);
+			}
+		}
+	}
+
+	void StepFor(int32 Steps)
+	{
+		for (int32 Index = 0; Index < Steps; ++Index)
+		{
+			Sim->Step();
+		}
+	}
+};
+
+/** Headless simulation over the generated starter dungeon, with the first wave timed by the caller. */
+struct FDungeonGeneratedWorld
+{
+	FDungeonGrid Grid;
+	TUniquePtr<FDungeonSimulation> Sim;
+
+	explicit FDungeonGeneratedWorld(float FirstWaveDelay)
+	{
+		FDungeonSimSettings Settings;
+		Settings.GridWidth = FMath::Max(Settings.GridWidth, FDungeonGenerator::MinWidth);
+		Settings.GridHeight = FMath::Max(Settings.GridHeight, FDungeonGenerator::MinHeight);
+		Settings.FirstWaveDelay = FirstWaveDelay;
+
+		Grid.Initialize(Settings.GridWidth, Settings.GridHeight, 1, Settings.CellSize, FVector2D::ZeroVector, Settings.ChunkSize);
+
+		TArray<FDungeonUnitDefData> Definitions;
+		UDungeonUnitDefinition::BuildDefaultDefinitions(Definitions);
+
+		Sim = MakeUnique<FDungeonSimulation>(Grid);
+		Sim->Initialize(Settings, Definitions);
+		FDungeonGenerator::GenerateStarterDungeon(*Sim);
+	}
+};
+
+/** Running totals of simulation events, so a long run can be asserted on after the fact. */
+struct FDungeonEventTally
+{
+	int32 Damaged = 0;
+	int32 MonsterDeaths = 0;
+	int32 AdventurerDeaths = 0;
+	int32 WavesStarted = 0;
+	int32 WavesCleared = 0;
+	int32 RelicHits = 0;
+	int32 GameLost = 0;
+
+	void Collect(FDungeonSimulation& Sim)
+	{
+		TArray<FDungeonEvent> Events;
+		Sim.DrainEvents(Events);
+		for (const FDungeonEvent& Event : Events)
+		{
+			switch (Event.Type)
+			{
+			case EDungeonEventType::UnitDamaged:
+				++Damaged;
+				break;
+			case EDungeonEventType::UnitDied:
+			{
+				const FDungeonUnitDefData* Def = Sim.GetDefinition(Event.Param);
+				if (Def && Def->Faction == EDungeonFaction::Adventurer)
+				{
+					++AdventurerDeaths;
+				}
+				else
+				{
+					++MonsterDeaths;
+				}
+				break;
+			}
+			case EDungeonEventType::WaveStarted:
+				++WavesStarted;
+				break;
+			case EDungeonEventType::WaveCleared:
+				++WavesCleared;
+				break;
+			case EDungeonEventType::RelicDamaged:
+				++RelicHits;
+				break;
+			case EDungeonEventType::GameLost:
+				++GameLost;
+				break;
+			default:
+				break;
+			}
+		}
+	}
+};
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonGridIndexTest,
+	"DevKit.Dungeon.Grid.IndexConversionAndBounds",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonGridIndexTest::RunTest(const FString& Parameters)
+{
+	FDungeonGrid Grid;
+	Grid.Initialize(20, 12, 1, 200.f, FVector2D::ZeroVector, 8);
+
+	for (int32 Y = 0; Y < 12; ++Y)
+	{
+		for (int32 X = 0; X < 20; ++X)
+		{
+			const FIntPoint Cell(X, Y);
+			if (Grid.ToPoint(Grid.ToIndex(Cell)) != Cell)
+			{
+				AddError(FString::Printf(TEXT("Index round trip failed for (%d, %d)"), X, Y));
+				return false;
+			}
+		}
+	}
+
+	TestTrue(TEXT("A corner cell is in bounds"), Grid.IsInBounds(FIntPoint(19, 11)));
+	TestFalse(TEXT("One past the width is out of bounds"), Grid.IsInBounds(FIntPoint(20, 0)));
+	TestFalse(TEXT("Negative coordinates are out of bounds"), Grid.IsInBounds(FIntPoint(-1, 3)));
+	TestTrue(TEXT("FindCell returns null outside the grid"), Grid.FindCell(FIntPoint(0, 12)) == nullptr);
+	TestFalse(TEXT("SetTerrain rejects an invalid cell"), Grid.SetTerrain(FIntPoint(-4, 2), EDungeonTerrainType::DirtFloor, 0));
+	TestFalse(TEXT("An invalid cell is never walkable"), Grid.IsWalkable(FIntPoint(50, 50)));
+
+	const FVector2f Center = Grid.CellCenter(FIntPoint(3, 2));
+	TestTrue(TEXT("PosToCell inverts CellCenter"), Grid.PosToCell(Center) == FIntPoint(3, 2));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonGridRevisionTest,
+	"DevKit.Dungeon.Grid.RevisionsTrackChanges",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonGridRevisionTest::RunTest(const FString& Parameters)
+{
+	FDungeonGrid Grid;
+	Grid.Initialize(16, 16, 1, 200.f, FVector2D::ZeroVector, 8);
+
+	const FIntPoint Cell(4, 4);
+	const uint32 Start = Grid.GetRevision();
+
+	TestTrue(TEXT("Digging a void cell succeeds"), Grid.SetTerrain(Cell, EDungeonTerrainType::DirtFloor, 0));
+	const uint32 AfterChange = Grid.GetRevision();
+	TestTrue(TEXT("A real change bumps the grid revision"), AfterChange > Start);
+
+	TestTrue(TEXT("Setting the same terrain again is accepted"), Grid.SetTerrain(Cell, EDungeonTerrainType::DirtFloor, 0));
+	TestTrue(TEXT("An unchanged cell does not bump the revision"), Grid.GetRevision() == AfterChange);
+
+	TArray<int32> Dirty;
+	Grid.ConsumeDirtyVisualChunks(Dirty);
+	TestTrue(TEXT("The changed chunk is reported dirty"), Dirty.Contains(Grid.GetChunkIndexForCell(Cell)));
+
+	Dirty.Reset();
+	Grid.ConsumeDirtyVisualChunks(Dirty);
+	TestEqual(TEXT("Dirty flags are cleared once consumed"), Dirty.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonStructurePlacementTest,
+	"DevKit.Dungeon.Structures.PlacementValidationAndRemoval",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonStructurePlacementTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+	FString Reason;
+
+	const FIntPoint Floor(5, 5);
+	TestTrue(TEXT("A wall can be placed on open floor"), Sim.CanPlaceStructure(EDungeonStructureType::Wall, Floor, Reason));
+
+	World.Grid.SetTerrain(FIntPoint(8, 8), EDungeonTerrainType::SolidRock, 100);
+	TestFalse(TEXT("A wall cannot be placed in solid rock"), Sim.CanPlaceStructure(EDungeonStructureType::Wall, FIntPoint(8, 8), Reason));
+	TestFalse(TEXT("A wall cannot be placed outside the grid"), Sim.CanPlaceStructure(EDungeonStructureType::Wall, FIntPoint(-1, 0), Reason));
+
+	const int32 WallID = Sim.PlaceStructure(EDungeonStructureType::Wall, Floor);
+	TestTrue(TEXT("Placing a wall returns an ID"), WallID != INDEX_NONE);
+	TestFalse(TEXT("The wall blocks walking through the cell"), World.Grid.IsWalkable(Floor));
+	TestFalse(TEXT("The occupied cell rejects a second structure"), Sim.CanPlaceStructure(EDungeonStructureType::Wall, Floor, Reason));
+	TestFalse(TEXT("Terrain cannot be changed under a structure"), World.Grid.SetTerrain(Floor, EDungeonTerrainType::StoneFloor, 0));
+
+	const uint32 NavBefore = World.Grid.GetNavigationRevision();
+	TestTrue(TEXT("The structure can be removed"), World.Sim->Structures.Destroy(World.Grid, WallID));
+	TestTrue(TEXT("The cell is walkable again"), World.Grid.IsWalkable(Floor));
+	TestTrue(TEXT("Removing a wall invalidates navigation"), World.Grid.GetNavigationRevision() > NavBefore);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonUnitHandleTest,
+	"DevKit.Dungeon.Units.StaleHandlesAreRejectedAfterSlotReuse",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonUnitHandleTest::RunTest(const FString& Parameters)
+{
+	FDungeonUnitStorage Storage;
+
+	const FUnitHandle First = Storage.Allocate();
+	TestTrue(TEXT("A fresh handle is valid"), Storage.IsValid(First));
+	TestFalse(TEXT("A null handle is invalid"), Storage.IsValid(FUnitHandle()));
+
+	TestTrue(TEXT("Releasing a live unit succeeds"), Storage.Release(First));
+	TestFalse(TEXT("The released handle is stale"), Storage.IsValid(First));
+	TestFalse(TEXT("A second release of a stale handle is rejected"), Storage.Release(First));
+
+	const FUnitHandle Second = Storage.Allocate();
+	TestEqual(TEXT("The freed slot is recycled"), Second.Index, First.Index);
+	TestTrue(TEXT("The recycled slot has a newer generation"), Second.Generation != First.Generation);
+	TestTrue(TEXT("The new handle is valid"), Storage.IsValid(Second));
+	TestFalse(TEXT("The old handle stays invalid after reuse"), Storage.IsValid(First));
+	TestEqual(TEXT("Exactly one unit is active"), Storage.GetActiveCount(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonPathAroundObstacleTest,
+	"DevKit.Dungeon.Navigation.PathsAvoidSolidRock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonPathAroundObstacleTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	// A rock curtain with a gap at the top.
+	for (int32 Y = 0; Y < 18; ++Y)
+	{
+		World.Grid.SetTerrain(FIntPoint(12, Y), EDungeonTerrainType::SolidRock, 100);
+	}
+
+	const int32 Start = World.Grid.ToIndex(FIntPoint(4, 2));
+	const int32 Goal = World.Grid.ToIndex(FIntPoint(20, 2));
+
+	FDungeonPath Path;
+	TestTrue(TEXT("A route exists through the gap"), Sim.Navigation.FindPath(Start, Goal, Sim.ProfileMonster, false, Path));
+	if (Path.Steps.Num() == 0)
+	{
+		AddError(TEXT("The path has no steps"));
+		return false;
+	}
+
+	TestEqual(TEXT("The path ends at the goal"), Path.Steps.Last().Cell, Goal);
+
+	bool bUsedGap = false;
+	for (const FDungeonNavStep& Step : Path.Steps)
+	{
+		const FIntPoint Cell = World.Grid.ToPoint(Step.Cell);
+		TestTrue(TEXT("Every step is walkable"), World.Grid.IsWalkable(Cell));
+		bUsedGap |= Cell.Y >= 17;
+	}
+	TestTrue(TEXT("The path goes around the curtain"), bUsedGap);
+
+	// Seal the gap: no profile can cross solid rock.
+	World.Grid.SetTerrain(FIntPoint(12, 18), EDungeonTerrainType::SolidRock, 100);
+	World.Grid.SetTerrain(FIntPoint(12, 19), EDungeonTerrainType::SolidRock, 100);
+	for (int32 Y = 20; Y < 24; ++Y)
+	{
+		World.Grid.SetTerrain(FIntPoint(12, Y), EDungeonTerrainType::SolidRock, 100);
+	}
+	TestFalse(TEXT("A fully sealed map has no route"), Sim.Navigation.FindPath(Start, Goal, Sim.ProfileAdventurerHeavy, false, Path));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonSiegeRouteTest,
+	"DevKit.Dungeon.Navigation.SiegeUnitsBreachWhenFasterThanTheDetour",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonSiegeRouteTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(40, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	// A wall line with one open gap at the top. Heavy breachers should cut through, others should walk around.
+	for (int32 Y = 0; Y < 21; ++Y)
+	{
+		if (Sim.PlaceStructure(EDungeonStructureType::Wall, FIntPoint(20, Y)) == INDEX_NONE)
+		{
+			AddError(TEXT("Could not place the test wall"));
+			return false;
+		}
+	}
+
+	const int32 Start = World.Grid.ToIndex(FIntPoint(10, 1));
+	const int32 Goal = World.Grid.ToIndex(FIntPoint(30, 1));
+
+	const auto CountBreaches = [&](int32 Profile, int32& OutSteps)
+	{
+		FDungeonPath Path;
+		const bool bFound = Sim.Navigation.FindPath(Start, Goal, Profile, false, Path);
+		OutSteps = Path.Steps.Num();
+		int32 Breaches = 0;
+		for (const FDungeonNavStep& Step : Path.Steps)
+		{
+			Breaches += Step.Action == ENavigationAction::BreakWall ? 1 : 0;
+		}
+		return bFound ? Breaches : -1;
+	};
+
+	int32 Steps = 0;
+	TestEqual(TEXT("Monsters cannot breach and take the gap"), CountBreaches(Sim.ProfileMonster, Steps), 0);
+	TestEqual(TEXT("Units without siege damage take the gap"), CountBreaches(Sim.ProfileAdventurerNoBreach, Steps), 0);
+	TestEqual(TEXT("Weak breachers prefer the detour over a long breach"), CountBreaches(Sim.ProfileAdventurerLight, Steps), 0);
+	TestEqual(TEXT("Heavy breachers go through one wall"), CountBreaches(Sim.ProfileAdventurerHeavy, Steps), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonTaskReservationTest,
+	"DevKit.Dungeon.Tasks.CancelReleasesClaimsAndReservations",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonTaskReservationTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	const FIntPoint Rock(10, 10);
+	World.Grid.SetTerrain(Rock, EDungeonTerrainType::SolidRock, 100);
+
+	const int32 WorkerDef = Sim.FindDefinitionIndex(TEXT("Worker"));
+	const FUnitHandle Worker = Sim.SpawnUnit(WorkerDef, World.Grid.CellCenter(FIntPoint(6, 10)), true);
+	if (!Sim.Units.IsValid(Worker))
+	{
+		AddError(TEXT("Could not spawn the worker"));
+		return false;
+	}
+
+	FDungeonCommand Mine;
+	Mine.Type = EDungeonCommandType::Mine;
+	Mine.Cell = Rock;
+	Mine.CellB = Rock;
+	Sim.SubmitCommand(MoveTemp(Mine));
+	World.StepFor(8);
+
+	TestTrue(TEXT("The designated cell is claimed"), World.Grid.GetCell(World.Grid.ToIndex(Rock)).HasFlag(EDungeonCellFlags::Claimed));
+	TestTrue(TEXT("An idle worker took the task"), Sim.Units.Brain[Worker.Index].TaskID != INDEX_NONE);
+
+	FDungeonCommand Cancel;
+	Cancel.Type = EDungeonCommandType::CancelDesignation;
+	Cancel.Cell = Rock;
+	Cancel.CellB = Rock;
+	Sim.SubmitCommand(MoveTemp(Cancel));
+	World.StepFor(1);
+
+	TestFalse(TEXT("The claim is released"), World.Grid.GetCell(World.Grid.ToIndex(Rock)).HasFlag(EDungeonCellFlags::Claimed));
+	TestEqual(TEXT("The worker is free again"), Sim.Units.Brain[Worker.Index].TaskID, static_cast<int32>(INDEX_NONE));
+
+	int32 ReservedCells = 0;
+	for (int32 Index = 0; Index < World.Grid.GetCellCount(); ++Index)
+	{
+		ReservedCells += World.Grid.GetCell(Index).HasFlag(EDungeonCellFlags::Reserved) ? 1 : 0;
+	}
+	TestEqual(TEXT("No standing cell stays reserved"), ReservedCells, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonOrderInterruptionTest,
+	"DevKit.Dungeon.Orders.NewPlayerOrderReplacesCurrentOrder",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonOrderInterruptionTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	const int32 WarriorDef = Sim.FindDefinitionIndex(TEXT("GoblinWarrior"));
+	const FUnitHandle Warrior = Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(3, 3)), true);
+	if (!Sim.Units.IsValid(Warrior))
+	{
+		AddError(TEXT("Could not spawn the warrior"));
+		return false;
+	}
+
+	FDungeonCommand Move;
+	Move.Type = EDungeonCommandType::Move;
+	Move.Cell = FIntPoint(20, 20);
+	Move.Units.Add(Warrior);
+	Sim.SubmitCommand(MoveTemp(Move));
+	World.StepFor(1);
+
+	TestTrue(TEXT("The move order is active"), Sim.Units.Brain[Warrior.Index].OrderType == EUnitOrderType::Move);
+	TestTrue(TEXT("The order came from the player"), Sim.Units.Brain[Warrior.Index].OrderSource == EOrderSource::Player);
+
+	FDungeonCommand Hold;
+	Hold.Type = EDungeonCommandType::HoldPosition;
+	Hold.Units.Add(Warrior);
+	Sim.SubmitCommand(MoveTemp(Hold));
+	World.StepFor(1);
+
+	TestTrue(TEXT("Hold position interrupts the move"), Sim.Units.Brain[Warrior.Index].OrderType == EUnitOrderType::HoldPosition);
+
+	// A stale handle in a command must be ignored without touching the recycled slot.
+	const FUnitHandle Stale = Warrior;
+	Sim.Units.Release(Warrior);
+	const FUnitHandle Replacement = Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(15, 15)), true);
+	TestEqual(TEXT("The slot was recycled"), Replacement.Index, Stale.Index);
+
+	FDungeonCommand StaleMove;
+	StaleMove.Type = EDungeonCommandType::Move;
+	StaleMove.Cell = FIntPoint(5, 5);
+	StaleMove.Units.Add(Stale);
+	Sim.SubmitCommand(MoveTemp(StaleMove));
+	World.StepFor(1);
+
+	TestTrue(TEXT("A stale handle does not order the recycled unit"), Sim.Units.Brain[Replacement.Index].OrderType != EUnitOrderType::Move);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonMinionsVersusHeroTest,
+	"DevKit.Dungeon.Combat.MinionsKillALoneHeroInOpenGround",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonMinionsVersusHeroTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	// The hero marches toward a relic cell on the far side, straight through the minions.
+	Sim.Layout.RelicCell = World.Grid.ToIndex(FIntPoint(22, 12));
+
+	const int32 KnightDef = Sim.FindDefinitionIndex(TEXT("Knight"));
+	const int32 WarriorDef = Sim.FindDefinitionIndex(TEXT("GoblinWarrior"));
+	const FUnitHandle Knight = Sim.SpawnUnit(KnightDef, World.Grid.CellCenter(FIntPoint(3, 12)), false);
+	if (!Sim.Units.IsValid(Knight))
+	{
+		AddError(TEXT("Could not spawn the knight"));
+		return false;
+	}
+
+	TArray<FUnitHandle> Warriors;
+	for (int32 Row = 11; Row <= 13; ++Row)
+	{
+		Warriors.Add(Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(10, Row)), true));
+	}
+
+	FDungeonEventTally Tally;
+	int32 StepsUntilDeath = INDEX_NONE;
+	constexpr int32 MaxSteps = 1200;
+	for (int32 Step = 0; Step < MaxSteps; ++Step)
+	{
+		World.StepFor(1);
+		Tally.Collect(Sim);
+		if (!Sim.Units.IsValid(Knight))
+		{
+			StepsUntilDeath = Step + 1;
+			break;
+		}
+	}
+
+	AddInfo(FString::Printf(TEXT("Hero died after %d steps; damage events %d, minion deaths %d"), StepsUntilDeath, Tally.Damaged, Tally.MonsterDeaths));
+
+	TestTrue(TEXT("The hero was killed within 60 simulated seconds"), StepsUntilDeath != INDEX_NONE);
+	TestTrue(TEXT("Combat produced damage events"), Tally.Damaged > 0);
+	TestEqual(TEXT("The hero death was reported"), Tally.AdventurerDeaths, 1);
+
+	int32 SurvivingMinions = 0;
+	for (const FUnitHandle& Warrior : Warriors)
+	{
+		SurvivingMinions += Sim.Units.IsValid(Warrior) ? 1 : 0;
+	}
+	TestTrue(TEXT("At least one minion survived the fight"), SurvivingMinions > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonFirstWaveTest,
+	"DevKit.Dungeon.Waves.FirstWaveFightsTheStarterMinions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonFirstWaveTest::RunTest(const FString& Parameters)
+{
+	FDungeonGeneratedWorld World(1.f);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	FDungeonEventTally Tally;
+	int32 PeakAdventurers = 0;
+	constexpr int32 MaxSteps = 6000;
+	int32 StepsRun = 0;
+	for (; StepsRun < MaxSteps; ++StepsRun)
+	{
+		World.StepFor(1);
+		Tally.Collect(Sim);
+		PeakAdventurers = FMath::Max(PeakAdventurers, Sim.Stats.ActiveAdventurers);
+		if (Tally.WavesCleared > 0 || Tally.GameLost > 0)
+		{
+			break;
+		}
+	}
+
+	AddInfo(FString::Printf(TEXT("After %d steps: wave started %d, cleared %d, lost %d, peak heroes %d, damage events %d, hero deaths %d, minion deaths %d, relic hits %d"),
+		StepsRun, Tally.WavesStarted, Tally.WavesCleared, Tally.GameLost, PeakAdventurers, Tally.Damaged, Tally.AdventurerDeaths, Tally.MonsterDeaths, Tally.RelicHits));
+
+	TestTrue(TEXT("The first wave started"), Tally.WavesStarted >= 1);
+	TestTrue(TEXT("Heroes were spawned at the entrance"), PeakAdventurers > 0);
+	TestTrue(TEXT("Heroes and minions exchanged damage"), Tally.Damaged > 0);
+	TestTrue(TEXT("Somebody died"), Tally.AdventurerDeaths + Tally.MonsterDeaths > 0);
+	TestTrue(TEXT("The wave resolved: cleared, or the relic fell"), Tally.WavesCleared > 0 || Tally.GameLost > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonUndefendedRelicTest,
+	"DevKit.Dungeon.Waves.UndefendedRelicIsReachedAndHit",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonUndefendedRelicTest::RunTest(const FString& Parameters)
+{
+	FDungeonGeneratedWorld World(1.f);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	// Remove every minion so the heroes' route from the entrance to the relic is the only thing under test.
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (Sim.Units.IsSlotActive(Slot) && Sim.Units.Brain[Slot].Faction == EDungeonFaction::Monster)
+		{
+			Sim.Units.Release(Sim.Units.MakeHandle(Slot));
+		}
+	}
+
+	FDungeonEventTally Tally;
+	constexpr int32 MaxSteps = 6000;
+	int32 StepsRun = 0;
+	for (; StepsRun < MaxSteps && Tally.RelicHits == 0 && Tally.GameLost == 0; ++StepsRun)
+	{
+		World.StepFor(1);
+		Tally.Collect(Sim);
+	}
+
+	AddInfo(FString::Printf(TEXT("After %d steps: wave started %d, relic hits %d, lost %d"), StepsRun, Tally.WavesStarted, Tally.RelicHits, Tally.GameLost));
+
+	TestTrue(TEXT("The wave started"), Tally.WavesStarted >= 1);
+	TestTrue(TEXT("Heroes walked from the entrance to the relic and damaged it"), Tally.RelicHits > 0 || Tally.GameLost > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonDebugCommandsTest,
+	"DevKit.Dungeon.Debug.SpawnHeroAndStartWaveCommands",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonDebugCommandsTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	FDungeonCommand Spawn;
+	Spawn.Type = EDungeonCommandType::DebugSpawn;
+	Spawn.DefinitionID = TEXT("Knight");
+	Spawn.Cell = FIntPoint(8, 8);
+	Sim.SubmitCommand(MoveTemp(Spawn));
+	World.StepFor(1);
+
+	TestEqual(TEXT("The debug spawn created one hero"), Sim.Stats.ActiveAdventurers, 1);
+
+	FDungeonCommand Unknown;
+	Unknown.Type = EDungeonCommandType::DebugSpawn;
+	Unknown.DefinitionID = TEXT("NoSuchUnit");
+	Unknown.Cell = FIntPoint(8, 8);
+	Sim.SubmitCommand(MoveTemp(Unknown));
+	World.StepFor(1);
+	TestEqual(TEXT("An unknown unit id spawns nothing"), Sim.Stats.ActiveUnits, 1);
+
+	FDungeonCommand StartWave;
+	StartWave.Type = EDungeonCommandType::DebugStartWave;
+	Sim.SubmitCommand(MoveTemp(StartWave));
+	World.StepFor(2);
+
+	FDungeonEventTally Tally;
+	Tally.Collect(Sim);
+	TestEqual(TEXT("The wave started without waiting for the countdown"), Tally.WavesStarted, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonExperienceTest,
+	"DevKit.Dungeon.Characters.ExperienceRaisesLevelAndStats",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonExperienceTest::RunTest(const FString& Parameters)
+{
+	TArray<FDungeonUnitDefData> Definitions;
+	UDungeonUnitDefinition::BuildDefaultDefinitions(Definitions);
+
+	FDungeonCharacterManager Characters;
+	FRandomStream Random(7);
+	const int32 Index = Characters.CreateRecord(1, Definitions[1], Random);
+
+	const FMonsterCharacterRecord* Record = Characters.Find(Index);
+	if (!Record)
+	{
+		AddError(TEXT("The character record was not created"));
+		return false;
+	}
+
+	TestEqual(TEXT("New characters start at level 1"), Record->Level, 1);
+	TestFalse(TEXT("The character is given a name"), Record->GivenName.IsEmpty());
+
+	const int32 Needed = FDungeonCharacterManager::ExperienceForNextLevel(1);
+	TestFalse(TEXT("Small experience gains do not level up"), Characters.AddExperience(Index, Needed - 1));
+	TestEqual(TEXT("Still level 1"), Characters.Find(Index)->Level, 1);
+
+	TestTrue(TEXT("Crossing the threshold levels up"), Characters.AddExperience(Index, 1));
+	TestEqual(TEXT("The character reached level 2"), Characters.Find(Index)->Level, 2);
+
+	TestTrue(TEXT("Higher levels grant stronger stats"), FDungeonCharacterManager::LevelMultiplier(2) > FDungeonCharacterManager::LevelMultiplier(1));
+	TestTrue(TEXT("Each level needs more experience"), FDungeonCharacterManager::ExperienceForNextLevel(2) > FDungeonCharacterManager::ExperienceForNextLevel(1));
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS

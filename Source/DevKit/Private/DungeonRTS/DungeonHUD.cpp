@@ -1,0 +1,454 @@
+#include "DungeonRTS/DungeonHUD.h"
+
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "DungeonRTS/DungeonPlayerController.h"
+#include "DungeonRTS/DungeonPresentationSubsystem.h"
+#include "DungeonRTS/DungeonSimulationSubsystem.h"
+
+static const double DungeonLogLifetime = 7.0;
+static const int32 DungeonMaxLogLines = 8;
+
+void ADungeonHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UDungeonSimulationSubsystem* SimSubsystem = GetWorld()->GetSubsystem<UDungeonSimulationSubsystem>())
+	{
+		EventHandle = SimSubsystem->OnDungeonEvent.AddUObject(this, &ADungeonHUD::HandleDungeonEvent);
+	}
+}
+
+void ADungeonHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		if (UDungeonSimulationSubsystem* SimSubsystem = World->GetSubsystem<UDungeonSimulationSubsystem>())
+		{
+			SimSubsystem->OnDungeonEvent.Remove(EventHandle);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void ADungeonHUD::AddLogLine(const FString& Text, const FLinearColor& Color)
+{
+	FLogLine Line;
+	Line.Text = Text;
+	Line.Color = Color;
+	Line.Time = GetWorld()->GetTimeSeconds();
+	LogLines.Add(Line);
+	if (LogLines.Num() > DungeonMaxLogLines)
+	{
+		LogLines.RemoveAt(0);
+	}
+}
+
+void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
+{
+	const UDungeonSimulationSubsystem* SimSubsystem = GetWorld()->GetSubsystem<UDungeonSimulationSubsystem>();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
+
+	switch (Event.Type)
+	{
+	case EDungeonEventType::WaveStarted:
+		AddLogLine(FString::Printf(TEXT("Wave %d: %d adventurers are entering the dungeon"), Event.Param, FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.7f, 0.3f));
+		break;
+	case EDungeonEventType::WaveCleared:
+		AddLogLine(FString::Printf(TEXT("Wave %d cleared"), Event.Param), FLinearColor(0.5f, 1.f, 0.5f));
+		break;
+	case EDungeonEventType::CommandRejected:
+		AddLogLine(Event.Text, FLinearColor(1.f, 0.4f, 0.4f));
+		break;
+	case EDungeonEventType::UnitLevelUp:
+		if (Sim && Sim->Units.IsValid(Event.Unit))
+		{
+			const FMonsterCharacterRecord* Record = Sim->Characters.Find(Sim->Units.Brain[Event.Unit.Index].CharacterIndex);
+			AddLogLine(FString::Printf(TEXT("%s reached level %d"), Record ? *Record->GivenName : TEXT("A monster"), Event.Param), FLinearColor(0.6f, 0.9f, 1.f));
+		}
+		break;
+	case EDungeonEventType::UnitDied:
+		if (Sim && Sim->GetDefinition(Event.Param) && Sim->GetDefinition(Event.Param)->Faction == EDungeonFaction::Monster)
+		{
+			AddLogLine(FString::Printf(TEXT("A %s has died"), *Sim->GetDefinition(Event.Param)->DisplayName), FLinearColor(1.f, 0.5f, 0.5f));
+		}
+		break;
+	case EDungeonEventType::UnitEscaped:
+		if (Event.Value > 0.f)
+		{
+			AddLogLine(FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.6f, 0.2f));
+		}
+		break;
+	case EDungeonEventType::LootStolen:
+		AddLogLine(FString::Printf(TEXT("%d gold stolen from the treasury"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.85f, 0.2f));
+		break;
+	case EDungeonEventType::TrapTriggered:
+		AddLogLine(FString::Printf(TEXT("A trap hit %d adventurers"), Event.Param), FLinearColor(1.f, 0.5f, 0.3f));
+		break;
+	case EDungeonEventType::RelicDamaged:
+		RelicAlertUntil = GetWorld()->GetTimeSeconds() + 2.0;
+		break;
+	case EDungeonEventType::StructureDestroyed:
+		if (Event.Param == static_cast<int32>(EDungeonStructureType::Wall) || Event.Param == static_cast<int32>(EDungeonStructureType::ReinforcedWall))
+		{
+			if (Event.Unit.Index != INDEX_NONE)
+			{
+				AddLogLine(TEXT("Invaders broke through a wall"), FLinearColor(1.f, 0.6f, 0.2f));
+			}
+		}
+		break;
+	case EDungeonEventType::GameWon:
+		AddLogLine(TEXT("The relic is safe. You win."), FLinearColor(0.4f, 1.f, 0.4f));
+		break;
+	case EDungeonEventType::GameLost:
+		AddLogLine(TEXT("The relic has been destroyed."), FLinearColor(1.f, 0.3f, 0.3f));
+		break;
+	default:
+		break;
+	}
+}
+
+void ADungeonHUD::DrawLabel(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
+{
+	DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale, false);
+}
+
+void ADungeonHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Fill)
+{
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), X - 1.f, Y - 1.f, Width + 2.f, Height + 2.f);
+	DrawRect(Fill, X, Y, Width * FMath::Clamp(Fraction, 0.f, 1.f), Height);
+}
+
+void ADungeonHUD::DrawHUD()
+{
+	Super::DrawHUD();
+
+	const UDungeonSimulationSubsystem* SimSubsystem = GetWorld()->GetSubsystem<UDungeonSimulationSubsystem>();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
+	if (!Sim || !Canvas)
+	{
+		return;
+	}
+
+	DrawResourceBar(*Sim);
+	DrawRelicBar(*Sim);
+	DrawHealthBars(*Sim);
+	DrawHeroTracker(*Sim);
+	DrawSelectionPanel(*Sim);
+	DrawLog();
+	DrawHelp();
+	if (Cast<ADungeonPlayerController>(GetOwningPlayerController()) && Cast<ADungeonPlayerController>(GetOwningPlayerController())->IsDebugOverlayEnabled())
+	{
+		DrawStats(*Sim);
+	}
+	DrawEndScreen(*Sim);
+
+	if (const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController()))
+	{
+		FVector2D BoxMin;
+		FVector2D BoxMax;
+		if (Controller->GetBoxSelectRect(BoxMin, BoxMax))
+		{
+			const FLinearColor Border(0.3f, 1.f, 0.3f, 1.f);
+			DrawRect(FLinearColor(0.3f, 1.f, 0.3f, 0.12f), BoxMin.X, BoxMin.Y, BoxMax.X - BoxMin.X, BoxMax.Y - BoxMin.Y);
+			DrawLine(BoxMin.X, BoxMin.Y, BoxMax.X, BoxMin.Y, Border);
+			DrawLine(BoxMax.X, BoxMin.Y, BoxMax.X, BoxMax.Y, Border);
+			DrawLine(BoxMax.X, BoxMax.Y, BoxMin.X, BoxMax.Y, Border);
+			DrawLine(BoxMin.X, BoxMax.Y, BoxMin.X, BoxMin.Y, Border);
+		}
+	}
+}
+
+void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
+{
+	const UDungeonSimulationSubsystem* SimSubsystem = GetWorld()->GetSubsystem<UDungeonSimulationSubsystem>();
+	const float Speed = SimSubsystem ? SimSubsystem->GetTimeScale() : 1.f;
+
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 8.f, 8.f, 460.f, 74.f);
+	DrawLabel(FString::Printf(TEXT("Stone %d    Gold %d"), Sim.GetStone(), Sim.GetGold()), 16.f, 12.f, FLinearColor::White, 1.2f);
+
+	FString WaveText;
+	if (Sim.GameState == EDungeonGameState::Won)
+	{
+		WaveText = TEXT("Victory");
+	}
+	else if (Sim.GameState == EDungeonGameState::Lost)
+	{
+		WaveText = TEXT("Defeat");
+	}
+	else if (Sim.WaveNumber == 0 || Sim.WaveCountdown > 0.f)
+	{
+		WaveText = FString::Printf(TEXT("Wave %d of %d in %ds"), Sim.GetNextWaveNumber(), Sim.Settings.WavesToWin, FMath::CeilToInt(Sim.WaveCountdown));
+	}
+	else
+	{
+		WaveText = FString::Printf(TEXT("Wave %d of %d in progress"), Sim.WaveNumber, Sim.Settings.WavesToWin);
+	}
+
+	DrawLabel(WaveText, 16.f, 36.f, FLinearColor(1.f, 0.85f, 0.5f));
+
+	const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	const FString SpeedText = Speed <= 0.f ? TEXT("PAUSED") : FString::Printf(TEXT("%.0fx"), Speed);
+	DrawLabel(FString::Printf(TEXT("Mode: %s    Speed: %s"), Controller ? *Controller->GetModeLabel() : TEXT(""), *SpeedText), 16.f, 58.f, FLinearColor(0.7f, 0.9f, 1.f), 0.9f);
+}
+
+void ADungeonHUD::DrawRelicBar(const FDungeonSimulation& Sim)
+{
+	const FDungeonStructure* Relic = Sim.Structures.Find(Sim.Layout.RelicStructureID);
+	const float Fraction = Relic && Relic->MaxHealth > 0.f ? Relic->Health / Relic->MaxHealth : 0.f;
+	const float Width = 360.f;
+	const float X = (Canvas->SizeX - Width) * 0.5f;
+
+	const bool bAlert = GetWorld()->GetTimeSeconds() < RelicAlertUntil;
+	DrawLabel(bAlert ? TEXT("RELIC UNDER ATTACK") : TEXT("Relic"), X, 8.f, bAlert ? FLinearColor(1.f, 0.3f, 0.3f) : FLinearColor(0.6f, 0.9f, 1.f));
+	DrawBar(X, 30.f, Width, 14.f, Fraction, bAlert ? FLinearColor(1.f, 0.25f, 0.25f) : FLinearColor(0.2f, 0.8f, 1.f));
+}
+
+void ADungeonHUD::DrawHealthBars(const FDungeonSimulation& Sim)
+{
+	const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	const UDungeonPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
+	if (!Controller || !Presentation)
+	{
+		return;
+	}
+
+	// Every unit gets a bar at all times: the beta test needs to see both sides without selecting anything first.
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (!Sim.Units.IsSlotActive(Slot) || Sim.Units.Brain[Slot].bDying)
+		{
+			continue;
+		}
+
+		const FUnitCombatData& Combat = Sim.Units.Combat[Slot];
+		const FUnitHandle Handle = Sim.Units.MakeHandle(Slot);
+
+		FVector Position;
+		if (!Presentation->GetUnitRenderPosition(Handle, Position))
+		{
+			continue;
+		}
+
+		const FDungeonUnitDefData* Def = Sim.GetDefinition(Sim.Units.Brain[Slot].DefIndex);
+		Position.Z += Def ? Def->VisualSize.Z + 25.f : 175.f;
+
+		FVector2D Screen;
+		if (!Controller->ProjectWorldLocationToScreen(Position, Screen, false))
+		{
+			continue;
+		}
+
+		const bool bMonster = Sim.Units.Brain[Slot].Faction == EDungeonFaction::Monster;
+		const bool bSelected = Controller->GetSelection().Contains(Handle);
+		const float BarWidth = 56.f;
+		const float BarHeight = 7.f;
+		const FLinearColor Fill = bMonster ? FLinearColor(0.3f, 1.f, 0.3f) : FLinearColor(1.f, 0.3f, 0.25f);
+
+		if (bSelected)
+		{
+			DrawRect(FLinearColor(1.f, 0.95f, 0.3f), Screen.X - BarWidth * 0.5f - 3.f, Screen.Y - 4.f, BarWidth + 6.f, BarHeight + 6.f);
+		}
+		DrawBar(Screen.X - BarWidth * 0.5f, Screen.Y, BarWidth, BarHeight, Combat.CurrentHealth / FMath::Max(1.f, Combat.MaxHealth), Fill);
+
+		const FString Label = FString::Printf(TEXT("%s %.0f/%.0f"), Def ? *Def->DisplayName : TEXT("?"), Combat.CurrentHealth, Combat.MaxHealth);
+		float TextWidth = 0.f;
+		float TextHeight = 0.f;
+		GetTextSize(Label, TextWidth, TextHeight, GEngine->GetMediumFont(), 0.75f);
+		DrawText(Label, bMonster ? FLinearColor(0.75f, 1.f, 0.75f) : FLinearColor(1.f, 0.7f, 0.65f),
+			Screen.X - TextWidth * 0.5f, Screen.Y + BarHeight + 2.f, GEngine->GetMediumFont(), 0.75f, false);
+	}
+}
+
+void ADungeonHUD::DrawHeroTracker(const FDungeonSimulation& Sim)
+{
+	const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	const UDungeonPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
+	if (!Controller || !Presentation)
+	{
+		return;
+	}
+
+	const float Margin = 28.f;
+	const FVector2D Center(Canvas->SizeX * 0.5, Canvas->SizeY * 0.5);
+	const int32 MaxMarkers = 24;
+	int32 Alive = 0;
+	int32 OffScreen = 0;
+
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (!Sim.Units.IsSlotActive(Slot) || Sim.Units.Brain[Slot].Faction != EDungeonFaction::Adventurer || Sim.Units.Brain[Slot].bDying)
+		{
+			continue;
+		}
+		++Alive;
+
+		FVector Position;
+		FVector2D Screen;
+		if (!Presentation->GetUnitRenderPosition(Sim.Units.MakeHandle(Slot), Position) || !Controller->ProjectWorldLocationToScreen(Position, Screen, false))
+		{
+			continue;
+		}
+
+		const bool bOnScreen = Screen.X >= Margin && Screen.X <= Canvas->SizeX - Margin && Screen.Y >= Margin && Screen.Y <= Canvas->SizeY - Margin;
+		if (bOnScreen || OffScreen >= MaxMarkers)
+		{
+			continue;
+		}
+		++OffScreen;
+
+		// Slide the marker along the ray from the screen centre until it touches the margin rectangle.
+		const FVector2D Direction = Screen - Center;
+		const double ScaleX = FMath::Abs(Direction.X) > KINDA_SMALL_NUMBER ? (Center.X - Margin) / FMath::Abs(Direction.X) : TNumericLimits<double>::Max();
+		const double ScaleY = FMath::Abs(Direction.Y) > KINDA_SMALL_NUMBER ? (Center.Y - Margin) / FMath::Abs(Direction.Y) : TNumericLimits<double>::Max();
+		const FVector2D Edge = Center + Direction * FMath::Min(ScaleX, ScaleY);
+		const FVector2D Tip = Edge + Direction.GetSafeNormal() * 16.0;
+
+		const FLinearColor Red(1.f, 0.2f, 0.2f);
+		DrawRect(Red, Edge.X - 7.f, Edge.Y - 7.f, 14.f, 14.f);
+		DrawLine(Edge.X, Edge.Y, Tip.X, Tip.Y, Red, 3.f);
+	}
+
+	const float Width = 360.f;
+	const float X = (Canvas->SizeX - Width) * 0.5f;
+	FString Text;
+	FLinearColor Color = FLinearColor(1.f, 0.4f, 0.35f);
+	if (Alive == 0)
+	{
+		Text = TEXT("No heroes on the map   (F6 start the wave now, F5 spawn a knight at the cursor)");
+		Color = FLinearColor(0.75f, 0.75f, 0.75f);
+	}
+	else
+	{
+		Text = FString::Printf(TEXT("Heroes alive: %d, off screen: %d   (F jump to next hero, Home lair)"), Alive, OffScreen);
+	}
+	DrawLabel(Text, X - 60.f, 50.f, Color, 0.85f);
+}
+
+void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
+{
+	const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	if (!Controller || Controller->GetSelection().Num() == 0)
+	{
+		return;
+	}
+
+	const TArray<FUnitHandle>& Selection = Controller->GetSelection();
+	const float PanelHeight = Selection.Num() == 1 ? 104.f : 54.f;
+	const float Y = Canvas->SizeY - PanelHeight - 12.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), 8.f, Y, 380.f, PanelHeight);
+
+	if (Selection.Num() > 1)
+	{
+		DrawLabel(FString::Printf(TEXT("%d units selected"), Selection.Num()), 16.f, Y + 8.f, FLinearColor::White, 1.1f);
+		DrawLabel(TEXT("Right click: move / attack    A: attack-move"), 16.f, Y + 30.f, FLinearColor(0.7f, 0.9f, 1.f), 0.85f);
+		return;
+	}
+
+	const FUnitHandle Handle = Selection[0];
+	const int32 Slot = Handle.Index;
+	const FUnitBrainData& Brain = Sim.Units.Brain[Slot];
+	const FUnitCombatData& Combat = Sim.Units.Combat[Slot];
+	const FDungeonUnitDefData* Def = Sim.GetDefinition(Brain.DefIndex);
+	const FMonsterCharacterRecord* Record = Sim.Characters.Find(Brain.CharacterIndex);
+
+	const FString Name = Record ? Record->GivenName : TEXT("Unnamed");
+	DrawLabel(FString::Printf(TEXT("%s the %s"), *Name, Def ? *Def->DisplayName : TEXT("monster")), 16.f, Y + 8.f, FLinearColor::White, 1.15f);
+	DrawLabel(FString::Printf(TEXT("HP %.0f / %.0f    Damage %.0f    Armor %.0f"), Combat.CurrentHealth, Combat.MaxHealth, Combat.AttackDamage, Combat.Armor), 16.f, Y + 32.f, FLinearColor(0.8f, 1.f, 0.8f), 0.9f);
+	if (Record)
+	{
+		DrawLabel(FString::Printf(TEXT("Level %d    XP %d / %d    Kills %d    Battles %d"), Record->Level, Record->Experience,
+			FDungeonCharacterManager::ExperienceForNextLevel(Record->Level), Record->KillCount, Record->BattlesSurvived), 16.f, Y + 52.f, FLinearColor(0.7f, 0.9f, 1.f), 0.9f);
+		DrawLabel(FString::Printf(TEXT("Aggression %.2f    Courage %.2f"), Record->Aggression, Record->Courage), 16.f, Y + 72.f, FLinearColor(0.8f, 0.8f, 0.8f), 0.85f);
+	}
+}
+
+void ADungeonHUD::DrawLog()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	LogLines.RemoveAll([Now](const FLogLine& Line)
+	{
+		return Now - Line.Time > DungeonLogLifetime;
+	});
+
+	float Y = 96.f;
+	for (const FLogLine& Line : LogLines)
+	{
+		const float Alpha = FMath::Clamp(static_cast<float>((DungeonLogLifetime - (Now - Line.Time)) / 1.5), 0.f, 1.f);
+		FLinearColor Color = Line.Color;
+		Color.A = Alpha;
+		DrawLabel(Line.Text, 16.f, Y, Color, 0.95f);
+		Y += 20.f;
+	}
+}
+
+void ADungeonHUD::DrawHelp()
+{
+	static const TCHAR* const HelpLines[] =
+	{
+		TEXT("Select: click / drag    Right click: move or attack (Shift queues)"),
+		TEXT("A attack-move   P patrol   H hold   S stop   X retreat"),
+		TEXT("D dig   W wall   E reinforced   T trap   R remove   C cancel"),
+		TEXT("F1 warrior   F2 archer   F3 worker   Ctrl+0-9 groups"),
+		TEXT("Arrows pan   Wheel zoom   Space pause   Tab speed   F10 debug"),
+		TEXT("Battle test: F next hero   Home lair   F5 spawn knight (Shift archer)   F6 start wave"),
+	};
+
+	const float LineHeight = 18.f;
+	const float Y = Canvas->SizeY - LineHeight * UE_ARRAY_COUNT(HelpLines) - 12.f;
+	const float X = Canvas->SizeX - 470.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 8.f, Y - 4.f, 470.f, LineHeight * UE_ARRAY_COUNT(HelpLines) + 8.f);
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(HelpLines); ++Index)
+	{
+		DrawLabel(HelpLines[Index], X, Y + LineHeight * Index, FLinearColor(0.85f, 0.85f, 0.85f), 0.8f);
+	}
+}
+
+void ADungeonHUD::DrawStats(const FDungeonSimulation& Sim)
+{
+	const FDungeonSimStats& Stats = Sim.Stats;
+	const UDungeonPresentationSubsystem* Presentation = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
+
+	const FString Lines[] =
+	{
+		FString::Printf(TEXT("Active units %d (monsters %d, adventurers %d)   Characters %d"), Stats.ActiveUnits, Stats.ActiveMonsters, Stats.ActiveAdventurers, Stats.ActiveCharacters),
+		FString::Printf(TEXT("Structures %d   Tasks %d   Projectiles %d   Visible instances %d"), Stats.ActiveStructures, Stats.ActiveTasks, Stats.ActiveProjectiles, Presentation ? Presentation->GetVisibleInstanceCount() : 0),
+		FString::Printf(TEXT("Pending paths %d   Active paths %d   Flow field builds %d"), Stats.PendingPathRequests, Stats.ActivePaths, Stats.FlowFieldBuilds),
+		FString::Printf(TEXT("Step %.2f ms   AI %.2f   Nav %.2f   Move %.2f   Avoid %.2f   Combat %.2f"), Stats.StepMs, Stats.AIMs, Stats.NavigationMs, Stats.MovementMs, Stats.AvoidanceMs, Stats.CombatMs),
+		FString::Printf(TEXT("Steps %llu   Backlog %d   Grid revision %u   Nav revision %u"), Stats.StepCount, Stats.Backlog, Sim.Grid.GetRevision(), Sim.Grid.GetNavigationRevision()),
+	};
+
+	const float X = 16.f;
+	float Y = 260.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X - 8.f, Y - 4.f, 640.f, 20.f * UE_ARRAY_COUNT(Lines) + 8.f);
+	for (const FString& Line : Lines)
+	{
+		DrawLabel(Line, X, Y, FLinearColor(0.7f, 1.f, 0.7f), 0.8f);
+		Y += 20.f;
+	}
+}
+
+void ADungeonHUD::DrawEndScreen(const FDungeonSimulation& Sim)
+{
+	if (Sim.GameState != EDungeonGameState::Won && Sim.GameState != EDungeonGameState::Lost)
+	{
+		return;
+	}
+
+	const bool bWon = Sim.GameState == EDungeonGameState::Won;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0.f, Canvas->SizeY * 0.35f, Canvas->SizeX, Canvas->SizeY * 0.25f);
+
+	const FString Title = bWon ? TEXT("THE RELIC IS SAFE") : TEXT("THE RELIC IS LOST");
+	float TitleWidth = 0.f;
+	float TitleHeight = 0.f;
+	GetTextSize(Title, TitleWidth, TitleHeight, GEngine->GetMediumFont(), 3.f);
+	DrawLabel(Title, (Canvas->SizeX - TitleWidth) * 0.5f, Canvas->SizeY * 0.4f, bWon ? FLinearColor(0.4f, 1.f, 0.4f) : FLinearColor(1.f, 0.3f, 0.3f), 3.f);
+
+	const FString Subtitle = FString::Printf(TEXT("Waves cleared: %d    Press Enter to restart"), Sim.WavesCleared);
+	float SubWidth = 0.f;
+	float SubHeight = 0.f;
+	GetTextSize(Subtitle, SubWidth, SubHeight, GEngine->GetMediumFont(), 1.3f);
+	DrawLabel(Subtitle, (Canvas->SizeX - SubWidth) * 0.5f, Canvas->SizeY * 0.5f, FLinearColor::White, 1.3f);
+}

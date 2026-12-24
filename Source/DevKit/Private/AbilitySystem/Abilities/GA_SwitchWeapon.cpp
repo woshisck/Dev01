@@ -12,8 +12,8 @@ UGA_SwitchWeapon::UGA_SwitchWeapon(const FObjectInitializer& ObjectInitializer)
 	const FGameplayTag CharacterSwitchWeaponTag =
 		FGameplayTag::RequestGameplayTag(TEXT("Character.State.Equipment.SwitchWeapon"));
 
-	AbilityTags.AddTag(CharacterSwitchWeaponTag);
-	AbilityTags.AddTag(SwitchWeaponTag);
+	AddDefaultAssetTag(CharacterSwitchWeaponTag);
+	AddDefaultAssetTag(SwitchWeaponTag);
 	ActivationOwnedTags.AddTag(CharacterSwitchWeaponTag);
 	CancelAbilitiesWithTag.AddTag(FGameplayTag::RequestGameplayTag(TEXT("PlayerState.AbilityCast")));
 	CancelAbilitiesWithTag.AddTag(FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill")));
@@ -76,7 +76,7 @@ void UGA_SwitchWeapon::PreActivate(
 			continue;
 		}
 
-		if (Spec.Ability->AbilityTags.HasAny(SavedCancelTags))
+		if (Spec.Ability->GetAssetTags().HasAny(SavedCancelTags))
 		{
 			HandlesToCancel.Add(Spec.Handle);
 		}

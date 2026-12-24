@@ -78,7 +78,7 @@ static bool TryActivateAbilityByExactTag(
 	TArray<FGameplayAbilitySpecHandle> MatchingHandles;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
 	{
-		if (Spec.Ability && Spec.Ability->AbilityTags.HasTagExact(ExactTag))
+		if (Spec.Ability && Spec.Ability->GetAssetTags().HasTagExact(ExactTag))
 		{
 			MatchingHandles.Add(Spec.Handle);
 		}

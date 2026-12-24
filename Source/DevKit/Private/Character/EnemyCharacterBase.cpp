@@ -251,7 +251,7 @@ void AEnemyCharacterBase::GrantScriptedSkills()
 		TArray<FGameplayAbilitySpecHandle> Conflicting;
 		for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent->GetActivatableAbilities())
 		{
-			if (Spec.Ability && !Spec.Ability->IsA<UGA_EnemyScriptedSkill>() && Spec.Ability->AbilityTags.HasTagExact(Entry.Key))
+			if (Spec.Ability && !Spec.Ability->IsA<UGA_EnemyScriptedSkill>() && Spec.Ability->GetAssetTags().HasTagExact(Entry.Key))
 			{
 				Conflicting.Add(Spec.Handle);
 			}

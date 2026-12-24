@@ -1,0 +1,85 @@
+#include "DungeonRTS/DungeonGridSubsystem.h"
+
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+
+bool UDungeonGridSubsystem::ShouldCreateSubsystem(UObject* Outer) const
+{
+	const UWorld* World = Cast<UWorld>(Outer);
+	return World && World->IsGameWorld() && Super::ShouldCreateSubsystem(Outer);
+}
+
+void UDungeonGridSubsystem::Deinitialize()
+{
+	Grid = FDungeonGrid();
+	Super::Deinitialize();
+}
+
+void UDungeonGridSubsystem::InitializeGrid(const FDungeonSimSettings& Settings, const FVector& WorldOrigin)
+{
+	FloorZ = static_cast<float>(WorldOrigin.Z);
+	Grid.Initialize(Settings.GridWidth, Settings.GridHeight, Settings.GridLayers, Settings.CellSize, FVector2D(WorldOrigin.X, WorldOrigin.Y), Settings.ChunkSize);
+}
+
+bool UDungeonGridSubsystem::WorldToCell(const FVector& WorldLocation, FIntPoint& OutCell) const
+{
+	OutCell = Grid.PosToCell(FVector2f(static_cast<float>(WorldLocation.X), static_cast<float>(WorldLocation.Y)));
+	return Grid.IsInBounds(OutCell);
+}
+
+FVector UDungeonGridSubsystem::CellToWorld(const FIntPoint& Cell, float ZOffset) const
+{
+	const FVector2f Center = Grid.CellCenter(Cell);
+	return FVector(Center.X, Center.Y, FloorZ + ZOffset);
+}
+
+bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& RayDirection, FVector& OutHit) const
+{
+	if (FMath::IsNearlyZero(RayDirection.Z))
+	{
+		return false;
+	}
+
+	const double T = (FloorZ - RayOrigin.Z) / RayDirection.Z;
+	if (T < 0.0)
+	{
+		return false;
+	}
+
+	OutHit = RayOrigin + RayDirection * T;
+	return true;
+}
+
+void UDungeonGridSubsystem::DrawDebugGrid(const FIntPoint& CenterCell, int32 Radius) const
+{
+	UWorld* World = GetWorld();
+	if (!World || !Grid.IsInitialized())
+	{
+		return;
+	}
+
+	const float CellSize = Grid.GetCellSize();
+	for (int32 DY = -Radius; DY <= Radius; ++DY)
+	{
+		for (int32 DX = -Radius; DX <= Radius; ++DX)
+		{
+			const FIntPoint Cell(CenterCell.X + DX, CenterCell.Y + DY);
+			if (!Grid.IsInBounds(Cell))
+			{
+				continue;
+			}
+
+			FColor Color = FColor(80, 80, 80);
+			if (Grid.IsWalkable(Cell))
+			{
+				Color = FColor(60, 160, 60);
+			}
+			else if (Grid.GetCell(Grid.ToIndex(Cell)).HasFlag(EDungeonCellFlags::Destructible))
+			{
+				Color = FColor(200, 140, 40);
+			}
+
+			DrawDebugBox(World, CellToWorld(Cell, 2.f), FVector(CellSize * 0.5f, CellSize * 0.5f, 1.f), Color, false, -1.f, 0, 2.f);
+		}
+	}
+}

@@ -56,13 +56,13 @@ UGA_ActiveSkill_ShieldBurst::UGA_ActiveSkill_ShieldBurst(const FObjectInitialize
 	const FGameplayTag ActiveSkillTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.Active"), false);
 	if (ActiveSkillTag.IsValid())
 	{
-		AbilityTags.AddTag(ActiveSkillTag);
+		AddDefaultAssetTag(ActiveSkillTag);
 	}
 
 	const FGameplayTag ShieldBurstAbilityTag = FGameplayTag::RequestGameplayTag(TEXT("Character.State.Skill.Active.ShieldBurst"), false);
 	if (ShieldBurstAbilityTag.IsValid())
 	{
-		AbilityTags.AddTag(ShieldBurstAbilityTag);
+		AddDefaultAssetTag(ShieldBurstAbilityTag);
 	}
 
 	const FGameplayTag ShieldBurstStatusTag = FGameplayTag::RequestGameplayTag(TEXT("Buff.ActiveSkill.ShieldBurst"), false);

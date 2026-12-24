@@ -1568,7 +1568,7 @@ bool UYogAbilitySystemComponent::TryActivateAbilityByExactTag(const FGameplayTag
 
 	for (FGameplayAbilitySpec& Spec : GetActivatableAbilities())
 	{
-		if (Spec.Ability && Spec.Ability->AbilityTags.HasTagExact(ExactTag))
+		if (Spec.Ability && Spec.Ability->GetAssetTags().HasTagExact(ExactTag))
 		{
 			return TryActivateAbility(Spec.Handle, bAllowRemoteActivation);
 		}
@@ -1655,7 +1655,7 @@ int32 UYogAbilitySystemComponent::ClearCooldownsForAbilitiesByTag(const FGamepla
 	for (const FGameplayAbilitySpec& Spec : GetActivatableAbilities())
 	{
 		const UGameplayAbility* Ability = Spec.Ability;
-		if (!Ability || !AbilityHasMatchingTag(Ability->AbilityTags))
+		if (!Ability || !AbilityHasMatchingTag(Ability->GetAssetTags()))
 		{
 			continue;
 		}

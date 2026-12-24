@@ -8,9 +8,9 @@
 
 UGA_Musket_LightAttack::UGA_Musket_LightAttack()
 {
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Ability.Musket.Light"));
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
-    AbilityTags.AddTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Attack"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Ability.Musket.Light"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
+    AddDefaultAssetTag(FGameplayTag::RequestGameplayTag("PlayerState.AbilityCast.Attack"));
     ActivationOwnedTags.AddTag(FGameplayTag::RequestGameplayTag("Character.State.Skill.Attack"));
 
     CancelAbilitiesWithTag.AddTag(FGameplayTag::RequestGameplayTag("Ability.Musket.Reload"));

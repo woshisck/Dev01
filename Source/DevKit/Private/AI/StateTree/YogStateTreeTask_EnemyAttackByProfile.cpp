@@ -225,7 +225,7 @@ EStateTreeRunStatus FStateTreeTask_EnemyAttackByProfile::EnterState(
 	bool bStillActive = false;
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
 	{
-		if (Spec.IsActive() && Spec.Ability && Spec.Ability->AbilityTags.HasAny(InstanceData.ActiveAbilityTags))
+		if (Spec.IsActive() && Spec.Ability && Spec.Ability->GetAssetTags().HasAny(InstanceData.ActiveAbilityTags))
 		{
 			bStillActive = true;
 			break;
@@ -253,7 +253,7 @@ EStateTreeRunStatus FStateTreeTask_EnemyAttackByProfile::EnterState(
 	InstanceData.EndHandle = ASC->OnAbilityEnded.AddLambda(
 		[WeakContext = Context.MakeWeakExecutionContext(), ActiveTags, WeakYogAI](const FAbilityEndedData& Data)
 		{
-			if (Data.AbilityThatEnded && Data.AbilityThatEnded->AbilityTags.HasAny(ActiveTags))
+			if (Data.AbilityThatEnded && Data.AbilityThatEnded->GetAssetTags().HasAny(ActiveTags))
 			{
 				if (WeakYogAI.IsValid())
 				{
