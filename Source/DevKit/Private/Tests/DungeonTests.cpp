@@ -500,13 +500,26 @@ bool FDungeonFirstWaveTest::RunTest(const FString& Parameters)
 	FDungeonGeneratedWorld World(1.f);
 	FDungeonSimulation& Sim = *World.Sim;
 
+	// Intercept the party in the entrance hall before it can bypass the lair.
+	FDungeonCommand Intercept;
+	Intercept.Type = EDungeonCommandType::AttackMove;
+	Intercept.Cell = World.Grid.ToPoint(Sim.Layout.EntranceCell);
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (Sim.Units.IsSlotActive(Slot) && Sim.Units.Brain[Slot].Faction == EDungeonFaction::Monster)
+		{
+			Intercept.Units.Add(Sim.Units.MakeHandle(Slot));
+		}
+	}
+	Sim.SubmitCommand(MoveTemp(Intercept));
+
 	FDungeonEventTally Tally;
 	int32 PeakAdventurers = 0;
 	constexpr int32 MaxSteps = 6000;
 	int32 StepsRun = 0;
 	for (; StepsRun < MaxSteps; ++StepsRun)
 	{
-		World.StepFor(1);
+		Sim.Step();
 		Tally.Collect(Sim);
 		PeakAdventurers = FMath::Max(PeakAdventurers, Sim.Stats.ActiveAdventurers);
 		if (Tally.WavesCleared > 0 || Tally.GameLost > 0)
@@ -549,7 +562,7 @@ bool FDungeonUndefendedRelicTest::RunTest(const FString& Parameters)
 	int32 StepsRun = 0;
 	for (; StepsRun < MaxSteps && Tally.RelicHits == 0 && Tally.GameLost == 0; ++StepsRun)
 	{
-		World.StepFor(1);
+		Sim.Step();
 		Tally.Collect(Sim);
 	}
 
@@ -574,7 +587,7 @@ bool FDungeonDebugCommandsTest::RunTest(const FString& Parameters)
 	Spawn.DefinitionID = TEXT("Knight");
 	Spawn.Cell = FIntPoint(8, 8);
 	Sim.SubmitCommand(MoveTemp(Spawn));
-	World.StepFor(1);
+	World.StepFor(10); // Faction statistics refresh every ten steps.
 
 	TestEqual(TEXT("The debug spawn created one hero"), Sim.Stats.ActiveAdventurers, 1);
 
@@ -584,7 +597,7 @@ bool FDungeonDebugCommandsTest::RunTest(const FString& Parameters)
 	Unknown.Cell = FIntPoint(8, 8);
 	Sim.SubmitCommand(MoveTemp(Unknown));
 	World.StepFor(1);
-	TestEqual(TEXT("An unknown unit id spawns nothing"), Sim.Stats.ActiveUnits, 1);
+	TestEqual(TEXT("An unknown unit id spawns nothing"), Sim.Units.GetActiveCount(), 1);
 
 	FDungeonCommand StartWave;
 	StartWave.Type = EDungeonCommandType::DebugStartWave;
@@ -594,6 +607,65 @@ bool FDungeonDebugCommandsTest::RunTest(const FString& Parameters)
 	FDungeonEventTally Tally;
 	Tally.Collect(Sim);
 	TestEqual(TEXT("The wave started without waiting for the countdown"), Tally.WavesStarted, 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonReinforcementTest,
+	"DevKit.Dungeon.Defense.KnightBountyFundsReinforcement",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonReinforcementTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+	Sim.Layout.RelicCell = World.Grid.ToIndex(FIntPoint(22, 12));
+	Sim.Layout.LairCell = World.Grid.ToIndex(FIntPoint(18, 12));
+	const int32 Warrior = Sim.FindDefinitionIndex(TEXT("GoblinWarrior"));
+	const int32 Knight = Sim.FindDefinitionIndex(TEXT("Knight"));
+	if (!Sim.GetDefinition(Warrior) || !Sim.GetDefinition(Knight))
+	{
+		AddError(TEXT("Missing warrior or knight definition"));
+		return false;
+	}
+	const int32 Cost = Sim.GetDefinition(Warrior)->RecruitCostGold;
+	const int32 Reward = Sim.GetDefinition(Knight)->GoldReward;
+	const int32 Budget = Cost - Reward;
+	if (Reward <= 0 || Budget < 0 || Budget > Sim.GetGold() || !Sim.TrySpend(0, Sim.GetGold() - Budget))
+	{
+		AddError(TEXT("Cannot set up a treasury one bounty short of a warrior"));
+		return false;
+	}
+	for (int32 Row = 11; Row <= 13; ++Row)
+	{
+		Sim.SpawnUnit(Warrior, World.Grid.CellCenter(FIntPoint(10, Row)), true);
+	}
+	auto Recruit = [&]()
+	{
+		FDungeonCommand Command;
+		Command.Type = EDungeonCommandType::Recruit;
+		Command.DefinitionID = TEXT("GoblinWarrior");
+		Sim.SubmitCommand(MoveTemp(Command));
+		World.StepFor(1);
+	};
+	Recruit();
+	TestEqual(TEXT("Unaffordable order preserves gold"), Sim.GetGold(), Budget);
+	TestEqual(TEXT("No free reinforcement"), Sim.Units.GetActiveCount(), 3);
+
+	const FUnitHandle Raider = Sim.SpawnUnit(Knight, World.Grid.CellCenter(FIntPoint(3, 12)), false);
+	if (!TestTrue(TEXT("Knight entered"), Sim.Units.IsValid(Raider)))
+	{
+		return false;
+	}
+	for (int32 Step = 0; Step < 1200 && Sim.Units.IsValid(Raider); ++Step)
+	{
+		World.StepFor(1);
+	}
+	TestFalse(TEXT("Knight defeated within 60 seconds"), Sim.Units.IsValid(Raider));
+	TestEqual(TEXT("One bounty completes the budget"), Sim.GetGold(), Cost);
+	const int32 Survivors = Sim.Units.GetActiveCount();
+	Recruit();
+	TestEqual(TEXT("Warrior joins the survivors"), Sim.Units.GetActiveCount(), Survivors + 1);
+	TestEqual(TEXT("Recruitment spends the exact balance"), Sim.GetGold(), 0);
 	return true;
 }
 

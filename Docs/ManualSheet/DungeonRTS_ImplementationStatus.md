@@ -6,12 +6,21 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | **Written but never compiled or run.** Expect a round of compile fixes and tuning. |
-| Last updated | 2026-12-23 |
+| Status | UE 5.8 DevKitEditor built. All 14 dungeon tests passed. Headless launcher started a 128×128 grid with 6 units and 4 structures. Visuals and input still need a hands-on check. |
+| Last updated | 2026-12-24 |
 
 ## 1. How to launch
 
 No map or asset is required. The dungeon is generated and rendered at runtime from engine basic shapes.
+
+### Quick defense playtest
+
+After building DevKitEditor, run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It opens the engine Entry map in a standalone window with a temporary game mode override. The launcher uses the same UE 5.8 location as Build.bat. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+
+1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
+2. Note the gold counter. Hover over open ground near the defenders and press **F5** once. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.
+3. Press **F1** with at least 50 gold. Check that a warrior appears near the lair and gold drops by 50. An unaffordable order should leave the balance and army unchanged.
+4. Press **F6** during the countdown to test the formation against a full wave. Watch whether any adventurers reach the relic. Use **Space** to pause and **Tab** to change speed.
 
 | Method | Steps |
 |---|---|
@@ -117,6 +126,7 @@ Units are rendered as one instanced component per unit definition. Dungeon geome
 
 | Test | Covers |
 |---|---|
+| `Defense.KnightBountyFundsReinforcement` | Three warriors start one knight bounty short of another warrior. Recruitment fails, the defenders kill the knight, then the same order succeeds and leaves zero gold. |
 | `Grid.IndexConversionAndBounds` | Index round trip, invalid cells |
 | `Grid.RevisionsTrackChanges` | Revision bumps, dirty chunk reporting |
 | `Structures.PlacementValidationAndRemoval` | Placement rules, navigation invalidation |
@@ -127,7 +137,8 @@ Units are rendered as one instanced component per unit definition. Dungeon geome
 | `Orders.NewPlayerOrderReplacesCurrentOrder` | Order interruption, stale handles in commands |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
 | `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
-| `Waves.FirstWaveFightsTheStarterMinions` | Full starter dungeon: wave spawns at the entrance, fights the starter minions, and resolves (cleared or relic lost) within 300 s |
+| `Debug.SpawnHeroAndStartWaveCommands` | Spawn a knight, reject an unknown unit and start the wave early. |
+| `Waves.FirstWaveFightsTheStarterMinions` | Starter minions attack-move toward the entrance, fight the first party and resolve the wave within 300 s. Idle defenders can miss the party. |
 | `Waves.UndefendedRelicIsReachedAndHit` | Starter dungeon with no minions: heroes path from the entrance to the relic and damage it |
 
 The combat and wave tests print a summary line (kills, damage events, peak heroes) through `AddInfo`; read it in the automation report.

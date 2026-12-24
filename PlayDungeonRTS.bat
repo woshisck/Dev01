@@ -1,0 +1,10 @@
+@echo off
+setlocal
+if not defined DUNGEON_UE_ROOT set "DUNGEON_UE_ROOT=D:\Dev02\UnrealEngine-5.8"
+set "EDITOR=%DUNGEON_UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
+if not exist "%EDITOR%" (
+    echo Set DUNGEON_UE_ROOT to the UE 5.8 installation used to build DevKitEditor.
+    pause
+    exit /b 1
+)
+"%EDITOR%" "%~dp0DevKit.uproject" "/Engine/Maps/Entry?game=/Script/DevKit.DungeonGameMode" -game -windowed -ResX=1280 -ResY=720 %*
