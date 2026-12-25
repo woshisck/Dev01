@@ -18,7 +18,27 @@ void UDungeonGridSubsystem::Deinitialize()
 void UDungeonGridSubsystem::InitializeGrid(const FDungeonSimSettings& Settings, const FVector& WorldOrigin)
 {
 	FloorZ = static_cast<float>(WorldOrigin.Z);
+	FloorSections.Reset();
 	Grid.Initialize(Settings.GridWidth, Settings.GridHeight, Settings.GridLayers, Settings.CellSize, FVector2D(WorldOrigin.X, WorldOrigin.Y), Settings.ChunkSize);
+}
+
+void UDungeonGridSubsystem::SetFloorSections(const TArray<FBox>& Sections)
+{
+	FloorSections = Sections;
+	FloorSections.Sort([](const FBox& A, const FBox& B) { return A.Max.Z > B.Max.Z; });
+}
+
+float UDungeonGridSubsystem::FloorAt(const FVector2f& Position) const
+{
+	for (const FBox& Section : FloorSections)
+	{
+		if (Position.X >= Section.Min.X && Position.X < Section.Max.X &&
+			Position.Y >= Section.Min.Y && Position.Y < Section.Max.Y)
+		{
+			return Section.Max.Z;
+		}
+	}
+	return FloorZ;
 }
 
 bool UDungeonGridSubsystem::WorldToCell(const FVector& WorldLocation, FIntPoint& OutCell) const
@@ -30,7 +50,7 @@ bool UDungeonGridSubsystem::WorldToCell(const FVector& WorldLocation, FIntPoint&
 FVector UDungeonGridSubsystem::CellToWorld(const FIntPoint& Cell, float ZOffset) const
 {
 	const FVector2f Center = Grid.CellCenter(Cell);
-	return FVector(Center.X, Center.Y, FloorZ + ZOffset);
+	return FVector(Center.X, Center.Y, FloorAt(Center) + ZOffset);
 }
 
 bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& RayDirection, FVector& OutHit) const
@@ -40,6 +60,18 @@ bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& 
 		return false;
 	}
 
+	// Top faces are sorted highest first, so downward camera rays hit the frontmost tread.
+	for (int32 Index = 0; Index < FloorSections.Num(); ++Index)
+	{
+		const FBox& Section = FloorSections[RayDirection.Z < 0 ? Index : FloorSections.Num() - 1 - Index];
+		const double Distance = (Section.Max.Z - RayOrigin.Z) / RayDirection.Z;
+		const FVector Point = RayOrigin + RayDirection * Distance;
+		if (Distance >= 0 && Section.IsInsideOrOnXY(Point))
+		{
+			OutHit = Point;
+			return true;
+		}
+	}
 	const double T = (FloorZ - RayOrigin.Z) / RayDirection.Z;
 	if (T < 0.0)
 	{

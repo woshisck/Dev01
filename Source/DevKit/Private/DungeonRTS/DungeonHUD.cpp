@@ -334,6 +334,10 @@ bool ADungeonHUD::MinimapToWorld(const FVector2D& Screen, FVector& OutWorld) con
 	// The camera looks along +Y, so both world axes run against the screen axes.
 	const FVector2D Offset = (Screen - MinimapRect.Min) / MinimapScale;
 	OutWorld = FVector(MinimapWorldTopLeft.X - Offset.X, MinimapWorldTopLeft.Y - Offset.Y, 0.0);
+	if (const auto* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>())
+	{
+		OutWorld.Z = GridSubsystem->FloorAt(FVector2f(OutWorld.X, OutWorld.Y));
+	}
 	return true;
 }
 

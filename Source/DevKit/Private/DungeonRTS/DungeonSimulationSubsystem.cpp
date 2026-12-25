@@ -69,6 +69,7 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 		UE_LOG(DevKitDungeon, Log, TEXT("Castle interior: %d floor sections"), CastleFloors.Num());
 	}
 	GridSubsystem->InitializeGrid(SimSettings, WorldOrigin);
+	GridSubsystem->SetFloorSections(CastleFloors);
 
 	Simulation = MakeUnique<FDungeonSimulation>(GridSubsystem->GetGrid());
 	Simulation->Initialize(SimSettings, Definitions->GetUnitDefinitions());

@@ -4,6 +4,8 @@
 
 #include "DungeonRTS/DungeonGenerator.h"
 #include "DungeonRTS/DungeonGrid.h"
+#include "DungeonRTS/DungeonGridSubsystem.h"
+#include "Engine/World.h"
 #include "DungeonRTS/DungeonNavigation.h"
 #include "DungeonRTS/DungeonSimulation.h"
 #include "DungeonRTS/DungeonUnitDefinition.h"
@@ -488,6 +490,27 @@ bool FDungeonMinionsVersusHeroTest::RunTest(const FString& Parameters)
 		SurvivingMinions += Sim.Units.IsValid(Warrior) ? 1 : 0;
 	}
 	TestTrue(TEXT("At least one minion survived the fight"), SurvivingMinions > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonCastleStairsTest,
+	"DevKit.Dungeon.Castle.StairPicking",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonCastleStairsTest::RunTest(const FString& Parameters)
+{
+	auto* Surface = NewObject<UDungeonGridSubsystem>(NewObject<UWorld>());
+	Surface->SetFloorSections({
+		FBox(FVector(0, 0, -100), FVector(600, 400, 0)),
+		FBox(FVector(0, 400, -100), FVector(600, 440, 16)),
+		FBox(FVector(0, 440, -100), FVector(600, 480, 32))
+	});
+	TestEqual(TEXT("Foot of stairs"), Surface->FloorAt(FVector2f(300, 390)), 0.f);
+	TestEqual(TEXT("First tread"), Surface->FloorAt(FVector2f(300, 420)), 16.f);
+	TestEqual(TEXT("Second tread"), Surface->FloorAt(FVector2f(300, 440)), 32.f);
+	FVector Hit;
+	TestTrue(TEXT("Angled pick"), Surface->RayToFloor(FVector(300, 0, 492), FVector(0, 1, -1), Hit));
+	TestTrue(TEXT("Pick lands on raised tread"), Hit.Equals(FVector(300, 460, 32)));
 	return true;
 }
 

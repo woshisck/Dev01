@@ -32,13 +32,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon|Grid")
 	float GetFloorZ() const { return FloorZ; }
 
+	void SetFloorSections(const TArray<FBox>& Sections);
+	float FloorAt(const FVector2f& Position) const;
+
 	UFUNCTION(BlueprintPure, Category = "Dungeon|Grid")
 	bool WorldToCell(const FVector& WorldLocation, FIntPoint& OutCell) const;
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon|Grid")
 	FVector CellToWorld(const FIntPoint& Cell, float ZOffset = 0.f) const;
 
-	/** Intersects a ray with the floor plane. False when parallel to it or pointing away. */
+	/** Pick the nearest slab or stair tread, falling back to the base plane outside the layout. */
 	bool RayToFloor(const FVector& RayOrigin, const FVector& RayDirection, FVector& OutHit) const;
 
 	/** Draws grid lines and walkability around a centre cell. Cheap enough to call every frame while debugging. */
@@ -46,5 +49,6 @@ public:
 
 private:
 	FDungeonGrid Grid;
+	TArray<FBox> FloorSections;
 	float FloorZ = 0.f;
 };

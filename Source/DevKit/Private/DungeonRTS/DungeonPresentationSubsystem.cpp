@@ -300,7 +300,6 @@ void UDungeonPresentationSubsystem::RebuildChunk(int32 ChunkIndex)
 	}
 
 	const FDungeonGrid& Grid = Sim->Grid;
-	const float FloorZ = GridSubsystem->GetFloorZ();
 	const float CellScale = Grid.GetCellSize() / 100.f;
 
 	for (int32 Layer = 0; Layer < static_cast<int32>(EChunkLayer::Count); ++Layer)
@@ -330,6 +329,7 @@ void UDungeonPresentationSubsystem::RebuildChunk(int32 ChunkIndex)
 			const int32 CellIndex = Grid.ToIndex(X, Y);
 			const FDungeonGridCell& Cell = Grid.GetCell(CellIndex);
 			const FVector2f Center = Grid.CellCenter(FIntPoint(X, Y));
+			const float FloorZ = GridSubsystem->FloorAt(Center);
 			const EDungeonTerrainType Terrain = Cell.GetTerrain();
 
 			const auto Add = [&](EChunkLayer Layer, float Height, float WidthScale, float ZBottom)
@@ -683,7 +683,6 @@ void UDungeonPresentationSubsystem::UpdateUnits(float DeltaTime)
 	}
 
 	const float Alpha = Sim->GetInterpolationAlpha();
-	const float FloorZ = GridSubsystem->GetFloorZ();
 	const FDungeonUnitStorage& Units = Sim->Units;
 
 	if (SlotVisuals.Num() < Units.GetCapacity())
@@ -713,6 +712,9 @@ void UDungeonPresentationSubsystem::UpdateUnits(float DeltaTime)
 			continue;
 		}
 
+		const FUnitMovementData& Move = Units.Movement[Slot];
+		const FVector2f Position = FMath::Lerp(Move.PrevPosition, Move.Position, Alpha);
+		const float FloorZ = GridSubsystem->FloorAt(Position);
 		if (SkeletalArt.IsValidIndex(DefIndex) && SkeletalArt[DefIndex].Mesh)
 		{
 			UpdateSkeletalUnit(*Sim, Slot, SkeletalArt[DefIndex], FloorZ, DeltaTime, SimSubsystem->GetTimeScale());
@@ -732,8 +734,6 @@ void UDungeonPresentationSubsystem::UpdateUnits(float DeltaTime)
 			}
 		}
 
-		const FUnitMovementData& Move = Units.Movement[Slot];
-		const FVector2f Position = FMath::Lerp(Move.PrevPosition, Move.Position, Alpha);
 		const FDungeonUnitDefData& Def = Sim->Definitions[DefIndex];
 		const FVector Location(Position.X, Position.Y, FloorZ + Def.VisualSize.Z * 0.5f);
 		const FVector Scale(Def.VisualSize.X / 100.f, Def.VisualSize.Y / 100.f, Def.VisualSize.Z / 100.f);
@@ -776,7 +776,6 @@ void UDungeonPresentationSubsystem::UpdateProjectiles()
 	}
 
 	const float Alpha = Sim->GetInterpolationAlpha();
-	const float Z = GridSubsystem->GetFloorZ() + 90.f;
 
 	TArray<FTransform> Transforms;
 	for (const FDungeonProjectile& Projectile : Sim->Projectiles)
@@ -786,6 +785,7 @@ void UDungeonPresentationSubsystem::UpdateProjectiles()
 			continue;
 		}
 		const FVector2f Position = FMath::Lerp(Projectile.PrevPosition, Projectile.Position, Alpha);
+		const float Z = GridSubsystem->FloorAt(Position) + 90.f;
 		Transforms.Add(FTransform(FRotator::ZeroRotator, FVector(Position.X, Position.Y, Z), FVector(0.18f)));
 	}
 
@@ -842,6 +842,6 @@ bool UDungeonPresentationSubsystem::GetUnitRenderPosition(const FUnitHandle& Han
 
 	const FUnitMovementData& Move = Sim->Units.Movement[Handle.Index];
 	const FVector2f Position = FMath::Lerp(Move.PrevPosition, Move.Position, Sim->GetInterpolationAlpha());
-	OutPosition = FVector(Position.X, Position.Y, GridSubsystem->GetFloorZ());
+	OutPosition = FVector(Position.X, Position.Y, GridSubsystem->FloorAt(Position));
 	return true;
 }
