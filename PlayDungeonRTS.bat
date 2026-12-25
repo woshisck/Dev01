@@ -1,5 +1,6 @@
 @echo off
 setlocal
+if not defined DUNGEON_UE_ROOT if exist "D:\Dev02\UnrealEngine-5.8\Engine\Binaries\Win64\UnrealEditor.exe" set "DUNGEON_UE_ROOT=D:\Dev02\UnrealEngine-5.8"
 if not defined DUNGEON_UE_ROOT set "DUNGEON_UE_ROOT=G:\GitHub\Dev02\UnrealEngine-5.8"
 set "EDITOR=%DUNGEON_UE_ROOT%\Engine\Binaries\Win64\UnrealEditor.exe"
 if not exist "%EDITOR%" (
@@ -14,6 +15,6 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-"%EDITOR%" "%~dp0DevKit.uproject" "/Engine/Maps/Entry?game=/Script/DevKit.DungeonGameMode" -game -windowed -ResX=1280 -ResY=720 %*
+"%EDITOR%" "%~dp0DevKit.uproject" "/Game/RTS/RTS_Dungeon?game=/Script/DevKit.DungeonGameMode" -game -windowed -ResX=1280 -ResY=720 %*
 
 

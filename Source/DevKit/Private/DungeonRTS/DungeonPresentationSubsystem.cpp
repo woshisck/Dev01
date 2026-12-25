@@ -146,8 +146,11 @@ bool UDungeonPresentationSubsystem::BuildVisuals()
 		Light->SetRelativeRotation(Rotation);
 		Light->RegisterComponent();
 	};
-	AddLight(TEXT("KeyLight"), FRotator(-55.f, 35.f, 0.f), 7.f, 1, true);
-	AddLight(TEXT("FillLight"), FRotator(-35.f, 215.f, 0.f), 2.f, 0, false);
+	if (!SimSubsystem->GetSimulation()->Layout.bCastleInterior)
+	{
+		AddLight(TEXT("KeyLight"), FRotator(-55.f, 35.f, 0.f), 7.f, 1, true);
+		AddLight(TEXT("FillLight"), FRotator(-35.f, 215.f, 0.f), 2.f, 0, false);
+	}
 
 	ProjectileComponent = CreateInstancedComponent(TEXT("Projectiles"), SphereMesh, GetMaterial(TEXT("Projectile"), FLinearColor(1.f, 0.9f, 0.4f)), true);
 	ProjectileComponent->SetCastShadow(false);
@@ -344,11 +347,18 @@ void UDungeonPresentationSubsystem::RebuildChunk(int32 ChunkIndex)
 				Add(EChunkLayer::DirtFloor, 10.f, 0.98f, -10.f);
 				break;
 			case EDungeonTerrainType::StoneFloor:
-				Add(EChunkLayer::StoneFloor, 10.f, 0.98f, -10.f);
+				if (!Sim->Layout.bCastleInterior)
+				{
+					Add(EChunkLayer::StoneFloor, 10.f, 0.98f, -10.f);
+				}
 				break;
 			case EDungeonTerrainType::SolidRock:
 			case EDungeonTerrainType::ReinforcedRock:
 			{
+				if (Sim->Layout.bCastleInterior)
+				{
+					break;
+				}
 				// Buried rock is invisible from the camera, so only rock touching open floor gets an instance.
 				bool bTouchesOpen = false;
 				for (int32 DY = -1; DY <= 1 && !bTouchesOpen; ++DY)

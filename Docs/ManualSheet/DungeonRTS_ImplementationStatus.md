@@ -11,11 +11,11 @@
 
 ## 1. How to launch
 
-No map or asset is required. The dungeon is generated and rendered at runtime from engine basic shapes.
+`/Game/RTS/RTS_Dungeon` uses the castle interior. On start and restart, the simulation reads the axis-aligned static mesh slabs tagged `DungeonCastleFloor`. Keep their edges on 200 cm boundaries and preserve the entrance, lair, relic and hoard locations in DungeonGenerator.cpp. The internal movement and placement cells are invisible. Areas outside the slabs block movement, sight and digging. Maps without tagged slabs use the original generated rooms.
 
 ### Quick defense playtest
 
-Close the editor, then run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It compiles DevKitEditor, then opens the engine Entry map in a standalone window with a temporary game mode override. The launcher uses the same UE 5.8 location as Build.bat. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+Open `RTS_Dungeon` and press Play, or close the editor and run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It compiles DevKitEditor and opens the castle in a standalone window. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
 2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.

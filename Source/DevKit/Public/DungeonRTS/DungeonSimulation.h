@@ -138,6 +138,7 @@ struct FAdventurerParty
 
 struct FDungeonLayout
 {
+	bool bCastleInterior = false;
 	int32 EntranceCell = INDEX_NONE;
 	int32 RelicCell = INDEX_NONE;
 	int32 LairCell = INDEX_NONE;

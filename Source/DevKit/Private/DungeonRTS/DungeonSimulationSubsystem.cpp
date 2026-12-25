@@ -2,6 +2,9 @@
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "DungeonRTS/DungeonDefinitionSubsystem.h"
 #include "DungeonRTS/DungeonGenerator.h"
 #include "DungeonRTS/DungeonGridSubsystem.h"
@@ -51,11 +54,25 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 	SimSettings.GridWidth = FMath::Max(SimSettings.GridWidth, FDungeonGenerator::MinWidth);
 	SimSettings.GridHeight = FMath::Max(SimSettings.GridHeight, FDungeonGenerator::MinHeight);
 
+	TArray<FBox> CastleFloors;
+	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("DungeonCastleFloor")))
+		{
+			CastleFloors.Add(It->GetStaticMeshComponent()->Bounds.GetBox());
+		}
+	}
+	if (!CastleFloors.IsEmpty())
+	{
+		// The castle's floor boundaries and encounter anchors use two-metre spacing.
+		SimSettings.CellSize = 200.f;
+		UE_LOG(DevKitDungeon, Log, TEXT("Castle interior: %d floor sections"), CastleFloors.Num());
+	}
 	GridSubsystem->InitializeGrid(SimSettings, WorldOrigin);
 
 	Simulation = MakeUnique<FDungeonSimulation>(GridSubsystem->GetGrid());
 	Simulation->Initialize(SimSettings, Definitions->GetUnitDefinitions());
-	FDungeonGenerator::GenerateStarterDungeon(*Simulation);
+	FDungeonGenerator::GenerateStarterDungeon(*Simulation, CastleFloors);
 
 	TimeScale = 1.f;
 	UE_LOG(DevKitDungeon, Log, TEXT("Dungeon simulation started: %dx%d grid, %d units, %d structures"),

@@ -42,7 +42,7 @@ static void DungeonGenerator_CarveDoor(FDungeonGrid& Grid, int32 Column, int32 R
 	}
 }
 
-void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim)
+void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim, TConstArrayView<FBox> CastleFloors)
 {
 	FDungeonGrid& Grid = Sim.Grid;
 	if (Grid.GetWidth() < MinWidth || Grid.GetHeight() < MinHeight)
@@ -51,52 +51,67 @@ void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim)
 		return;
 	}
 
-	const int32 Width = Grid.GetWidth();
-	const int32 Height = Grid.GetHeight();
-	const uint16 RockDurability = static_cast<uint16>(FMath::Clamp(FMath::RoundToInt(Sim.Settings.RockDigWork), 1, 60000));
-
-	for (int32 Y = 0; Y < Height; ++Y)
+	if (!CastleFloors.IsEmpty())
 	{
-		for (int32 X = 0; X < Width; ++X)
+		// Masonry blocks movement, excavation and sight outside the floor sections.
+		DungeonGenerator_Carve(Grid, 0, 0, Grid.GetWidth() - 1, Grid.GetHeight() - 1, EDungeonTerrainType::ReinforcedRock);
+		for (const FBox& Floor : CastleFloors)
 		{
-			const bool bBorder = X == 0 || Y == 0 || X == Width - 1 || Y == Height - 1;
-			if (bBorder)
-			{
-				Grid.SetTerrain(FIntPoint(X, Y), EDungeonTerrainType::ReinforcedRock, 0);
-			}
-			else
-			{
-				Grid.SetTerrain(FIntPoint(X, Y), EDungeonTerrainType::SolidRock, RockDurability);
-			}
+			const FIntPoint Min = Grid.PosToCell(FVector2f(Floor.Min.X + 1, Floor.Min.Y + 1));
+			const FIntPoint Max = Grid.PosToCell(FVector2f(Floor.Max.X - 1, Floor.Max.Y - 1));
+			DungeonGenerator_Carve(Grid, FMath::Max(0, Min.X), FMath::Max(0, Min.Y),
+				FMath::Min(Grid.GetWidth() - 1, Max.X), FMath::Min(Grid.GetHeight() - 1, Max.Y), EDungeonTerrainType::StoneFloor);
 		}
 	}
-
-	// Row 0 is the entrance side and row 2 holds the relic. Column 1 is the main route.
-	for (int32 Row = 0; Row < 3; ++Row)
+	else
 	{
-		for (int32 Column = 0; Column < 3; ++Column)
+		const int32 Width = Grid.GetWidth();
+		const int32 Height = Grid.GetHeight();
+		const uint16 RockDurability = static_cast<uint16>(FMath::Clamp(FMath::RoundToInt(Sim.Settings.RockDigWork), 1, 60000));
+
+		for (int32 Y = 0; Y < Height; ++Y)
 		{
-			const FIntPoint Min = DungeonGenerator_RoomMin(Column, Row);
-			DungeonGenerator_Carve(Grid, Min.X, Min.Y, Min.X + DungeonRoomSize - 1, Min.Y + DungeonRoomSize - 1, EDungeonTerrainType::StoneFloor);
+			for (int32 X = 0; X < Width; ++X)
+			{
+				const bool bBorder = X == 0 || Y == 0 || X == Width - 1 || Y == Height - 1;
+				if (bBorder)
+				{
+					Grid.SetTerrain(FIntPoint(X, Y), EDungeonTerrainType::ReinforcedRock, 0);
+				}
+				else
+				{
+					Grid.SetTerrain(FIntPoint(X, Y), EDungeonTerrainType::SolidRock, RockDurability);
+				}
+			}
 		}
+
+		// Row 0 is the entrance side and row 2 holds the relic. Column 1 is the main route.
+		for (int32 Row = 0; Row < 3; ++Row)
+		{
+			for (int32 Column = 0; Column < 3; ++Column)
+			{
+				const FIntPoint Min = DungeonGenerator_RoomMin(Column, Row);
+				DungeonGenerator_Carve(Grid, Min.X, Min.Y, Min.X + DungeonRoomSize - 1, Min.Y + DungeonRoomSize - 1, EDungeonTerrainType::StoneFloor);
+			}
+		}
+
+		// Main route: entrance, hall, relic room.
+		DungeonGenerator_CarveDoor(Grid, 1, 0, true);
+		DungeonGenerator_CarveDoor(Grid, 1, 1, true);
+
+		// Side loop through column 0: a way around anything the player builds between the hall and the relic.
+		DungeonGenerator_CarveDoor(Grid, 0, 1, false);
+		DungeonGenerator_CarveDoor(Grid, 0, 1, true);
+		DungeonGenerator_CarveDoor(Grid, 0, 2, false);
+
+		// Treasure room beside the relic, and spare rooms off the entrance and the hall.
+		DungeonGenerator_CarveDoor(Grid, 1, 2, false);
+		DungeonGenerator_CarveDoor(Grid, 0, 0, false);
+		DungeonGenerator_CarveDoor(Grid, 1, 0, false);
+		DungeonGenerator_CarveDoor(Grid, 1, 1, false);
 	}
-
-	// Main route: entrance, hall, relic room.
-	DungeonGenerator_CarveDoor(Grid, 1, 0, true);
-	DungeonGenerator_CarveDoor(Grid, 1, 1, true);
-
-	// Side loop through column 0: a way around anything the player builds between the hall and the relic.
-	DungeonGenerator_CarveDoor(Grid, 0, 1, false);
-	DungeonGenerator_CarveDoor(Grid, 0, 1, true);
-	DungeonGenerator_CarveDoor(Grid, 0, 2, false);
-
-	// Treasure room beside the relic, and spare rooms off the entrance and the hall.
-	DungeonGenerator_CarveDoor(Grid, 1, 2, false);
-	DungeonGenerator_CarveDoor(Grid, 0, 0, false);
-	DungeonGenerator_CarveDoor(Grid, 1, 0, false);
-	DungeonGenerator_CarveDoor(Grid, 1, 1, false);
-
 	FDungeonLayout& Layout = Sim.Layout;
+	Layout.bCastleInterior = !CastleFloors.IsEmpty();
 	const FIntPoint EntranceCell(64, 5);
 	const FIntPoint RelicCell(64, 38);
 	const FIntPoint LairCell(60, 34);

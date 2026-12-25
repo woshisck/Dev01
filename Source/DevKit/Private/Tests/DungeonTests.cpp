@@ -53,7 +53,7 @@ struct FDungeonGeneratedWorld
 	FDungeonGrid Grid;
 	TUniquePtr<FDungeonSimulation> Sim;
 
-	explicit FDungeonGeneratedWorld(float FirstWaveDelay)
+	explicit FDungeonGeneratedWorld(float FirstWaveDelay, TConstArrayView<FBox> Floors = {})
 	{
 		FDungeonSimSettings Settings;
 		Settings.GridWidth = FMath::Max(Settings.GridWidth, FDungeonGenerator::MinWidth);
@@ -67,7 +67,7 @@ struct FDungeonGeneratedWorld
 
 		Sim = MakeUnique<FDungeonSimulation>(Grid);
 		Sim->Initialize(Settings, Definitions);
-		FDungeonGenerator::GenerateStarterDungeon(*Sim);
+		FDungeonGenerator::GenerateStarterDungeon(*Sim, Floors);
 	}
 };
 
@@ -488,6 +488,27 @@ bool FDungeonMinionsVersusHeroTest::RunTest(const FString& Parameters)
 		SurvivingMinions += Sim.Units.IsValid(Warrior) ? 1 : 0;
 	}
 	TestTrue(TEXT("At least one minion survived the fight"), SurvivingMinions > 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonCastleFloorTest,
+	"DevKit.Dungeon.Castle.FloorsReplaceStarterRooms",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonCastleFloorTest::RunTest(const FString& Parameters)
+{
+	const TArray<FBox> Floors = {
+		FBox(FVector(12600, 800, -100), FVector(13200, 6200, 0)),
+		FBox(FVector(11600, 6200, -100), FVector(16600, 8400, 0))
+	};
+	FDungeonGeneratedWorld World(1.f, Floors);
+	const FDungeonGrid& Grid = World.Grid;
+	TestTrue(TEXT("Castle presentation"), World.Sim->Layout.bCastleInterior);
+	TestTrue(TEXT("Entrance"), Grid.IsWalkable(World.Sim->Layout.EntranceCell));
+	TestTrue(TEXT("Passage"), Grid.IsWalkable(Grid.ToIndex(64, 16)));
+	TestTrue(TEXT("Walls block sight"), Grid.BlocksVision(Grid.ToIndex(62, 16)));
+	TestFalse(TEXT("No old room outside slabs"), Grid.IsWalkable(Grid.ToIndex(50, 9)));
+	TestEqual(TEXT("Relic and three hoards"), World.Sim->Structures.GetActiveCount(), 4);
 	return true;
 }
 

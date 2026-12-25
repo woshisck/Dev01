@@ -16,5 +16,5 @@ struct DEVKIT_API FDungeonGenerator
 	static constexpr int32 MinHeight = 96;
 
 	/** Fills the simulation's grid, places relic and treasure, fills Layout and spawns the starting monsters. */
-	static void GenerateStarterDungeon(FDungeonSimulation& Sim);
+	static void GenerateStarterDungeon(FDungeonSimulation& Sim, TConstArrayView<FBox> CastleFloors = {});
 };

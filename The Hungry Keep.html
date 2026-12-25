@@ -1,0 +1,65 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hungry Keep • Level study</title>
+<style>
+*{box-sizing:border-box}body{background:#10191b;color:#eee5ce;font:16px/1.55 system-ui;margin:4vw auto;padding:0 4vw;max-width:1250px}
+h1,h2{font:normal  clamp(32px,5vw,64px) Georgia;margin:0}h2{font-size:28px}small{color:#e8bc70;letter-spacing:2px}main{display:grid;grid-template-columns:2fr 1fr;gap:24px;margin:24px 0}aside,svg{background:#182427;border:1px solid #354649;border-radius:14px;width:100%}aside{padding:22px}button{background:#243538;color:inherit;padding:10px;border:1px solid #526061;border-radius:6px;cursor:pointer;font:inherit;margin:4px 2px}button[aria-pressed=true]{background:#ebc17e;color:#142024}text{fill:#f6e6c8;text-anchor:middle;font:17px Georgia}path,circle,rect{vector-effect:non-scaling-stroke}#route{stroke:#efbd68;stroke-width:4;stroke-dasharray:8 6;fill:none}p{color:#c5d1cc}strong{color:#f5ca81}@media(max-width:800px){main{display:block}}
+</style>
+<small>01 &nbsp; / &nbsp; DUNGEON RTS &nbsp; • &nbsp; INTERACTIVE LEVEL STUDY</small>
+<h1>The Hungry Keep</h1>
+A castle built around a ravine. Every visitor can walk out. Getting the cathedral bell out is another matter.
+<main>
+<div><svg viewBox="0 0 680 510" role="img" aria-label="A gate and vault on opposite cliffs linked by a short bridge and a long cloister. A service tunnel links the cloister to the heart.">
+<path fill="#304043" d="M0 0H290L304 60 267 124 287 240 244 310 291 390 260 510H0ZM680 0H407L380 86 419 170 398 252 450 386 398 510H680Z"/>
+<path d="M355 0Q310 100 349 220T337 510" fill="none" stroke="#39595c" stroke-width="3"/>
+<g fill="none" stroke="#887964" stroke-width="34" stroke-linejoin="round">
+<path d="M22 156H556L520 325 343 386 147 320 124 156"/>
+<path d="M343 386L527 459" stroke="#68ad99" stroke-width="7" stroke-dasharray="5 5"/>
+</g>
+<g fill="#213033" stroke="#c3a885" stroke-width="2">
+<rect x="67" y="99" width="114" height="114" rx="16"/>
+<circle cx="556" cy="156" r="79"/><circle cx="520" cy="325" r="54"/>
+<rect x="268" y="340" width="150" height="92" rx="40"/><circle cx="147" cy="320" r="60"/>
+<rect x="468" y="425" width="118" height="67" rx="12" stroke="#68ad99"/>
+</g>
+<path id="route"/>
+<g stroke="#152123" stroke-width="5" paint-order="stroke">
+<text x="124" y="132">Gatehouse</text><text x="340" y="115" id="bridge"></text>
+<text x="556" y="128">Bell vault</text><text x="520" y="305">Kitchen</text>
+<text x="343" y="368">Cloister</text><text x="147" y="299">Chapel</text>
+<text x="527" y="464">Heart</text><text x="340" y="247">Ravine</text>
+<text x="107" y="52">← Town</text></g>
+<circle id="party" r="9" fill="#ffe4a4" stroke="#111" stroke-width="3"/>
+</svg>
+<small>GOLD · PARTY ROUTE &nbsp; / &nbsp; JADE · COLLECTOR TUNNEL</small></div>
+<aside>
+<small>BUILD THE CROSSING</small><div id="build"><button>Rope bridge</button><button>Stone arch</button></div>
+<p id="cost"></p>
+<small>FOLLOW THE RAID</small><div id="steps"><button>1. Enter</button><button>2. Loot</button><button>3. Escape</button></div>
+<p id="story"></p>
+<div id="choices"><button>Carry bell</button><button>Take silver</button></div>
+<p id="result" aria-live="polite"></p>
+</aside></main>
+<h2>What the castle eats</h2>
+<p>The kitchen sends guards to the cloister. If the party drops the bell there, a collector can haul it through the green tunnel to the Heart. A scout who follows the collector discovers a way inside. Put the tunnel closer to the gate and you can recover more loot, but expose your Heart earlier.</p>
+<p>Scripted design study. Times and prices are illustrative. The party starts with 80 seconds of torchlight. The crossing takes 15 seconds, lifting the bell takes 10, pocketing silver takes 5. The long walk takes 45 seconds plus 20 if the kitchen is staffed.</p>
+<script>
+const el=id=>document.getElementById(id)
+let stone=0,stage=0,silver=0
+function draw(){
+ for(const [id,value] of [['build',stone],['steps',stage],['choices',silver]])
+ Array.from(el(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',i===value))
+ el('bridge').textContent=stone?'Stone arch · carts allowed':'Rope bridge · foot only'
+ el('cost').textContent=stone?'Costs 40 gold. Your guards can rush across with a wagon. So can thieves.':'Costs 10 gold. Foot traffic crosses freely. Both sides must wheel heavy loads around the ravine.'
+ el('choices').hidden=stage===0
+ const long=!stone&&!silver
+ el('story').textContent=['From the gate, the scout sees the golden bell across the gorge. The party crosses in 15 seconds.','The bell is worth 100 gold and needs a cart. The silver is worth 20 and fits in a pocket. The scout knows the bridge limit.','The party heads home.'][stage]
+ el('result').innerHTML=stage===0?'65 seconds of light remain.':long?(stage===1?'After loading, 55 seconds remain. The cloister looks passable in 45. The party has yet to see the guards.':'<strong>10 seconds short.</strong> The kitchen guards stall the cart. Drop the bell and run, or fight in darkness. The collector is waiting.'):'<strong>'+ (silver?45:40)+' seconds to spare.</strong> '+(silver?'The party can walk back with 20 gold.':'The cart can roll straight out with 100 gold.')
+ el('route').setAttribute('d',stage===0?'M22 156H556':long?'M556 156L520 325 343 386 147 320 124 156H22':'M556 156H22')
+ const dot=el('party')
+ dot.setAttribute('cx',[124,556,long?343:22][stage]);dot.setAttribute('cy',stage===2&&long?386:156)
+}
+for(const id of ['build','steps','choices'])Array.from(el(id).children).forEach((b,i)=>b.onclick=()=>{if(id==='build')stone=i;else if(id==='steps')stage=i;else silver=i;draw()})
+draw()
+</script>
