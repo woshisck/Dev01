@@ -187,16 +187,17 @@ void FDungeonSimulation::ResolveCombat()
 		else if (Brain.Action == EUnitAction::BreakingWall)
 		{
 			const FDungeonStructure* Structure = Structures.Find(Brain.TargetStructure);
-			if (!Structure)
+			if (!Structure || !Structure->IsBarrier())
 			{
-				// The wall is gone: resume the route, which the navigation revision has already invalidated.
+				// The wall is gone or the gate opened: resume the route, which the navigation revision has already invalidated.
 				Brain.TargetStructure = INDEX_NONE;
 				Brain.Action = EUnitAction::Moving;
 				Brain.NavState = EUnitNavState::None;
 				continue;
 			}
 
-			DamageStructure(Brain.TargetStructure, Combat.SiegeDPS * StepSeconds, Units.MakeHandle(Slot));
+			const float BreachDPS = Structure->IsGate() ? FMath::Max(Combat.SiegeDPS, Settings.GateBashDPS) : Combat.SiegeDPS;
+			DamageStructure(Brain.TargetStructure, BreachDPS * StepSeconds, Units.MakeHandle(Slot));
 		}
 	}
 }

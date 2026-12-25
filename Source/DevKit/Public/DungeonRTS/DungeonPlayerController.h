@@ -18,6 +18,8 @@ enum class EDungeonInteractMode : uint8
 	BuildWall,
 	BuildReinforcedWall,
 	BuildTrap,
+	BuildGate,
+	BuildChest,
 	RemoveStructure,
 	CancelDesignation,
 	AttackMoveArmed,
@@ -76,6 +78,17 @@ public:
 	UFUNCTION(Exec)
 	void DungeonSpawnHumanArcher(int32 Count);
 
+	// Resource cheats. Amount is optional (default 500) and may be negative.
+
+	UFUNCTION(Exec)
+	void DungeonAddStone(int32 Amount);
+
+	UFUNCTION(Exec)
+	void DungeonAddGold(int32 Amount);
+
+	UFUNCTION(Exec)
+	void DungeonAddResources(int32 Stone, int32 Gold);
+
 private:
 	UDungeonSimulationSubsystem* GetSimSubsystem() const;
 	UDungeonGridSubsystem* GetGridSubsystem() const;
@@ -85,6 +98,11 @@ private:
 	void UpdateHover();
 	void HandleKeys();
 	void HandleMouse();
+
+	/** Camera jumps and move orders on the minimap. True when the mouse was used there. */
+	bool HandleMinimapMouse(const FVector2D& Mouse);
+	bool bMinimapDragging = false;
+
 	void DrawWorldFeedback();
 
 	void SetMode(EDungeonInteractMode NewMode);

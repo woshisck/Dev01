@@ -71,6 +71,8 @@ private:
 		TrapRevealed,
 		Relic,
 		Treasure,
+		Gate,
+		GateOpen,
 		Entrance,
 		Lair,
 		Count

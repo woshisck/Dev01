@@ -58,10 +58,11 @@ FDungeonNavCost FDungeonNavigation::GetCellCost(int32 Cell, const FDungeonNavPro
 	if (GridCell.HasFlag(EDungeonCellFlags::BlocksMovement))
 	{
 		const FDungeonStructure* Structure = Structures ? Structures->Find(GridCell.StructureID) : nullptr;
-		if (Structure && Structure->IsWall() && Profile.CanBreach())
+		const float BreachDPS = !Structure ? 0.f : (Structure->IsWall() ? Profile.SiegeDPS : (Structure->IsGate() ? Profile.GateDPS : 0.f));
+		if (BreachDPS > KINDA_SMALL_NUMBER)
 		{
 			Cost.Class = ENavCellClass::Breach;
-			Cost.BreachSeconds = Structure->Health / Profile.SiegeDPS;
+			Cost.BreachSeconds = Structure->Health / BreachDPS;
 		}
 		return Cost;
 	}

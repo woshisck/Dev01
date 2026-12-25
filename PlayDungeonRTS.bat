@@ -7,6 +7,13 @@ if not exist "%EDITOR%" (
     pause
     exit /b 1
 )
+echo === Compiling DevKitEditor (Win64 Development) ...
+call "%DUNGEON_UE_ROOT%\Engine\Build\BatchFiles\Build.bat" DevKitEditor Win64 Development -project="%~dp0DevKit.uproject" -waitmutex
+if errorlevel 1 (
+    echo [ERROR] Build failed, the game was not started. Close any open DevKit editor and check the errors above.
+    pause
+    exit /b 1
+)
 "%EDITOR%" "%~dp0DevKit.uproject" "/Engine/Maps/Entry?game=/Script/DevKit.DungeonGameMode" -game -windowed -ResX=1280 -ResY=720 %*
 
 

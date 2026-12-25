@@ -15,6 +15,9 @@ class DEVKIT_API ADungeonHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	/** World point under a screen position. False when the position is outside the minimap. */
+	bool MinimapToWorld(const FVector2D& Screen, FVector& OutWorld) const;
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void DrawHUD() override;
@@ -32,6 +35,16 @@ private:
 
 	void DrawResourceBar(const FDungeonSimulation& Sim);
 	void DrawRelicBar(const FDungeonSimulation& Sim);
+	void DrawStructureLabels(const FDungeonSimulation& Sim);
+	void DrawMinimap(const FDungeonSimulation& Sim);
+
+	/** Screen area of the minimap as last drawn; invalid until then. */
+	FBox2D MinimapRect = FBox2D(ForceInit);
+
+	/** World XY shown at the minimap's top-left corner, and screen pixels per world unit. */
+	FVector2D MinimapWorldTopLeft = FVector2D::ZeroVector;
+	double MinimapScale = 0.0;
+
 	void DrawSelectionPanel(const FDungeonSimulation& Sim);
 	void DrawHealthBars(const FDungeonSimulation& Sim);
 	void DrawHeroTracker(const FDungeonSimulation& Sim);

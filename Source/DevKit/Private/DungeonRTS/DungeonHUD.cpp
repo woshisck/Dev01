@@ -4,6 +4,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "DungeonRTS/DungeonGridSubsystem.h"
 #include "DungeonRTS/DungeonPlayerController.h"
 #include "DungeonRTS/DungeonPresentationSubsystem.h"
 #include "DungeonRTS/DungeonSimulationSubsystem.h"
@@ -91,11 +92,12 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 		RelicAlertUntil = GetWorld()->GetTimeSeconds() + 2.0;
 		break;
 	case EDungeonEventType::StructureDestroyed:
-		if (Event.Param == static_cast<int32>(EDungeonStructureType::Wall) || Event.Param == static_cast<int32>(EDungeonStructureType::ReinforcedWall))
+		if (Event.Param == static_cast<int32>(EDungeonStructureType::Wall) || Event.Param == static_cast<int32>(EDungeonStructureType::ReinforcedWall)
+			|| Event.Param == static_cast<int32>(EDungeonStructureType::Gate))
 		{
 			if (Event.Unit.Index != INDEX_NONE)
 			{
-				AddLogLine(TEXT("Invaders broke through a wall"), FLinearColor(1.f, 0.6f, 0.2f));
+				AddLogLine(TEXT("Invaders broke through your defences"), FLinearColor(1.f, 0.6f, 0.2f));
 			}
 		}
 		break;
@@ -135,10 +137,12 @@ void ADungeonHUD::DrawHUD()
 	DrawResourceBar(*Sim);
 	DrawRelicBar(*Sim);
 	DrawHealthBars(*Sim);
+	DrawStructureLabels(*Sim);
 	DrawHeroTracker(*Sim);
 	DrawSelectionPanel(*Sim);
 	DrawLog();
 	DrawHelp();
+	DrawMinimap(*Sim);
 	if (Cast<ADungeonPlayerController>(GetOwningPlayerController()) && Cast<ADungeonPlayerController>(GetOwningPlayerController())->IsDebugOverlayEnabled())
 	{
 		DrawStats(*Sim);
@@ -167,7 +171,7 @@ void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
 	const float Speed = SimSubsystem ? SimSubsystem->GetTimeScale() : 1.f;
 
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 8.f, 8.f, 460.f, 74.f);
-	DrawLabel(FString::Printf(TEXT("Stone %d    Gold %d"), Sim.GetStone(), Sim.GetGold()), 16.f, 12.f, FLinearColor::White, 1.2f);
+	DrawLabel(FString::Printf(TEXT("Stone %d    Gold %d    Exposed %d"), Sim.GetStone(), Sim.GetGold(), Sim.GetExposedGold()), 16.f, 12.f, FLinearColor::White, 1.2f);
 
 	FString WaveText;
 	if (Sim.GameState == EDungeonGameState::Won)
@@ -259,6 +263,221 @@ void ADungeonHUD::DrawHealthBars(const FDungeonSimulation& Sim)
 		GetTextSize(Label, TextWidth, TextHeight, GEngine->GetMediumFont(), 0.75f);
 		DrawText(Label, bMonster ? FLinearColor(0.75f, 1.f, 0.75f) : FLinearColor(1.f, 0.7f, 0.65f),
 			Screen.X - TextWidth * 0.5f, Screen.Y + BarHeight + 2.f, GEngine->GetMediumFont(), 0.75f, false);
+	}
+}
+
+void ADungeonHUD::DrawStructureLabels(const FDungeonSimulation& Sim)
+{
+	const APlayerController* Controller = GetOwningPlayerController();
+	const UDungeonGridSubsystem* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+	if (!Controller || !GridSubsystem)
+	{
+		return;
+	}
+
+	for (const FDungeonStructure& Structure : Sim.Structures.Structures)
+	{
+		const bool bChest = Structure.bActive && Structure.Type == EDungeonStructureType::Treasure;
+		const bool bGate = Structure.bActive && Structure.IsGate();
+		const bool bWall = Structure.bActive && Structure.IsWall();
+		if (!bChest && !bGate && !bWall)
+		{
+			continue;
+		}
+
+		FVector2D Screen;
+		if (!Controller->ProjectWorldLocationToScreen(GridSubsystem->CellToWorld(Structure.Cell, 90.f), Screen, false))
+		{
+			continue;
+		}
+
+		if ((bWall || bGate) && Structure.MaxHealth > 0.f)
+		{
+			const float BarWidth = 44.f;
+			DrawBar(Screen.X - BarWidth * 0.5f, Screen.Y - 9.f, BarWidth, 5.f, Structure.Health / Structure.MaxHealth, FLinearColor(0.9f, 0.75f, 0.3f));
+		}
+
+		// Numbers only appear on damaged walls, so a long intact wall stays readable.
+		if (bWall && Structure.Health >= Structure.MaxHealth)
+		{
+			continue;
+		}
+
+		FString Text;
+		if (bChest)
+		{
+			Text = FString::Printf(TEXT("%d g"), Structure.Value);
+		}
+		else if (bWall)
+		{
+			Text = FString::Printf(TEXT("%.0f/%.0f"), Structure.Health, Structure.MaxHealth);
+		}
+		else if (Structure.bOpen != Structure.bWantsOpen)
+		{
+			Text = Structure.bWantsOpen ? TEXT("Opening") : TEXT("Closing");
+		}
+		else
+		{
+			Text = FString::Printf(TEXT("%s %.0f/%.0f"), Structure.bOpen ? TEXT("Open") : TEXT("Shut"), Structure.Health, Structure.MaxHealth);
+		}
+		DrawLabel(Text, Screen.X - 20.f, Screen.Y, bChest ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.8f, 0.85f, 0.9f), 0.75f);
+	}
+}
+
+bool ADungeonHUD::MinimapToWorld(const FVector2D& Screen, FVector& OutWorld) const
+{
+	if (!MinimapRect.bIsValid || MinimapScale <= 0.0 || !MinimapRect.IsInside(Screen))
+	{
+		return false;
+	}
+
+	// The camera looks along +Y, so both world axes run against the screen axes.
+	const FVector2D Offset = (Screen - MinimapRect.Min) / MinimapScale;
+	OutWorld = FVector(MinimapWorldTopLeft.X - Offset.X, MinimapWorldTopLeft.Y - Offset.Y, 0.0);
+	return true;
+}
+
+void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
+{
+	const FDungeonGrid& Grid = Sim.Grid;
+	const auto IsFloor = [&Grid](int32 X, int32 Y)
+	{
+		const EDungeonTerrainType Terrain = Grid.GetCell(Grid.ToIndex(X, Y)).GetTerrain();
+		return Terrain != EDungeonTerrainType::Void && Terrain != EDungeonTerrainType::SolidRock && Terrain != EDungeonTerrainType::ReinforcedRock;
+	};
+
+	// Frame only the carved part of the grid, so the map stays readable and grows as the player digs.
+	FIntPoint Min(Grid.GetWidth(), Grid.GetHeight());
+	FIntPoint Max(-1, -1);
+	for (int32 Y = 0; Y < Grid.GetHeight(); ++Y)
+	{
+		for (int32 X = 0; X < Grid.GetWidth(); ++X)
+		{
+			if (IsFloor(X, Y))
+			{
+				Min = FIntPoint(FMath::Min(Min.X, X), FMath::Min(Min.Y, Y));
+				Max = FIntPoint(FMath::Max(Max.X, X), FMath::Max(Max.Y, Y));
+			}
+		}
+	}
+	if (Max.X < 0)
+	{
+		return;
+	}
+	Min -= FIntPoint(2, 2);
+	Max += FIntPoint(2, 2);
+
+	const float Size = 260.f;
+	const float Margin = 16.f;
+	const int32 SpanX = Max.X - Min.X + 1;
+	const int32 SpanY = Max.Y - Min.Y + 1;
+	const float CellPixels = Size / static_cast<float>(FMath::Max(SpanX, SpanY));
+	const FVector2D PanelMin(Canvas->SizeX - Size - Margin, Margin);
+	const FVector2D MapMin = PanelMin + FVector2D(Size - SpanX * CellPixels, Size - SpanY * CellPixels) * 0.5;
+	const FVector2D MapMax = MapMin + FVector2D(SpanX, SpanY) * CellPixels;
+
+	MinimapRect = FBox2D(MapMin, MapMax);
+	MinimapWorldTopLeft = Grid.GetOrigin() + FVector2D(Max.X + 1, Max.Y + 1) * Grid.GetCellSize();
+	MinimapScale = CellPixels / Grid.GetCellSize();
+
+	const auto ToScreen = [this](const FVector2D& World)
+	{
+		return MinimapRect.Min + (MinimapWorldTopLeft - World) * MinimapScale;
+	};
+
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), PanelMin.X - 4.f, PanelMin.Y - 4.f, Size + 8.f, Size + 8.f);
+
+	// Floor and structures. Cells of one colour in a row are merged into one rectangle to keep draw calls low.
+	const auto CellColor = [&](int32 X, int32 Y)
+	{
+		if (!Grid.IsInBounds(X, Y))
+		{
+			return FColor::Transparent;
+		}
+		if (const FDungeonStructure* Structure = Sim.Structures.Find(Grid.GetCell(Grid.ToIndex(X, Y)).StructureID))
+		{
+			switch (Structure->Type)
+			{
+			case EDungeonStructureType::Wall:
+			case EDungeonStructureType::ReinforcedWall:
+				return FColor(200, 165, 100);
+			case EDungeonStructureType::Gate:
+				return Structure->bOpen ? FColor(120, 140, 190) : FColor(235, 235, 255);
+			case EDungeonStructureType::Treasure:
+				return FColor(255, 215, 30);
+			case EDungeonStructureType::Relic:
+				return FColor(60, 220, 255);
+			case EDungeonStructureType::Trap:
+				return FColor(170, 50, 40);
+			default:
+				break;
+			}
+		}
+		return IsFloor(X, Y) ? FColor(80, 72, 62) : FColor::Transparent;
+	};
+
+	for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+	{
+		int32 RunStart = Min.X;
+		FColor RunColor = CellColor(Min.X, Y);
+		for (int32 X = Min.X + 1; X <= Max.X + 1; ++X)
+		{
+			const FColor Color = X <= Max.X ? CellColor(X, Y) : FColor::Transparent;
+			if (X <= Max.X && Color == RunColor)
+			{
+				continue;
+			}
+			if (RunColor != FColor::Transparent)
+			{
+				DrawRect(FLinearColor(RunColor), MapMin.X + (Max.X - X + 1) * CellPixels, MapMin.Y + (Max.Y - Y) * CellPixels,
+					(X - RunStart) * CellPixels, CellPixels);
+			}
+			RunStart = X;
+			RunColor = Color;
+		}
+	}
+
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (!Sim.Units.IsSlotActive(Slot) || Sim.Units.Brain[Slot].bDying)
+		{
+			continue;
+		}
+		const FVector2D Screen = ToScreen(FVector2D(Sim.Units.Movement[Slot].Position));
+		if (MinimapRect.IsInside(Screen))
+		{
+			const FLinearColor Color = Sim.Units.Brain[Slot].Faction == EDungeonFaction::Monster ? FLinearColor(0.2f, 1.f, 0.2f) : FLinearColor(1.f, 0.15f, 0.1f);
+			DrawRect(Color, Screen.X - 2.5f, Screen.Y - 2.5f, 5.f, 5.f);
+		}
+	}
+
+	// Camera view: the four screen corners dropped onto the floor.
+	const APlayerController* Controller = GetOwningPlayerController();
+	const UDungeonGridSubsystem* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+	if (!Controller || !GridSubsystem)
+	{
+		return;
+	}
+
+	const FVector2D Corners[4] = { FVector2D(0.0, 0.0), FVector2D(Canvas->SizeX, 0.0), FVector2D(Canvas->SizeX, Canvas->SizeY), FVector2D(0.0, Canvas->SizeY) };
+	FVector2D View[4];
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		FVector Origin;
+		FVector Direction;
+		FVector Hit;
+		if (!Controller->DeprojectScreenPositionToWorld(Corners[Index].X, Corners[Index].Y, Origin, Direction) || !GridSubsystem->RayToFloor(Origin, Direction, Hit))
+		{
+			return;
+		}
+		const FVector2D Screen = ToScreen(FVector2D(Hit.X, Hit.Y));
+		View[Index] = FVector2D(FMath::Clamp(Screen.X, MinimapRect.Min.X, MinimapRect.Max.X), FMath::Clamp(Screen.Y, MinimapRect.Min.Y, MinimapRect.Max.Y));
+	}
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const FVector2D& From = View[Index];
+		const FVector2D& To = View[(Index + 1) % 4];
+		DrawLine(From.X, From.Y, To.X, To.Y, FLinearColor::White, 1.f);
 	}
 }
 
@@ -391,6 +610,7 @@ void ADungeonHUD::DrawHelp()
 		TEXT("Select: click / drag    Right click: move or attack (Shift queues)"),
 		TEXT("A attack-move   P patrol   H hold   S stop   X retreat"),
 		TEXT("D dig   W wall   E reinforced   T trap   R remove   C cancel"),
+		TEXT("G gate   O open/close gate   B treasure chest"),
 		TEXT("F1 warrior   F2 archer   F3 worker   Ctrl+0-9 groups"),
 		TEXT("Arrows pan   Wheel zoom   Space pause   Tab speed   F10 debug"),
 		TEXT("Battle test: F next hero   Home lair   F6 start wave   Console: DungeonSpawn*"),

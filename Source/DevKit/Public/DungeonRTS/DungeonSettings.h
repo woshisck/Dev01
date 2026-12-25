@@ -116,6 +116,12 @@ struct DEVKIT_API FDungeonSimSettings
 	UPROPERTY(EditAnywhere, Category = "Economy")
 	int32 TrapCostStone = 12;
 
+	UPROPERTY(EditAnywhere, Category = "Economy")
+	int32 GateCostStone = 10;
+
+	UPROPERTY(EditAnywhere, Category = "Economy")
+	int32 ChestCostStone = 4;
+
 	// Construction
 
 	UPROPERTY(EditAnywhere, Category = "Construction")
@@ -139,6 +145,17 @@ struct DEVKIT_API FDungeonSimSettings
 	UPROPERTY(EditAnywhere, Category = "Construction", meta = (Units = "s"))
 	float TrapCooldown = 4.f;
 
+	UPROPERTY(EditAnywhere, Category = "Construction")
+	float GateHealth = 450.f;
+
+	/** Delay between ordering a gate and it moving. */
+	UPROPERTY(EditAnywhere, Category = "Construction", meta = (ClampMin = "0", Units = "s"))
+	float GateToggleSeconds = 2.f;
+
+	/** Damage per second any adventurer deals to a closed gate, even one that cannot breach walls. */
+	UPROPERTY(EditAnywhere, Category = "Construction", meta = (ClampMin = "0"))
+	float GateBashDPS = 6.f;
+
 	/** Build and dig orders are instant for prototyping instead of going through workers. */
 	UPROPERTY(EditAnywhere, Category = "Construction")
 	bool bInstantConstruction = false;
@@ -150,6 +167,17 @@ struct DEVKIT_API FDungeonSimSettings
 
 	UPROPERTY(EditAnywhere, Category = "Defense")
 	int32 TreasureValue = 200;
+
+	/** Gold moved from the stockpile by one chest order. */
+	UPROPERTY(EditAnywhere, Category = "Defense", meta = (ClampMin = "1"))
+	int32 TreasureDeposit = 50;
+
+	UPROPERTY(EditAnywhere, Category = "Defense", meta = (ClampMin = "1"))
+	int32 TreasureMaxPerChest = 200;
+
+	/** Chests cannot be withdrawn while an adventurer is this close. */
+	UPROPERTY(EditAnywhere, Category = "Defense", meta = (ClampMin = "0", Units = "cm"))
+	float TreasureWithdrawSafeRadius = 600.f;
 
 	// Waves
 

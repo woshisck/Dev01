@@ -14,7 +14,7 @@ struct FDungeonStructure
 	float Health = 0.f;
 	float MaxHealth = 0.f;
 
-	/** Treasure: remaining gold. Other types: unused. */
+	/** Treasure: gold currently in the chest. Other types: unused. */
 	int32 Value = 0;
 
 	float Cooldown = 0.f;
@@ -25,9 +25,28 @@ struct FDungeonStructure
 	/** Traps are hidden from adventurer routing until they have fired once. */
 	bool bRevealed = false;
 
+	/** Treasure placed by the map. The player can neither withdraw nor top it up. */
+	bool bFixed = false;
+
+	/** Gates: current state, requested state and time left until the request applies. */
+	bool bOpen = false;
+	bool bWantsOpen = false;
+	float ToggleTimer = 0.f;
+
 	bool IsWall() const
 	{
 		return Type == EDungeonStructureType::Wall || Type == EDungeonStructureType::ReinforcedWall;
+	}
+
+	bool IsGate() const
+	{
+		return Type == EDungeonStructureType::Gate;
+	}
+
+	/** True while the structure physically stops units and can be broken down. */
+	bool IsBarrier() const
+	{
+		return IsWall() || (IsGate() && !bOpen);
 	}
 };
 
@@ -40,6 +59,9 @@ public:
 
 	/** Removes the record and its grid occupancy. */
 	bool Destroy(FDungeonGrid& Grid, int32 StructureID);
+
+	/** Swaps the cell between passable and blocking. Returns false when the ID is not a gate. */
+	bool SetGateOpen(FDungeonGrid& Grid, int32 StructureID, bool bOpen);
 
 	FDungeonStructure* Find(int32 StructureID);
 	const FDungeonStructure* Find(int32 StructureID) const;

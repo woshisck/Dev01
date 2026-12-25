@@ -65,14 +65,17 @@ void FDungeonSimulation::ResetRuntimeState()
 	NoBreach.Radius = 36.f;
 	NoBreach.MoveSpeed = 300.f;
 	NoBreach.SiegeDPS = 0.f;
+	NoBreach.GateDPS = Settings.GateBashDPS;
 	ProfileAdventurerNoBreach = Navigation.RegisterProfile(NoBreach);
 
 	FDungeonNavProfile Light = NoBreach;
 	Light.SiegeDPS = 8.f;
+	Light.GateDPS = FMath::Max(Light.SiegeDPS, Settings.GateBashDPS);
 	ProfileAdventurerLight = Navigation.RegisterProfile(Light);
 
 	FDungeonNavProfile Heavy = NoBreach;
 	Heavy.SiegeDPS = 45.f;
+	Heavy.GateDPS = FMath::Max(Heavy.SiegeDPS, Settings.GateBashDPS);
 	Heavy.MoveSpeed = 270.f;
 	ProfileAdventurerHeavy = Navigation.RegisterProfile(Heavy);
 }
@@ -131,6 +134,7 @@ void FDungeonSimulation::Step()
 	ProcessCommands();
 
 	// 02 Apply pending world changes
+	UpdateGates();
 	ApplyWorldChanges();
 
 	// 03 Attributes are event-driven (level-up recalculates them), nothing to do per step.
@@ -430,11 +434,24 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		const FIntPoint Min(FMath::Min(Command.Cell.X, Command.CellB.X), FMath::Min(Command.Cell.Y, Command.CellB.Y));
 		const FIntPoint Max(FMath::Max(Command.Cell.X, Command.CellB.X), FMath::Max(Command.Cell.Y, Command.CellB.Y));
 		const int32 Cost = GetStructureCostStone(Command.Structure);
+		const bool bChest = Command.Structure == EDungeonStructureType::Treasure;
+		const int32 GoldCost = bChest ? FMath::Min(Settings.TreasureDeposit, Settings.TreasureMaxPerChest) : 0;
 		for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
 		{
 			for (int32 X = Min.X; X <= Max.X; ++X)
 			{
 				const FIntPoint Cell(X, Y);
+				if (bChest)
+				{
+					// Ordering a chest onto an existing one adds gold to it.
+					FDungeonStructure* Existing = Structures.Find(Structures.FindAtCell(Grid, Cell));
+					if (Existing && Existing->Type == EDungeonStructureType::Treasure)
+					{
+						DepositTreasure(*Existing);
+						continue;
+					}
+				}
+
 				FString Reason;
 				if (!CanPlaceStructure(Command.Structure, Cell, Reason))
 				{
@@ -445,20 +462,26 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 				{
 					continue;
 				}
-				if (!TrySpend(Cost, 0))
+				if (!TrySpend(Cost, GoldCost))
 				{
-					RejectCommand(TEXT("Not enough stone"));
+					RejectCommand(bChest ? TEXT("Not enough stone or gold") : TEXT("Not enough stone"));
 					return;
 				}
 
 				if (Settings.bInstantConstruction)
 				{
-					PlaceStructure(Command.Structure, Cell);
+					const int32 ID = PlaceStructure(Command.Structure, Cell);
+					FDungeonStructure* Built = Structures.Find(ID);
+					if (Built && bChest)
+					{
+						Built->Value = GoldCost;
+					}
 				}
 				else
 				{
 					Grid.SetMetaFlag(Cell, EDungeonCellFlags::Claimed, true);
-					CreateTask(EDungeonTaskType::Build, Grid.ToIndex(Cell), Command.Structure, Cost, Settings.WallBuildWork);
+					const int32 TaskID = CreateTask(EDungeonTaskType::Build, Grid.ToIndex(Cell), Command.Structure, Cost, Settings.WallBuildWork);
+					Tasks[TaskID].ReservedGold = GoldCost;
 				}
 			}
 		}
@@ -472,22 +495,14 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		{
 			for (int32 X = Min.X; X <= Max.X; ++X)
 			{
-				const int32 StructureID = Structures.FindAtCell(Grid, FIntPoint(X, Y));
-				const FDungeonStructure* Structure = Structures.Find(StructureID);
-				if (!Structure || (!Structure->IsWall() && Structure->Type != EDungeonStructureType::Trap))
-				{
-					continue;
-				}
-
-				const int32 Refund = GetStructureCostStone(Structure->Type) / 2;
-				const FIntPoint Cell = Structure->Cell;
-				Structures.Destroy(Grid, StructureID);
-				AddResources(Refund, 0);
-				PublishEvent(EDungeonEventType::StructureDestroyed, FUnitHandle(), FUnitHandle(), Cell, 0.f, 0);
+				RemoveStructureAt(FIntPoint(X, Y));
 			}
 		}
 		return;
 	}
+	case EDungeonCommandType::ToggleGate:
+		ToggleGates(Command.Cell);
+		return;
 	case EDungeonCommandType::DebugSpawn:
 	{
 		const int32 DefIndex = FindDefinitionIndex(Command.DefinitionID);
@@ -522,6 +537,10 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		WaveCountdown = 0.f;
 		return;
 	}
+	case EDungeonCommandType::DebugAddResources:
+		// Negative amounts take resources away but never below zero.
+		AddResources(FMath::Max(Command.Cell.X, -StoneAmount), FMath::Max(Command.Cell.Y, -GoldAmount));
+		return;
 	case EDungeonCommandType::Recruit:
 	{
 		const int32 DefIndex = FindDefinitionIndex(Command.DefinitionID);
@@ -796,6 +815,10 @@ int32 FDungeonSimulation::GetStructureCostStone(EDungeonStructureType Type) cons
 		return Settings.ReinforcedWallCostStone;
 	case EDungeonStructureType::Trap:
 		return Settings.TrapCostStone;
+	case EDungeonStructureType::Gate:
+		return Settings.GateCostStone;
+	case EDungeonStructureType::Treasure:
+		return Settings.ChestCostStone;
 	default:
 		return 0;
 	}
@@ -811,6 +834,8 @@ float FDungeonSimulation::GetStructureHealth(EDungeonStructureType Type) const
 		return Settings.ReinforcedWallHealth;
 	case EDungeonStructureType::Relic:
 		return Settings.RelicHealth;
+	case EDungeonStructureType::Gate:
+		return Settings.GateHealth;
 	case EDungeonStructureType::Trap:
 		return 1.f;
 	case EDungeonStructureType::Treasure:
@@ -852,32 +877,177 @@ bool FDungeonSimulation::CanPlaceStructure(EDungeonStructureType Type, const FIn
 		return false;
 	}
 
-	if (Type == EDungeonStructureType::Wall || Type == EDungeonStructureType::ReinforcedWall)
+	if ((Type == EDungeonStructureType::Wall || Type == EDungeonStructureType::ReinforcedWall) && IsCellOccupiedByUnit(Cell))
 	{
-		const FVector2f Center = Grid.CellCenter(Cell);
-		bool bBlockedByUnit = false;
-		Spatial.ForEachNear(Center, Grid.GetCellSize(), [&](int32 Slot)
-		{
-			if (bBlockedByUnit || !Units.IsSlotActive(Slot))
-			{
-				return;
-			}
-			const FUnitMovementData& Move = Units.Movement[Slot];
-			const float HalfCell = Grid.GetCellSize() * 0.5f;
-			const float DX = FMath::Max(FMath::Abs(Move.Position.X - Center.X) - HalfCell, 0.f);
-			const float DY = FMath::Max(FMath::Abs(Move.Position.Y - Center.Y) - HalfCell, 0.f);
-			if (DX * DX + DY * DY < Move.Radius * Move.Radius)
-			{
-				bBlockedByUnit = true;
-			}
-		});
-		if (bBlockedByUnit)
-		{
-			OutReason = TEXT("Units are in the way");
-			return false;
-		}
+		OutReason = TEXT("Units are in the way");
+		return false;
 	}
 	return true;
+}
+
+bool FDungeonSimulation::IsCellOccupiedByUnit(const FIntPoint& Cell) const
+{
+	const FVector2f Center = Grid.CellCenter(Cell);
+	const float HalfCell = Grid.GetCellSize() * 0.5f;
+	bool bOccupied = false;
+	Spatial.ForEachNear(Center, Grid.GetCellSize(), [&](int32 Slot)
+	{
+		if (bOccupied || !Units.IsSlotActive(Slot))
+		{
+			return;
+		}
+		const FUnitMovementData& Move = Units.Movement[Slot];
+		const float DX = FMath::Max(FMath::Abs(Move.Position.X - Center.X) - HalfCell, 0.f);
+		const float DY = FMath::Max(FMath::Abs(Move.Position.Y - Center.Y) - HalfCell, 0.f);
+		if (DX * DX + DY * DY < Move.Radius * Move.Radius)
+		{
+			bOccupied = true;
+		}
+	});
+	return bOccupied;
+}
+
+int32 FDungeonSimulation::GetExposedGold() const
+{
+	int32 Total = 0;
+	for (const FDungeonStructure& Structure : Structures.Structures)
+	{
+		if (Structure.bActive && Structure.Type == EDungeonStructureType::Treasure)
+		{
+			Total += Structure.Value;
+		}
+	}
+	return Total;
+}
+
+void FDungeonSimulation::DepositTreasure(FDungeonStructure& Chest)
+{
+	if (Chest.bFixed)
+	{
+		RejectCommand(TEXT("The old hoard cannot be changed"));
+		return;
+	}
+
+	const int32 Amount = FMath::Min(Settings.TreasureDeposit, Settings.TreasureMaxPerChest - Chest.Value);
+	if (Amount <= 0)
+	{
+		RejectCommand(TEXT("That chest is full"));
+		return;
+	}
+	if (!TrySpend(0, Amount))
+	{
+		RejectCommand(TEXT("Not enough gold"));
+		return;
+	}
+	Chest.Value += Amount;
+}
+
+void FDungeonSimulation::RemoveStructureAt(const FIntPoint& Cell)
+{
+	const int32 StructureID = Structures.FindAtCell(Grid, Cell);
+	const FDungeonStructure* Structure = Structures.Find(StructureID);
+	if (!Structure || Structure->Type == EDungeonStructureType::Relic)
+	{
+		return;
+	}
+
+	int32 GoldRefund = 0;
+	if (Structure->Type == EDungeonStructureType::Treasure)
+	{
+		if (Structure->bFixed)
+		{
+			RejectCommand(TEXT("The old hoard cannot be moved"));
+			return;
+		}
+
+		const FVector2f Center = Grid.CellCenter(Cell);
+		bool bThreatened = false;
+		Spatial.ForEachNear(Center, Settings.TreasureWithdrawSafeRadius, [&](int32 Slot)
+		{
+			if (Units.IsSlotActive(Slot) && Units.Brain[Slot].Faction == EDungeonFaction::Adventurer
+				&& FVector2f::Distance(Units.Movement[Slot].Position, Center) <= Settings.TreasureWithdrawSafeRadius)
+			{
+				bThreatened = true;
+			}
+		});
+		if (bThreatened)
+		{
+			RejectCommand(TEXT("Invaders are too close to move the treasure"));
+			return;
+		}
+		GoldRefund = Structure->Value;
+	}
+
+	const int32 StoneRefund = GetStructureCostStone(Structure->Type) / 2;
+	Structures.Destroy(Grid, StructureID);
+	AddResources(StoneRefund, GoldRefund);
+	PublishEvent(EDungeonEventType::StructureDestroyed, FUnitHandle(), FUnitHandle(), Cell, 0.f, 0);
+}
+
+void FDungeonSimulation::ToggleGates(const FIntPoint& Cell)
+{
+	const FDungeonStructure* First = Structures.Find(Structures.FindAtCell(Grid, Cell));
+	if (!First || !First->IsGate())
+	{
+		RejectCommand(TEXT("No gate there"));
+		return;
+	}
+
+	// A doorway wider than one cell moves as one gate.
+	const bool bOpen = !First->bWantsOpen;
+	TArray<FIntPoint> Pending;
+	TSet<FIntPoint> Visited;
+	Pending.Add(Cell);
+	Visited.Add(Cell);
+	while (Pending.Num() > 0)
+	{
+		const FIntPoint Current = Pending.Pop(EAllowShrinking::No);
+		FDungeonStructure* Gate = Structures.Find(Structures.FindAtCell(Grid, Current));
+		if (!Gate || !Gate->IsGate())
+		{
+			continue;
+		}
+
+		if (Gate->bWantsOpen != bOpen)
+		{
+			Gate->bWantsOpen = bOpen;
+			Gate->ToggleTimer = Settings.GateToggleSeconds;
+		}
+
+		for (const FIntPoint& Offset : { FIntPoint(1, 0), FIntPoint(-1, 0), FIntPoint(0, 1), FIntPoint(0, -1) })
+		{
+			const FIntPoint Next = Current + Offset;
+			if (!Visited.Contains(Next))
+			{
+				Visited.Add(Next);
+				Pending.Add(Next);
+			}
+		}
+	}
+}
+
+void FDungeonSimulation::UpdateGates()
+{
+	for (FDungeonStructure& Structure : Structures.Structures)
+	{
+		if (!Structure.bActive || !Structure.IsGate() || Structure.bOpen == Structure.bWantsOpen)
+		{
+			continue;
+		}
+
+		Structure.ToggleTimer -= StepSeconds;
+		if (Structure.ToggleTimer > 0.f)
+		{
+			continue;
+		}
+
+		// A closing gate waits for the doorway to clear.
+		if (!Structure.bWantsOpen && IsCellOccupiedByUnit(Structure.Cell))
+		{
+			continue;
+		}
+		Structures.SetGateOpen(Grid, Structure.ID, Structure.bWantsOpen);
+	}
 }
 
 int32 FDungeonSimulation::PlaceStructure(EDungeonStructureType Type, const FIntPoint& Cell)

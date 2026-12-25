@@ -25,11 +25,17 @@ enum class EDungeonCommandType : uint8
 	RemoveStructure,
 	Recruit,
 
+	/** Opens or closes the gate at Cell together with every gate cell connected to it. */
+	ToggleGate,
+
 	/** Beta-test helper: spawns DefinitionID of either faction at Cell for free. */
 	DebugSpawn,
 
 	/** Beta-test helper: skips the countdown so the next wave starts now. */
-	DebugStartWave
+	DebugStartWave,
+
+	/** Beta-test helper: adds Cell.X stone and Cell.Y gold. */
+	DebugAddResources
 };
 
 /** Player intent. Input creates these; the simulation validates and executes them at the start of a step. */
@@ -109,6 +115,7 @@ struct FDungeonTask
 	int32 WorkCell = INDEX_NONE;
 
 	int32 ReservedStone = 0;
+	int32 ReservedGold = 0;
 	bool bActive = false;
 };
 
@@ -209,6 +216,12 @@ public:
 
 	bool CanPlaceStructure(EDungeonStructureType Type, const FIntPoint& Cell, FString& OutReason) const;
 	int32 PlaceStructure(EDungeonStructureType Type, const FIntPoint& Cell);
+
+	/** True when any unit overlaps the cell. */
+	bool IsCellOccupiedByUnit(const FIntPoint& Cell) const;
+
+	/** Gold sitting in chests, where adventurers can take it. */
+	int32 GetExposedGold() const;
 	int32 GetStructureCostStone(EDungeonStructureType Type) const;
 	float GetStructureHealth(EDungeonStructureType Type) const;
 	void DamageStructure(int32 StructureID, float Amount, const FUnitHandle& Source);
@@ -282,6 +295,10 @@ private:
 	void RejectCommand(const FString& Reason);
 	void PublishEvent(EDungeonEventType Type, const FUnitHandle& Unit, const FUnitHandle& Other, const FIntPoint& Cell, float Value, int32 Param, const FString& Text = FString());
 	void ApplyWorldChanges();
+	void UpdateGates();
+	void ToggleGates(const FIntPoint& Cell);
+	void DepositTreasure(FDungeonStructure& Chest);
+	void RemoveStructureAt(const FIntPoint& Cell);
 	void RefreshStats();
 	void ApplyLevelStats(int32 Slot);
 	void ReleaseUnitResources(int32 Slot);

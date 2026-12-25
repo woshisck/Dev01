@@ -260,6 +260,14 @@ UInstancedStaticMeshComponent* UDungeonPresentationSubsystem::GetChunkComponent(
 		Key = TEXT("Treasure");
 		Color = FLinearColor(1.f, 0.85f, 0.1f);
 		break;
+	case EChunkLayer::Gate:
+		Key = TEXT("Gate");
+		Color = FLinearColor(0.22f, 0.24f, 0.28f);
+		break;
+	case EChunkLayer::GateOpen:
+		Key = TEXT("GateOpen");
+		Color = FLinearColor(0.4f, 0.45f, 0.55f);
+		break;
 	case EChunkLayer::Entrance:
 		Key = TEXT("Entrance");
 		Color = FLinearColor(0.1f, 0.9f, 0.2f);
@@ -388,6 +396,16 @@ void UDungeonPresentationSubsystem::RebuildChunk(int32 ChunkIndex)
 				}
 				case EDungeonStructureType::Treasure:
 					Add(EChunkLayer::Treasure, 45.f, 0.5f, 0.f);
+					break;
+				case EDungeonStructureType::Gate:
+					if (Structure->bOpen)
+					{
+						Add(EChunkLayer::GateOpen, 8.f, 0.95f, 0.f);
+					}
+					else
+					{
+						Add(EChunkLayer::Gate, 160.f, 0.95f, 0.f);
+					}
 					break;
 				default:
 					break;

@@ -2,6 +2,12 @@
 
 #include "DungeonRTS/DungeonSimulation.h"
 
+// Room metrics from the building design document: 3 x 3 rooms of 12 x 12 cells, one-cell walls, two-cell doors.
+static const int32 DungeonRoomSize = 12;
+static const int32 DungeonRoomPitch = DungeonRoomSize + 1;
+static const int32 DungeonDoorWidth = 2;
+static const FIntPoint DungeonFirstRoomMin(45, 4);
+
 static void DungeonGenerator_Carve(FDungeonGrid& Grid, int32 MinX, int32 MinY, int32 MaxX, int32 MaxY, EDungeonTerrainType Terrain)
 {
 	for (int32 Y = MinY; Y <= MaxY; ++Y)
@@ -10,6 +16,29 @@ static void DungeonGenerator_Carve(FDungeonGrid& Grid, int32 MinX, int32 MinY, i
 		{
 			Grid.SetTerrain(FIntPoint(X, Y), Terrain, 0);
 		}
+	}
+}
+
+static FIntPoint DungeonGenerator_RoomMin(int32 Column, int32 Row)
+{
+	return DungeonFirstRoomMin + FIntPoint(Column * DungeonRoomPitch, Row * DungeonRoomPitch);
+}
+
+/** Opens the middle of the wall between a room and its neighbour at +X, or at +Y when bAlongY is set. */
+static void DungeonGenerator_CarveDoor(FDungeonGrid& Grid, int32 Column, int32 Row, bool bAlongY)
+{
+	const FIntPoint Min = DungeonGenerator_RoomMin(Column, Row);
+	const int32 Start = (DungeonRoomSize - DungeonDoorWidth) / 2;
+	const int32 End = Start + DungeonDoorWidth - 1;
+	if (bAlongY)
+	{
+		const int32 WallY = Min.Y + DungeonRoomSize;
+		DungeonGenerator_Carve(Grid, Min.X + Start, WallY, Min.X + End, WallY, EDungeonTerrainType::DirtFloor);
+	}
+	else
+	{
+		const int32 WallX = Min.X + DungeonRoomSize;
+		DungeonGenerator_Carve(Grid, WallX, Min.Y + Start, WallX, Min.Y + End, EDungeonTerrainType::DirtFloor);
 	}
 }
 
@@ -42,26 +71,35 @@ void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim)
 		}
 	}
 
-	// Entrance hall at the bottom, then the main route north to the relic.
-	DungeonGenerator_Carve(Grid, 58, 4, 69, 9, EDungeonTerrainType::StoneFloor);
-	DungeonGenerator_Carve(Grid, 63, 10, 65, 44, EDungeonTerrainType::DirtFloor);
-	DungeonGenerator_Carve(Grid, 54, 45, 74, 56, EDungeonTerrainType::StoneFloor);
-	DungeonGenerator_Carve(Grid, 63, 57, 65, 70, EDungeonTerrainType::DirtFloor);
+	// Row 0 is the entrance side and row 2 holds the relic. Column 1 is the main route.
+	for (int32 Row = 0; Row < 3; ++Row)
+	{
+		for (int32 Column = 0; Column < 3; ++Column)
+		{
+			const FIntPoint Min = DungeonGenerator_RoomMin(Column, Row);
+			DungeonGenerator_Carve(Grid, Min.X, Min.Y, Min.X + DungeonRoomSize - 1, Min.Y + DungeonRoomSize - 1, EDungeonTerrainType::StoneFloor);
+		}
+	}
 
-	// Relic room and treasure room.
-	DungeonGenerator_Carve(Grid, 56, 71, 72, 86, EDungeonTerrainType::StoneFloor);
-	DungeonGenerator_Carve(Grid, 73, 76, 75, 77, EDungeonTerrainType::DirtFloor);
-	DungeonGenerator_Carve(Grid, 76, 71, 90, 82, EDungeonTerrainType::StoneFloor);
+	// Main route: entrance, hall, relic room.
+	DungeonGenerator_CarveDoor(Grid, 1, 0, true);
+	DungeonGenerator_CarveDoor(Grid, 1, 1, true);
 
-	// Side loop: a longer way around the main corridor that the player can wall off.
-	DungeonGenerator_Carve(Grid, 40, 50, 53, 51, EDungeonTerrainType::DirtFloor);
-	DungeonGenerator_Carve(Grid, 40, 52, 41, 78, EDungeonTerrainType::DirtFloor);
-	DungeonGenerator_Carve(Grid, 42, 77, 55, 78, EDungeonTerrainType::DirtFloor);
+	// Side loop through column 0: a way around anything the player builds between the hall and the relic.
+	DungeonGenerator_CarveDoor(Grid, 0, 1, false);
+	DungeonGenerator_CarveDoor(Grid, 0, 1, true);
+	DungeonGenerator_CarveDoor(Grid, 0, 2, false);
+
+	// Treasure room beside the relic, and spare rooms off the entrance and the hall.
+	DungeonGenerator_CarveDoor(Grid, 1, 2, false);
+	DungeonGenerator_CarveDoor(Grid, 0, 0, false);
+	DungeonGenerator_CarveDoor(Grid, 1, 0, false);
+	DungeonGenerator_CarveDoor(Grid, 1, 1, false);
 
 	FDungeonLayout& Layout = Sim.Layout;
-	const FIntPoint EntranceCell(63, 5);
-	const FIntPoint RelicCell(64, 82);
-	const FIntPoint LairCell(60, 75);
+	const FIntPoint EntranceCell(64, 5);
+	const FIntPoint RelicCell(64, 38);
+	const FIntPoint LairCell(60, 34);
 	Layout.EntranceCell = Grid.ToIndex(EntranceCell);
 	Layout.RelicCell = Grid.ToIndex(RelicCell);
 	Layout.LairCell = Grid.ToIndex(LairCell);
@@ -72,9 +110,14 @@ void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim)
 		UE_LOG(DevKitDungeon, Error, TEXT("Could not place the relic at %d,%d"), RelicCell.X, RelicCell.Y);
 	}
 
-	Sim.PlaceStructure(EDungeonStructureType::Treasure, FIntPoint(80, 76));
-	Sim.PlaceStructure(EDungeonStructureType::Treasure, FIntPoint(85, 79));
-	Sim.PlaceStructure(EDungeonStructureType::Treasure, FIntPoint(86, 73));
+	// The starting hoards are bait the player did not pay for, so they cannot be cashed out.
+	for (const FIntPoint& HoardCell : { FIntPoint(75, 34), FIntPoint(79, 38), FIntPoint(80, 32) })
+	{
+		if (FDungeonStructure* Hoard = Sim.Structures.Find(Sim.PlaceStructure(EDungeonStructureType::Treasure, HoardCell)))
+		{
+			Hoard->bFixed = true;
+		}
+	}
 
 	// Starting garrison around the lair.
 	TArray<int32> SpawnCells;

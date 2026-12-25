@@ -208,7 +208,9 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 		if (NextAction == ENavigationAction::BreakWall)
 		{
 			const int32 StructureID = Structures.FindAtCell(Grid, NextPoint);
-			if (StructureID != INDEX_NONE)
+			const FDungeonStructure* Structure = Structures.Find(StructureID);
+			// The field can be older than the gate state, so an opened gate is simply walked through.
+			if (Structure && Structure->IsBarrier())
 			{
 				if (GapToCell(Move.Position, Move.Radius, NextPoint) <= DungeonBreachReach)
 				{
@@ -248,17 +250,13 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 			return true;
 		}
 
-		if (Step.Action == ENavigationAction::BreakWall)
+		const int32 BarrierID = Step.Action == ENavigationAction::BreakWall ? Structures.FindAtCell(Grid, StepCell) : INDEX_NONE;
+		const FDungeonStructure* Barrier = Structures.Find(BarrierID);
+		if (Barrier && Barrier->IsBarrier())
 		{
-			const int32 StructureID = Structures.FindAtCell(Grid, StepCell);
-			if (StructureID == INDEX_NONE)
-			{
-				++Move.PathStep;
-				continue;
-			}
 			if (GapToCell(Move.Position, Move.Radius, StepCell) <= DungeonBreachReach)
 			{
-				BeginBreach(Slot, StructureID);
+				BeginBreach(Slot, BarrierID);
 				return false;
 			}
 			SteerToward(Slot, Grid.CellCenter(StepCell), 1.f);

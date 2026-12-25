@@ -7,7 +7,7 @@
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
 | Status | UE 5.8 DevKitEditor built. All 15 dungeon tests passed. Headless launcher started a 128×128 grid with 6 units and 4 structures. |
-| Last updated | 2026-12-24 |
+| Last updated | 2026-12-25 (gates and chests are not yet compiled or tested) |
 
 ## 1. How to launch
 
@@ -15,7 +15,7 @@ No map or asset is required. The dungeon is generated and rendered at runtime fr
 
 ### Quick defense playtest
 
-After building DevKitEditor, run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It opens the engine Entry map in a standalone window with a temporary game mode override. The launcher uses the same UE 5.8 location as Build.bat. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+Close the editor, then run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It compiles DevKitEditor, then opens the engine Entry map in a standalone window with a temporary game mode override. The launcher uses the same UE 5.8 location as Build.bat. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
 2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.
@@ -42,7 +42,10 @@ Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets ar
 | A, P | Armed attack-move, armed patrol (then left click the destination) |
 | H, S, X | Hold position, stop, retreat to lair |
 | D, W, E, T | Dig, wall, reinforced wall, trap (left drag a rectangle) |
-| R, C | Remove structure, cancel designation |
+| R, C | Remove structure or chest, cancel designation |
+| G | Build an iron gate (drag across a doorway; built open) |
+| O | Open or close the gate under the cursor, with every connected gate cell |
+| B | Place a treasure chest; click it again to add gold |
 | F1, F2, F3 | Recruit goblin warrior, goblin archer, goblin worker |
 | Space, Tab | Pause, cycle speed 1x/2x/3x |
 | F10 | Debug statistics and path overlay |
@@ -61,6 +64,9 @@ Beta-test console commands. Units appear free at the cursor cell, or at the lair
 | `DungeonSpawnGoblinArcher [Count]` | Goblin archer (monster side) |
 | `DungeonSpawnKnight [Count]` | Hero knight |
 | `DungeonSpawnHumanArcher [Count]` | Hero archer |
+| `DungeonAddStone [Amount]` | Add stone (default 500, negative removes) |
+| `DungeonAddGold [Amount]` | Add gold (default 500, negative removes) |
+| `DungeonAddResources [Stone] [Gold]` | Add both (500 each with no arguments) |
 
 Input is polled from raw keys, so no Input Mapping Context assets are needed.
 Move and attack-move request paths on the first simulation step that processes the order. Autonomous AI still runs once every four steps. Groups use up to four destinations per walkable cell (100 units apart by default). Oversized units cause the group to use one destination per cell. Workers move without engaging on attack-move.
@@ -118,8 +124,24 @@ Units are rendered as one instanced component per unit definition. Dungeon geome
 | Character inspection screen | 8 | Not built (selection card shows the basics) |
 | Influence maps | 6 | Not built |
 | Resource transport and storage | 6 | Not built |
-| Repair tasks, doors, multiple layers, corpses, congestion cost | 6–7 | Not built |
+| Iron gates (delayed open/close, bashable by any adventurer) | 6 | Built |
+| Player-funded treasure chests | 6 | Built |
+| Repair tasks, multiple layers, corpses, congestion cost | 6–7 | Not built |
+| Rooms (boundaries, connections, entry detection) | 6 | Not built |
 | Benchmark maps and scenarios | 10 | Not built |
+
+### Gates and chests
+
+Source: `# Dungeon RTS — Building System Design D.md`, priorities 04 and 05.
+
+| Rule | Value (`FDungeonSimSettings`) |
+|---|---|
+| Gate cost / health | `GateCostStone` 10, `GateHealth` 450 |
+| Gate delay; a closing gate also waits for the doorway to clear | `GateToggleSeconds` 2 |
+| Damage to a closed gate from adventurers that cannot breach walls | `GateBashDPS` 6 |
+| Chest cost / gold per order / cap | `ChestCostStone` 4, `TreasureDeposit` 50, `TreasureMaxPerChest` 200 |
+| Withdrawal (R) refused while an adventurer is within | `TreasureWithdrawSafeRadius` 600 cm |
+| Starting hoards | Locked: cannot be withdrawn or topped up |
 
 ## 5. Deviations from the manual
 
@@ -147,6 +169,8 @@ Units are rendered as one instanced component per unit definition. Dungeon geome
 | `Tasks.CancelReleasesClaimsAndReservations` | Claim and reservation cleanup |
 | `Orders.NewPlayerOrderReplacesCurrentOrder` | Order interruption, stale handles in commands |
 | `Orders.ImmediateCompactGroupMove` | Four warriors move on the command step and settle in one cell without overlapping. |
+| `Structures.GateOpensAndCloses` | Gate delay, connected cells, navigation cost per faction |
+| `Economy.ChestGoldMovesWithoutDuplication` | Deposit and withdrawal keep the gold total |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
 | `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
 | `Debug.SpawnHeroAndStartWaveCommands` | Spawn a knight, reject an unknown unit and start the wave early. |

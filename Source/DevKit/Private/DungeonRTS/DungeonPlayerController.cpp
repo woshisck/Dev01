@@ -6,8 +6,22 @@
 #include "DungeonRTS/DungeonCameraPawn.h"
 #include "DungeonRTS/DungeonGameMode.h"
 #include "DungeonRTS/DungeonGridSubsystem.h"
+#include "DungeonRTS/DungeonHUD.h"
 #include "DungeonRTS/DungeonPresentationSubsystem.h"
 #include "DungeonRTS/DungeonSimulationSubsystem.h"
+
+static void DungeonPlayerController_SubmitResources(UDungeonSimulationSubsystem* SimSubsystem, int32 Stone, int32 Gold)
+{
+	if (!SimSubsystem || !SimSubsystem->IsRunning())
+	{
+		return;
+	}
+
+	FDungeonCommand Command;
+	Command.Type = EDungeonCommandType::DebugAddResources;
+	Command.Cell = FIntPoint(Stone, Gold);
+	SimSubsystem->GetSimulation()->SubmitCommand(MoveTemp(Command));
+}
 
 ADungeonPlayerController::ADungeonPlayerController()
 {
@@ -56,8 +70,12 @@ FString ADungeonPlayerController::GetModeLabel() const
 		return TEXT("Build reinforced wall");
 	case EDungeonInteractMode::BuildTrap:
 		return TEXT("Build trap");
+	case EDungeonInteractMode::BuildGate:
+		return TEXT("Build gate (drag across a doorway)");
+	case EDungeonInteractMode::BuildChest:
+		return TEXT("Chest: click to place or add gold");
 	case EDungeonInteractMode::RemoveStructure:
-		return TEXT("Remove wall or trap");
+		return TEXT("Remove structure or chest");
 	case EDungeonInteractMode::CancelDesignation:
 		return TEXT("Cancel designations");
 	case EDungeonInteractMode::AttackMoveArmed:
@@ -199,6 +217,17 @@ void ADungeonPlayerController::UpdateHover()
 	FVector Direction;
 	FVector Hit;
 	FIntPoint Cell;
+
+	// The cursor is not over the world while it is on the minimap.
+	const ADungeonHUD* Hud = GetHUD<ADungeonHUD>();
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	FVector MapPoint;
+	if (Hud && GetMousePosition(MouseX, MouseY) && Hud->MinimapToWorld(FVector2D(MouseX, MouseY), MapPoint))
+	{
+		return;
+	}
+
 	if (DeprojectMousePositionToWorld(Origin, Direction) && GridSubsystem->RayToFloor(Origin, Direction, Hit) && GridSubsystem->WorldToCell(Hit, Cell))
 	{
 		HoverCell = Cell;
@@ -441,6 +470,22 @@ void ADungeonPlayerController::DungeonSpawnHumanArcher(int32 Count)
 	DungeonSpawn(TEXT("HumanArcher"), Count);
 }
 
+void ADungeonPlayerController::DungeonAddStone(int32 Amount)
+{
+	DungeonPlayerController_SubmitResources(GetSimSubsystem(), Amount != 0 ? Amount : 500, 0);
+}
+
+void ADungeonPlayerController::DungeonAddGold(int32 Amount)
+{
+	DungeonPlayerController_SubmitResources(GetSimSubsystem(), 0, Amount != 0 ? Amount : 500);
+}
+
+void ADungeonPlayerController::DungeonAddResources(int32 Stone, int32 Gold)
+{
+	const bool bDefault = Stone == 0 && Gold == 0;
+	DungeonPlayerController_SubmitResources(GetSimSubsystem(), bDefault ? 500 : Stone, bDefault ? 500 : Gold);
+}
+
 void ADungeonPlayerController::AddGroundPing(const FVector& Location, float Radius, const FColor& Color)
 {
 	FOrderPing& Ping = OrderPings.AddDefaulted_GetRef();
@@ -558,6 +603,21 @@ void ADungeonPlayerController::HandleKeys()
 		else if (WasInputKeyJustPressed(EKeys::T))
 		{
 			SetMode(EDungeonInteractMode::BuildTrap);
+		}
+		else if (WasInputKeyJustPressed(EKeys::G))
+		{
+			SetMode(EDungeonInteractMode::BuildGate);
+		}
+		else if (WasInputKeyJustPressed(EKeys::B))
+		{
+			SetMode(EDungeonInteractMode::BuildChest);
+		}
+		else if (WasInputKeyJustPressed(EKeys::O) && bHoverValid)
+		{
+			FDungeonCommand Command;
+			Command.Type = EDungeonCommandType::ToggleGate;
+			Command.Cell = HoverCell;
+			Sim->SubmitCommand(MoveTemp(Command));
 		}
 		else if (WasInputKeyJustPressed(EKeys::R))
 		{
@@ -680,6 +740,11 @@ void ADungeonPlayerController::HandleMouse()
 	const FVector2D Mouse(MouseX, MouseY);
 	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 
+	if (HandleMinimapMouse(Mouse))
+	{
+		return;
+	}
+
 	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
 	{
 		switch (Mode)
@@ -790,6 +855,14 @@ void ADungeonPlayerController::HandleMouse()
 					Command.Type = EDungeonCommandType::BuildStructure;
 					Command.Structure = EDungeonStructureType::Trap;
 					break;
+				case EDungeonInteractMode::BuildGate:
+					Command.Type = EDungeonCommandType::BuildStructure;
+					Command.Structure = EDungeonStructureType::Gate;
+					break;
+				case EDungeonInteractMode::BuildChest:
+					Command.Type = EDungeonCommandType::BuildStructure;
+					Command.Structure = EDungeonStructureType::Treasure;
+					break;
 				case EDungeonInteractMode::RemoveStructure:
 					Command.Type = EDungeonCommandType::RemoveStructure;
 					break;
@@ -834,6 +907,57 @@ void ADungeonPlayerController::HandleMouse()
 	}
 }
 
+bool ADungeonPlayerController::HandleMinimapMouse(const FVector2D& Mouse)
+{
+	const ADungeonHUD* Hud = GetHUD<ADungeonHUD>();
+	FVector MapPoint;
+	const bool bOverMinimap = Hud && Hud->MinimapToWorld(Mouse, MapPoint);
+
+	// A selection or build drag that started in the world keeps working when it crosses the minimap.
+	if (bBoxSelecting || bRectDragging)
+	{
+		return false;
+	}
+
+	if (bOverMinimap && WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		bMinimapDragging = true;
+	}
+	if (bMinimapDragging)
+	{
+		ADungeonCameraPawn* CameraPawn = Cast<ADungeonCameraPawn>(GetPawn());
+		if (bOverMinimap && CameraPawn)
+		{
+			CameraPawn->SetFocus(MapPoint);
+		}
+		bMinimapDragging = IsInputKeyDown(EKeys::LeftMouseButton);
+		return true;
+	}
+	if (!bOverMinimap)
+	{
+		return false;
+	}
+
+	UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && SimSubsystem && SimSubsystem->IsRunning())
+	{
+		if (Mode != EDungeonInteractMode::Select)
+		{
+			SetMode(EDungeonInteractMode::Select);
+		}
+		else if (Selection.Num() > 0)
+		{
+			FDungeonCommand Command;
+			Command.Type = EDungeonCommandType::Move;
+			Command.Units = Selection;
+			Command.Cell = SimSubsystem->GetSimulation()->Grid.PosToCell(FVector2f(FVector2D(MapPoint)));
+			Command.bQueue = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+			SimSubsystem->GetSimulation()->SubmitCommand(MoveTemp(Command));
+		}
+	}
+	return true;
+}
+
 static void DungeonPlayerController_DrawRing(const UWorld* World, const FVector& Center, float Radius, const FColor& Color, float Thickness)
 {
 	DrawDebugCircle(World, Center + FVector(0.0, 0.0, 6.0), Radius, 32, Color, false, -1.f, 0, Thickness, FVector(1.0, 0.0, 0.0), FVector(0.0, 1.0, 0.0), false);
@@ -857,7 +981,6 @@ void ADungeonPlayerController::DrawWorldFeedback()
 	// Cursor cell and drag rectangle, coloured by whether the action would be accepted.
 	if (bHoverValid)
 	{
-		const bool bBuildMode = Mode == EDungeonInteractMode::BuildWall || Mode == EDungeonInteractMode::BuildReinforcedWall || Mode == EDungeonInteractMode::BuildTrap;
 		EDungeonStructureType PreviewType = EDungeonStructureType::None;
 		if (Mode == EDungeonInteractMode::BuildWall)
 		{
@@ -871,6 +994,15 @@ void ADungeonPlayerController::DrawWorldFeedback()
 		{
 			PreviewType = EDungeonStructureType::Trap;
 		}
+		else if (Mode == EDungeonInteractMode::BuildGate)
+		{
+			PreviewType = EDungeonStructureType::Gate;
+		}
+		else if (Mode == EDungeonInteractMode::BuildChest)
+		{
+			PreviewType = EDungeonStructureType::Treasure;
+		}
+		const bool bBuildMode = PreviewType != EDungeonStructureType::None;
 
 		const FIntPoint Min = bRectDragging ? FIntPoint(FMath::Min(RectStart.X, HoverCell.X), FMath::Min(RectStart.Y, HoverCell.Y)) : HoverCell;
 		const FIntPoint Max = bRectDragging ? FIntPoint(FMath::Max(RectStart.X, HoverCell.X), FMath::Max(RectStart.Y, HoverCell.Y)) : HoverCell;
@@ -885,7 +1017,10 @@ void ADungeonPlayerController::DrawWorldFeedback()
 				if (bBuildMode)
 				{
 					FString Reason;
-					Color = Sim->CanPlaceStructure(PreviewType, FIntPoint(X, Y), Reason) ? FColor::Green : FColor::Red;
+					const FDungeonStructure* Existing = Sim->Structures.Find(Sim->Structures.FindAtCell(Sim->Grid, FIntPoint(X, Y)));
+					const bool bTopUp = PreviewType == EDungeonStructureType::Treasure && Existing && Existing->Type == EDungeonStructureType::Treasure
+						&& !Existing->bFixed && Existing->Value < Sim->Settings.TreasureMaxPerChest;
+					Color = bTopUp || Sim->CanPlaceStructure(PreviewType, FIntPoint(X, Y), Reason) ? FColor::Green : FColor::Red;
 				}
 				else if (Mode == EDungeonInteractMode::Dig)
 				{

@@ -18,10 +18,11 @@ struct FDungeonNavProfile
 	/** Damage per second against walls. Zero means walls are impassable. */
 	float SiegeDPS = 0.f;
 
+	/** Damage per second against closed gates. Zero means closed gates are impassable. */
+	float GateDPS = 0.f;
+
 	/** Extra seconds charged for each revealed trap cell on a route. */
 	float DangerPenalty = 6.f;
-
-	bool CanBreach() const { return SiegeDPS > KINDA_SMALL_NUMBER; }
 };
 
 enum class ENavCellClass : uint8

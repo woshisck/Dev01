@@ -504,9 +504,9 @@ void FDungeonSimulation::CancelTask(int32 TaskID, bool bRefund)
 
 	ReleaseTaskAssignment(TaskID);
 	FDungeonTask& Task = Tasks[TaskID];
-	if (bRefund && Task.ReservedStone > 0)
+	if (bRefund && (Task.ReservedStone > 0 || Task.ReservedGold > 0))
 	{
-		AddResources(Task.ReservedStone, 0);
+		AddResources(Task.ReservedStone, Task.ReservedGold);
 	}
 	Grid.SetMetaFlag(Grid.ToPoint(Task.TargetCell), EDungeonCellFlags::Claimed, false);
 	Task.bActive = false;
@@ -529,9 +529,14 @@ void FDungeonSimulation::CompleteTask(int32 TaskID)
 	}
 	else if (Task.TaskType == EDungeonTaskType::Build)
 	{
-		if (PlaceStructure(Task.Structure, Cell) == INDEX_NONE)
+		FDungeonStructure* Built = Structures.Find(PlaceStructure(Task.Structure, Cell));
+		if (!Built)
 		{
-			AddResources(Task.ReservedStone, 0);
+			AddResources(Task.ReservedStone, Task.ReservedGold);
+		}
+		else if (Built->Type == EDungeonStructureType::Treasure)
+		{
+			Built->Value = Task.ReservedGold;
 		}
 	}
 	Task.bActive = false;

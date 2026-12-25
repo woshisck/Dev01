@@ -39,6 +39,9 @@ int32 FDungeonStructureStore::Create(FDungeonGrid& Grid, EDungeonStructureType T
 	Record.Value = Value;
 	Record.OwnerID = OwnerID;
 	Record.bActive = true;
+	// Gates are built open so construction never traps anyone.
+	Record.bOpen = Type == EDungeonStructureType::Gate;
+	Record.bWantsOpen = Record.bOpen;
 	++ActiveCount;
 	return ID;
 }
@@ -56,6 +59,31 @@ bool FDungeonStructureStore::Destroy(FDungeonGrid& Grid, int32 StructureID)
 	Record->Type = EDungeonStructureType::None;
 	FreeList.Add(StructureID);
 	--ActiveCount;
+	return true;
+}
+
+bool FDungeonStructureStore::SetGateOpen(FDungeonGrid& Grid, int32 StructureID, bool bOpen)
+{
+	FDungeonStructure* Record = Find(StructureID);
+	if (!Record || !Record->IsGate())
+	{
+		return false;
+	}
+	if (Record->bOpen == bOpen)
+	{
+		return true;
+	}
+
+	EDungeonCellFlags Flags = FlagsForType(EDungeonStructureType::Gate);
+	if (!bOpen)
+	{
+		Flags |= EDungeonCellFlags::BlocksMovement | EDungeonCellFlags::BlocksVision;
+	}
+
+	// Re-adding the structure goes through the grid's mutation API, which bumps the navigation revision.
+	Grid.ClearStructure(Record->Cell);
+	Grid.SetStructure(Record->Cell, StructureID, Flags);
+	Record->bOpen = bOpen;
 	return true;
 }
 
@@ -107,6 +135,8 @@ EDungeonCellFlags FDungeonStructureStore::FlagsForType(EDungeonStructureType Typ
 		return EDungeonCellFlags::HasTrap;
 	case EDungeonStructureType::Treasure:
 		return EDungeonCellFlags::HasResource;
+	case EDungeonStructureType::Gate:
+		return EDungeonCellFlags::Destructible;
 	default:
 		return EDungeonCellFlags::None;
 	}

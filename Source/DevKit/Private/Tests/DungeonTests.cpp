@@ -746,4 +746,66 @@ bool FDungeonExperienceTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonGateToggleTest,
+	"DevKit.Dungeon.Structures.GateOpensAndCloses",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonGateToggleTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(20, 12);
+	FDungeonSimulation& Sim = *World.Sim;
+	Sim.PlaceStructure(EDungeonStructureType::Gate, FIntPoint(10, 5));
+	Sim.PlaceStructure(EDungeonStructureType::Gate, FIntPoint(10, 6));
+	TestTrue(TEXT("A new gate is open"), World.Grid.IsWalkable(FIntPoint(10, 5)));
+
+	FDungeonCommand Command;
+	Command.Type = EDungeonCommandType::ToggleGate;
+	Command.Cell = FIntPoint(10, 5);
+	Sim.SubmitCommand(MoveTemp(Command));
+	World.StepFor(1);
+	TestTrue(TEXT("The gate does not close instantly"), World.Grid.IsWalkable(FIntPoint(10, 5)));
+
+	World.StepFor(FMath::CeilToInt(Sim.Settings.GateToggleSeconds / Sim.StepSeconds) + 1);
+	TestFalse(TEXT("The ordered cell is shut"), World.Grid.IsWalkable(FIntPoint(10, 5)));
+	TestFalse(TEXT("The connected cell shuts with it"), World.Grid.IsWalkable(FIntPoint(10, 6)));
+
+	const int32 Cell = World.Grid.ToIndex(FIntPoint(10, 5));
+	TestTrue(TEXT("Monsters cannot pass a shut gate"), Sim.Navigation.GetCellCost(Cell, Sim.Navigation.GetProfile(Sim.ProfileMonster)).Class == ENavCellClass::Blocked);
+	TestTrue(TEXT("Any adventurer can bash it"), Sim.Navigation.GetCellCost(Cell, Sim.Navigation.GetProfile(Sim.ProfileAdventurerNoBreach)).Class == ENavCellClass::Breach);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonTreasureInvestmentTest,
+	"DevKit.Dungeon.Economy.ChestGoldMovesWithoutDuplication",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonTreasureInvestmentTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(20, 12);
+	FDungeonSimulation& Sim = *World.Sim;
+	Sim.Settings.bInstantConstruction = true;
+	const int32 StartGold = Sim.GetGold();
+
+	const auto Order = [&](EDungeonCommandType Type)
+	{
+		FDungeonCommand Command;
+		Command.Type = Type;
+		Command.Structure = EDungeonStructureType::Treasure;
+		Command.Cell = FIntPoint(10, 5);
+		Command.CellB = Command.Cell;
+		Sim.SubmitCommand(MoveTemp(Command));
+		World.StepFor(1);
+	};
+
+	Order(EDungeonCommandType::BuildStructure);
+	Order(EDungeonCommandType::BuildStructure);
+	TestEqual(TEXT("Two orders expose two deposits"), Sim.GetExposedGold(), Sim.Settings.TreasureDeposit * 2);
+	TestEqual(TEXT("The gold left the stockpile"), Sim.GetGold(), StartGold - Sim.Settings.TreasureDeposit * 2);
+
+	Order(EDungeonCommandType::RemoveStructure);
+	TestEqual(TEXT("Withdrawing returns every coin"), Sim.GetGold(), StartGold);
+	TestEqual(TEXT("Nothing stays exposed"), Sim.GetExposedGold(), 0);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

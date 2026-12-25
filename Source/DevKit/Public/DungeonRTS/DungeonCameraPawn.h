@@ -38,10 +38,11 @@ public:
 	float MinDistance = 1800.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
-	float MaxDistance = 5200.f;
+	float MaxDistance = 32000.f;
 
-	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
-	float ZoomStep = 300.f;
+	/** Distance multiplier per wheel notch, so zooming feels the same near and far. */
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (ClampMin = "1.01"))
+	float ZoomFactor = 1.15f;
 
 	/** Distance the camera starts at, clamped to the min and max above. */
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))

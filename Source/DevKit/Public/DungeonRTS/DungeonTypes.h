@@ -109,7 +109,8 @@ enum class EDungeonStructureType : uint8
 	ReinforcedWall,
 	Trap,
 	Relic,
-	Treasure
+	Treasure,
+	Gate
 };
 
 /** Orders express intent; actions express the current execution step. */
