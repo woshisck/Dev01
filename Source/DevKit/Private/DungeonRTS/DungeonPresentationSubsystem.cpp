@@ -3,10 +3,14 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "DungeonRTS/DungeonGridSubsystem.h"
+#include "DungeonRTS/DungeonSettings.h"
 #include "DungeonRTS/DungeonSimulationSubsystem.h"
 
 // Placeholder proportions in centimetres.
@@ -14,6 +18,10 @@ static const float DungeonRockHeight = 260.f;
 static const float DungeonWallHeight = 180.f;
 static const float DungeonReinforcedWallHeight = 220.f;
 static const int32 DungeonMaxChunkRebuildsPerFrame = 12;
+static const float DungeonCorpseHoldSeconds = 2.f;
+static const float DungeonMaxHitSeconds = 0.4f;
+// A hit reaction may cut into an attack only once the strike itself has been shown.
+static const float DungeonAttackUninterruptibleFraction = 0.5f;
 
 ADungeonVisualRoot::ADungeonVisualRoot()
 {
@@ -152,6 +160,8 @@ bool UDungeonPresentationSubsystem::BuildVisuals()
 	UnitGroups.Reset();
 	UnitGroups.SetNum(Sim->Definitions.Num());
 	SlotVisuals.Reset();
+	LoadSkeletalArt(*Sim);
+	SimSubsystem->OnDungeonEvent.AddUObject(this, &UDungeonPresentationSubsystem::HandleDungeonEvent);
 
 	PendingChunks.Reset();
 	for (int32 ChunkIndex = 0; ChunkIndex < ChunkCount; ++ChunkIndex)
@@ -166,6 +176,12 @@ bool UDungeonPresentationSubsystem::BuildVisuals()
 void UDungeonPresentationSubsystem::ClearVisuals()
 {
 	bBuilt = false;
+	UWorld* World = GetWorld();
+	if (UDungeonSimulationSubsystem* SimSubsystem = World ? World->GetSubsystem<UDungeonSimulationSubsystem>() : nullptr)
+	{
+		SimSubsystem->OnDungeonEvent.RemoveAll(this);
+	}
+	Corpses.Reset();
 	if (IsValid(VisualRoot))
 	{
 		VisualRoot->Destroy();
@@ -176,6 +192,8 @@ void UDungeonPresentationSubsystem::ClearVisuals()
 	ProjectileComponent = nullptr;
 	UnitGroups.Reset();
 	SlotVisuals.Reset();
+	SkeletalArt.Reset();
+	SkeletalAssets.Reset();
 	PendingChunks.Reset();
 	Materials.Reset();
 }
@@ -415,6 +433,10 @@ int32 UDungeonPresentationSubsystem::AcquireInstance(FUnitVisualGroup& Group, co
 void UDungeonPresentationSubsystem::ReleaseSlotVisual(int32 Slot)
 {
 	FSlotVisual& Visual = SlotVisuals[Slot];
+	if (USkeletalMeshComponent* Skeletal = Visual.Skeletal.Get())
+	{
+		Skeletal->DestroyComponent();
+	}
 	if (Visual.Group == INDEX_NONE || !UnitGroups.IsValidIndex(Visual.Group))
 	{
 		Visual = FSlotVisual();
@@ -432,7 +454,196 @@ void UDungeonPresentationSubsystem::ReleaseSlotVisual(int32 Slot)
 	Visual = FSlotVisual();
 }
 
-void UDungeonPresentationSubsystem::UpdateUnits()
+void UDungeonPresentationSubsystem::LoadSkeletalArt(const FDungeonSimulation& Sim)
+{
+	SkeletalArt.Reset();
+	SkeletalArt.SetNum(Sim.Definitions.Num());
+	SkeletalAssets.Reset();
+
+	const auto Load = [this](const auto& Soft)
+	{
+		auto* Asset = Soft.LoadSynchronous();
+		if (Asset)
+		{
+			SkeletalAssets.AddUnique(Asset);
+		}
+		else if (!Soft.IsNull())
+		{
+			UE_LOG(DevKitDungeon, Warning, TEXT("Missing dungeon unit asset %s"), *Soft.ToString());
+		}
+		return Asset;
+	};
+
+	const UDungeonSettings* Settings = UDungeonSettings::Get();
+	for (int32 DefIndex = 0; DefIndex < Sim.Definitions.Num(); ++DefIndex)
+	{
+		if (const FDungeonSkeletalVisual* Source = Settings->SkeletalVisuals.Find(Sim.Definitions[DefIndex].ID))
+		{
+			FSkeletalArt& Art = SkeletalArt[DefIndex];
+			Art.Mesh = Load(Source->Mesh);
+			Art.Idle = Load(Source->IdleAnim);
+			Art.Move = Load(Source->MoveAnim);
+			Art.Attack = Load(Source->AttackAnim);
+			Art.Hit = Load(Source->HitAnim);
+			Art.Death = Load(Source->DeathAnim);
+			Art.Material = Load(Source->Material);
+			Art.ReferenceHeight = Source->ReferenceHeight;
+			Art.YawOffset = Source->YawOffset;
+		}
+	}
+}
+
+void UDungeonPresentationSubsystem::UpdateSkeletalUnit(const FDungeonSimulation& Sim, int32 Slot, const FSkeletalArt& Art, float FloorZ, float DeltaTime, float TimeScale)
+{
+	FSlotVisual& Visual = SlotVisuals[Slot];
+	const FUnitMovementData& Move = Sim.Units.Movement[Slot];
+	const FUnitCombatData& Combat = Sim.Units.Combat[Slot];
+	const FUnitBrainData& Brain = Sim.Units.Brain[Slot];
+	const FDungeonUnitDefData& Def = Sim.Definitions[Brain.DefIndex];
+
+	USkeletalMeshComponent* Component = Visual.Skeletal.Get();
+	if (!Component)
+	{
+		if (!VisualRoot)
+		{
+			return;
+		}
+		Component = NewObject<USkeletalMeshComponent>(VisualRoot);
+		Component->SetMobility(EComponentMobility::Movable);
+		Component->SetSkeletalMeshAsset(Art.Mesh);
+		if (Art.Material)
+		{
+			Component->SetMaterial(0, Art.Material);
+		}
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetCanEverAffectNavigation(false);
+		Component->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		Component->SetupAttachment(VisualRoot->GetRootComponent());
+		Component->RegisterComponent();
+
+		Visual.Skeletal = Component;
+		Visual.Generation = Sim.Units.MakeHandle(Slot).Generation;
+		Visual.LastCooldown = Combat.AttackCooldown;
+		Visual.LastHealth = Combat.CurrentHealth;
+	}
+
+	// The cooldown only ever jumps upwards when an attack fires.
+	const bool bAttackStarted = Combat.AttackCooldown > Visual.LastCooldown + KINDA_SMALL_NUMBER;
+	Visual.LastCooldown = Combat.AttackCooldown;
+	if (bAttackStarted)
+	{
+		const float ClipLength = Art.Attack ? Art.Attack->GetPlayLength() : 0.25f;
+		Visual.AttackDuration = FMath::Max(0.05f, FMath::Min(ClipLength, Combat.AttackInterval));
+		Visual.AttackElapsed = 0.f;
+		Visual.HitDuration = 0.f;
+		Visual.Playing = nullptr;
+	}
+	else
+	{
+		Visual.AttackElapsed += DeltaTime * TimeScale;
+	}
+	const bool bAttacking = Visual.AttackElapsed < Visual.AttackDuration;
+
+	const bool bDamaged = Combat.CurrentHealth < Visual.LastHealth - KINDA_SMALL_NUMBER;
+	Visual.LastHealth = Combat.CurrentHealth;
+	Visual.HitElapsed += DeltaTime * TimeScale;
+	if (bDamaged && Art.Hit && (!bAttacking || Visual.AttackElapsed >= Visual.AttackDuration * DungeonAttackUninterruptibleFraction))
+	{
+		Visual.HitDuration = FMath::Min(Art.Hit->GetPlayLength(), DungeonMaxHitSeconds);
+		Visual.HitElapsed = 0.f;
+		Visual.Playing = nullptr;
+	}
+	const bool bReacting = Visual.HitElapsed < Visual.HitDuration;
+
+	const FVector2f Position = FMath::Lerp(Move.PrevPosition, Move.Position, Sim.GetInterpolationAlpha());
+	float Yaw = Move.FacingYaw;
+	if (Brain.Action == EUnitAction::Attacking && Sim.Units.IsValid(Brain.CombatTarget))
+	{
+		const FVector2f ToTarget = Sim.Units.Movement[Brain.CombatTarget.Index].Position - Move.Position;
+		Yaw = FMath::RadiansToDegrees(FMath::Atan2(ToTarget.Y, ToTarget.X));
+	}
+
+	const FBoxSphereBounds Bounds = Art.Mesh->GetBounds();
+	const double MeshHeight = Art.ReferenceHeight > 0.f ? Art.ReferenceHeight : Bounds.BoxExtent.Z * 2.0;
+	const float Scale = Def.VisualSize.Z / FMath::Max(1.0, MeshHeight);
+	FVector Location(Position.X, Position.Y, FloorZ - (Bounds.Origin.Z - Bounds.BoxExtent.Z) * Scale);
+	if (bAttacking && !Art.Attack)
+	{
+		const float Lunge = FMath::Sin(PI * Visual.AttackElapsed / Visual.AttackDuration) * 45.f;
+		Location += FRotator(0.f, Yaw, 0.f).Vector() * Lunge;
+	}
+	Component->SetWorldTransform(FTransform(FRotator(0.f, Yaw + Art.YawOffset, 0.f), Location, FVector(Scale)));
+
+	const bool bMoving = !Move.Position.Equals(Move.PrevPosition, 0.5f);
+	const bool bPlayAttack = !bReacting && bAttacking && Art.Attack;
+	UAnimSequenceBase* Wanted = bMoving && Art.Move ? Art.Move : Art.Idle;
+	float ClipRate = 1.f;
+	if (bReacting)
+	{
+		Wanted = Art.Hit;
+		ClipRate = Art.Hit->GetPlayLength() / Visual.HitDuration;
+	}
+	else if (bPlayAttack)
+	{
+		Wanted = Art.Attack;
+		ClipRate = Art.Attack->GetPlayLength() / Visual.AttackDuration;
+	}
+	if (Wanted && Visual.Playing.Get() != Wanted)
+	{
+		Component->PlayAnimation(Wanted, !bReacting && !bPlayAttack);
+		Visual.Playing = Wanted;
+	}
+	// Squeeze long one-shot clips into their window, and follow pause and game speed.
+	Component->SetPlayRate(TimeScale * ClipRate);
+}
+
+void UDungeonPresentationSubsystem::HandleDungeonEvent(const FDungeonEvent& Event)
+{
+	if (Event.Type != EDungeonEventType::UnitDied || !SlotVisuals.IsValidIndex(Event.Unit.Index))
+	{
+		return;
+	}
+
+	// The slot is already released, so the definition index comes from the event.
+	FSlotVisual& Visual = SlotVisuals[Event.Unit.Index];
+	USkeletalMeshComponent* Component = Visual.Skeletal.Get();
+	if (!Component || Visual.Generation != Event.Unit.Generation || !SkeletalArt.IsValidIndex(Event.Param))
+	{
+		return;
+	}
+
+	UAnimSequenceBase* Death = SkeletalArt[Event.Param].Death;
+	if (!Death)
+	{
+		return;
+	}
+
+	Component->PlayAnimation(Death, false);
+	Corpses.Add({ Component, Death->GetPlayLength() + DungeonCorpseHoldSeconds });
+	Visual = FSlotVisual();
+}
+
+void UDungeonPresentationSubsystem::UpdateCorpses(float DeltaTime, float TimeScale)
+{
+	for (int32 Index = Corpses.Num() - 1; Index >= 0; --Index)
+	{
+		FCorpseVisual& Corpse = Corpses[Index];
+		USkeletalMeshComponent* Component = Corpse.Skeletal.Get();
+		Corpse.Remaining -= DeltaTime * TimeScale;
+		if (Component && Corpse.Remaining > 0.f)
+		{
+			Component->SetPlayRate(TimeScale);
+			continue;
+		}
+		if (Component)
+		{
+			Component->DestroyComponent();
+		}
+		Corpses.RemoveAtSwap(Index);
+	}
+}
+
+void UDungeonPresentationSubsystem::UpdateUnits(float DeltaTime)
 {
 	UWorld* World = GetWorld();
 	UDungeonSimulationSubsystem* SimSubsystem = World ? World->GetSubsystem<UDungeonSimulationSubsystem>() : nullptr;
@@ -459,7 +670,7 @@ void UDungeonPresentationSubsystem::UpdateUnits()
 		const bool bActive = Units.IsSlotActive(Slot);
 		const uint32 Generation = Units.MakeHandle(Slot).Generation;
 
-		if (Visual.Group != INDEX_NONE && (!bActive || Visual.Generation != Generation))
+		if ((Visual.Group != INDEX_NONE || Visual.Skeletal.IsValid()) && (!bActive || Visual.Generation != Generation))
 		{
 			ReleaseSlotVisual(Slot);
 		}
@@ -471,6 +682,13 @@ void UDungeonPresentationSubsystem::UpdateUnits()
 		const int32 DefIndex = Units.Brain[Slot].DefIndex;
 		if (!UnitGroups.IsValidIndex(DefIndex))
 		{
+			continue;
+		}
+
+		if (SkeletalArt.IsValidIndex(DefIndex) && SkeletalArt[DefIndex].Mesh)
+		{
+			UpdateSkeletalUnit(*Sim, Slot, SkeletalArt[DefIndex], FloorZ, DeltaTime, SimSubsystem->GetTimeScale());
+			++StatInstanceCount;
 			continue;
 		}
 
@@ -578,7 +796,8 @@ void UDungeonPresentationSubsystem::Tick(float DeltaTime)
 		++Rebuilt;
 	}
 
-	UpdateUnits();
+	UpdateUnits(DeltaTime);
+	UpdateCorpses(DeltaTime, SimSubsystem->GetTimeScale());
 	UpdateProjectiles();
 }
 

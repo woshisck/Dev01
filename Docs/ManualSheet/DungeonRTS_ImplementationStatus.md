@@ -18,7 +18,7 @@ No map or asset is required. The dungeon is generated and rendered at runtime fr
 After building DevKitEditor, run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It opens the engine Entry map in a standalone window with a temporary game mode override. The launcher uses the same UE 5.8 location as Build.bat. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
-2. Note the gold counter. Hover over open ground near the defenders and press **F5** once. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.
+2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.
 3. Press **F1** with at least 50 gold. Check that a warrior appears near the lair and gold drops by 50. An unaffordable order should leave the balance and army unchanged.
 4. Press **F6** during the countdown to test the formation against a full wave. Watch whether any adventurers reach the relic. Use **Space** to pause and **Tab** to change speed.
 
@@ -36,6 +36,7 @@ Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets ar
 |---|---|
 | Arrow keys / screen edge / mouse wheel | Pan / pan / zoom |
 | Left click, drag | Select, box select (Shift adds) |
+| Double click a unit | Select every unit of the same type visible on screen (Shift keeps the current selection) |
 | Ctrl+0–9 / 0–9 | Save / recall control group |
 | Right click | Move, or attack an enemy under the cursor (Shift queues) |
 | A, P | Armed attack-move, armed patrol (then left click the destination) |
@@ -47,10 +48,19 @@ Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets ar
 | F10 | Debug statistics and path overlay |
 | F | Jump the camera to the next living hero (press again to cycle) |
 | Home | Jump the camera to the lair |
-| F5 / Shift+F5 | Beta test: spawn a hero Knight / Human Archer at the cursor, free |
 | F6 | Beta test: start the next wave now |
 | Enter | Restart after victory or defeat |
 | Esc | Leave the current build mode |
+
+Beta-test console commands. Units appear free at the cursor cell, or at the lair if the cursor is off the map. `Count` is optional (default 1, max 30), and groups fan out around the cursor.
+
+| Command | Spawns |
+|---|---|
+| `DungeonSpawn <UnitID> [Count]` | Any unit by ID: `GoblinWarrior`, `GoblinArcher`, `Worker`, `Knight`, `HumanArcher`, `Sapper`, `Thief` |
+| `DungeonSpawnGoblinWarrior [Count]` | Goblin warrior (monster side) |
+| `DungeonSpawnGoblinArcher [Count]` | Goblin archer (monster side) |
+| `DungeonSpawnKnight [Count]` | Hero knight |
+| `DungeonSpawnHumanArcher [Count]` | Hero archer |
 
 Input is polled from raw keys, so no Input Mapping Context assets are needed.
 Move and attack-move request paths on the first simulation step that processes the order. Autonomous AI still runs once every four steps. Groups use up to four destinations per walkable cell (100 units apart by default). Oversized units cause the group to use one destination per cell. Workers move without engaging on attack-move.

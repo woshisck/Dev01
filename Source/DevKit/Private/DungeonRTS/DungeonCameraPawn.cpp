@@ -16,8 +16,10 @@ ADungeonCameraPawn::ADungeonCameraPawn()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
 	Camera->bUsePawnControlRotation = false;
-	Camera->FieldOfView = 60.f;
+	Camera->FieldOfView = CameraFOV;
 
+	StartDistance = FMath::Max(StartDistance, 1.f);
+	Distance = FMath::Clamp(StartDistance, MinDistance, MaxDistance);
 	UpdateCameraTransform();
 }
 
@@ -40,7 +42,7 @@ void ADungeonCameraPawn::ApplyPan(const FVector2D& Direction, float DeltaSeconds
 	const FVector Right = Basis.GetUnitAxis(EAxis::Y);
 
 	// Pan faster when zoomed out so crossing the map takes the same time at any zoom.
-	const double SpeedScale = FMath::Clamp(Distance / 2800.f, 0.4f, 2.f);
+	const double SpeedScale = FMath::Clamp(Distance / StartDistance, 0.4f, 2.f);
 	const FVector Delta = (Forward * Direction.Y + Right * Direction.X) * (PanSpeed * SpeedScale * DeltaSeconds);
 
 	FVector Location = GetActorLocation() + Delta;

@@ -30,21 +30,30 @@ public:
 	/** World-space XY limits for the focus point. */
 	void SetBounds(const FBox2D& InBounds);
 
+	// Warcraft III style defaults: close, steep-ish pitch, narrow FOV so units keep their proportions.
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm/s"))
-	float PanSpeed = 2200.f;
+	float PanSpeed = 2000.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
-	float MinDistance = 900.f;
+	float MinDistance = 1800.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
 	float MaxDistance = 5200.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
-	float ZoomStep = 250.f;
+	float ZoomStep = 300.f;
+
+	/** Distance the camera starts at, clamped to the min and max above. */
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
+	float StartDistance = 3400.f;
+
+	/** Horizontal field of view in degrees. */
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (ClampMin = "20", ClampMax = "90", Units = "deg"))
+	float CameraFOV = 40.f;
 
 	/** Degrees. The yaw puts +Y (the dungeon's far end) at the top of the screen. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float CameraPitch = -58.f;
+	float CameraPitch = -52.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	float CameraYaw = 90.f;
@@ -58,6 +67,6 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<UCameraComponent> Camera;
 
-	float Distance = 2800.f;
+	float Distance = 3400.f;
 	FBox2D Bounds = FBox2D(FVector2D(-1.0e9, -1.0e9), FVector2D(1.0e9, 1.0e9));
 };

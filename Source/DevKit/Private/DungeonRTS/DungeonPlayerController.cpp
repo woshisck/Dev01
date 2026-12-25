@@ -20,7 +20,8 @@ void ADungeonPlayerController::BeginPlay()
 	Super::BeginPlay();
 
 	FInputModeGameAndUI InputMode;
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	// Edge scrolling needs the cursor to rest against the window border instead of leaving the viewport.
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
 	InputMode.SetHideCursorDuringCapture(false);
 	SetInputMode(InputMode);
 }
@@ -205,21 +206,44 @@ void ADungeonPlayerController::UpdateHover()
 	}
 }
 
-bool ADungeonPlayerController::UnitToScreen(const FUnitHandle& Handle, FVector2D& OutScreen) const
+bool ADungeonPlayerController::GetUnitScreenRect(const FUnitHandle& Handle, FBox2D& OutRect) const
 {
+	const UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
 	const UDungeonPresentationSubsystem* Presentation = GetPresentation();
-	FVector Position;
-	if (!Presentation || !Presentation->GetUnitRenderPosition(Handle, Position))
+	FVector Feet;
+	if (!Sim || !Presentation || !Sim->Units.IsValid(Handle) || !Presentation->GetUnitRenderPosition(Handle, Feet))
 	{
 		return false;
 	}
 
-	// Aim at mid-body so clicks on a tall unit land on the unit, not the ground behind it.
-	Position.Z += 75.0;
-	return ProjectWorldLocationToScreen(Position, OutScreen, false);
+	// Project the whole visual box instead of one point, so tall units and units near the box edge behave as they look.
+	const FDungeonUnitDefData* Def = Sim->GetDefinition(Sim->Units.Brain[Handle.Index].DefIndex);
+	const float Height = Def ? Def->VisualSize.Z : 150.f;
+	const float HalfWidth = FMath::Max(Sim->Units.Movement[Handle.Index].Radius, Def ? Def->VisualSize.X * 0.5f : 0.f);
+
+	FBox2D Rect(ForceInit);
+	for (int32 Corner = 0; Corner < 8; ++Corner)
+	{
+		const FVector Offset((Corner & 1) ? HalfWidth : -HalfWidth, (Corner & 2) ? HalfWidth : -HalfWidth, (Corner & 4) ? Height : 0.f);
+		FVector2D Screen;
+		if (!ProjectWorldLocationToScreen(Feet + Offset, Screen, false))
+		{
+			return false;
+		}
+		Rect += Screen;
+	}
+
+	// Far-away units would otherwise shrink to a few pixels and become impossible to click.
+	const FVector2D Center = Rect.GetCenter();
+	FVector2D Extent = Rect.GetExtent();
+	Extent.X = FMath::Max(Extent.X, 11.0);
+	Extent.Y = FMath::Max(Extent.Y, 15.0);
+	OutRect = FBox2D(Center - Extent, Center + Extent);
+	return true;
 }
 
-bool ADungeonPlayerController::PickUnitAtCursor(EDungeonFaction Faction, float PixelRadius, FUnitHandle& OutUnit) const
+bool ADungeonPlayerController::PickUnitAtCursor(EDungeonFaction Faction, float PixelPadding, FUnitHandle& OutUnit) const
 {
 	const UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
 	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
@@ -230,23 +254,24 @@ bool ADungeonPlayerController::PickUnitAtCursor(EDungeonFaction Faction, float P
 		return false;
 	}
 
+	const FVector2D Mouse(MouseX, MouseY);
 	TArray<FUnitHandle> Candidates;
 	Sim->CollectUnitsInRect(FVector2f(-1.0e9f, -1.0e9f), FVector2f(1.0e9f, 1.0e9f), Faction, Candidates);
 
-	double BestDistance = PixelRadius;
+	double BestDistanceSq = TNumericLimits<double>::Max();
 	bool bFound = false;
 	for (const FUnitHandle& Candidate : Candidates)
 	{
-		FVector2D Screen;
-		if (!UnitToScreen(Candidate, Screen))
+		FBox2D Rect;
+		if (Sim->Units.Brain[Candidate.Index].bDying || !GetUnitScreenRect(Candidate, Rect) || !Rect.ExpandBy(PixelPadding).IsInside(Mouse))
 		{
 			continue;
 		}
 
-		const double Distance = FVector2D::Distance(Screen, FVector2D(MouseX, MouseY));
-		if (Distance <= BestDistance)
+		const double DistanceSq = FVector2D::DistSquared(Rect.GetCenter(), Mouse);
+		if (DistanceSq < BestDistanceSq)
 		{
-			BestDistance = Distance;
+			BestDistanceSq = DistanceSq;
 			OutUnit = Candidate;
 			bFound = true;
 		}
@@ -268,15 +293,52 @@ void ADungeonPlayerController::SelectInBox(const FVector2D& MinCorner, const FVe
 		Selection.Reset();
 	}
 
+	const FBox2D SelectionBox(MinCorner, MaxCorner);
 	TArray<FUnitHandle> Candidates;
 	Sim->CollectUnitsInRect(FVector2f(-1.0e9f, -1.0e9f), FVector2f(1.0e9f, 1.0e9f), EDungeonFaction::Monster, Candidates);
 	for (const FUnitHandle& Candidate : Candidates)
 	{
-		FVector2D Screen;
-		if (UnitToScreen(Candidate, Screen) && Screen.X >= MinCorner.X && Screen.X <= MaxCorner.X && Screen.Y >= MinCorner.Y && Screen.Y <= MaxCorner.Y)
+		FBox2D Rect;
+		if (Sim->Units.Brain[Candidate.Index].bDying || !GetUnitScreenRect(Candidate, Rect))
+		{
+			continue;
+		}
+
+		// Only the middle of the body has to be inside the box: grazing a unit's edge should not select it,
+		// but covering most of it should not be required either.
+		const FVector2D Core = Rect.GetExtent() * 0.5;
+		if (FBox2D(Rect.GetCenter() - Core, Rect.GetCenter() + Core).Intersect(SelectionBox))
 		{
 			Selection.AddUnique(Candidate);
 		}
+	}
+}
+
+void ADungeonPlayerController::SelectSameTypeOnScreen(int32 DefIndex)
+{
+	const UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
+	if (!Sim)
+	{
+		return;
+	}
+
+	int32 ViewportX = 0;
+	int32 ViewportY = 0;
+	GetViewportSize(ViewportX, ViewportY);
+	const FBox2D Viewport(FVector2D::ZeroVector, FVector2D(ViewportX, ViewportY));
+
+	TArray<FUnitHandle> Candidates;
+	Sim->CollectUnitsInRect(FVector2f(-1.0e9f, -1.0e9f), FVector2f(1.0e9f, 1.0e9f), EDungeonFaction::Monster, Candidates);
+	for (const FUnitHandle& Candidate : Candidates)
+	{
+		const FUnitBrainData& Brain = Sim->Units.Brain[Candidate.Index];
+		FBox2D Rect;
+		if (Brain.DefIndex != DefIndex || Brain.bDying || !GetUnitScreenRect(Candidate, Rect) || !Viewport.IsInside(Rect.GetCenter()))
+		{
+			continue;
+		}
+		Selection.AddUnique(Candidate);
 	}
 }
 
@@ -297,6 +359,104 @@ void ADungeonPlayerController::IssueUnitCommand(EDungeonCommandType Type, bool b
 		Command.Cell = HoverCell;
 	}
 	SimSubsystem->GetSimulation()->SubmitCommand(MoveTemp(Command));
+
+	const UDungeonGridSubsystem* GridSubsystem = GetGridSubsystem();
+	if (bHoverValid && GridSubsystem)
+	{
+		FColor PingColor = FColor::Transparent;
+		if (Type == EDungeonCommandType::Move)
+		{
+			PingColor = FColor::Green;
+		}
+		else if (Type == EDungeonCommandType::AttackMove)
+		{
+			PingColor = FColor(255, 90, 40);
+		}
+		else if (Type == EDungeonCommandType::Patrol)
+		{
+			PingColor = FColor::Cyan;
+		}
+
+		if (PingColor != FColor::Transparent)
+		{
+			AddGroundPing(GridSubsystem->CellToWorld(HoverCell, 6.f), SimSubsystem->GetSimulation()->Grid.GetCellSize() * 0.4f, PingColor);
+		}
+	}
+}
+
+void ADungeonPlayerController::DungeonSpawn(const FString& UnitID, int32 Count)
+{
+	UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	FDungeonSimulation* Sim = (SimSubsystem && SimSubsystem->IsRunning()) ? SimSubsystem->GetSimulation() : nullptr;
+	if (!Sim)
+	{
+		return;
+	}
+
+	FIntPoint Origin = HoverCell;
+	if (!bHoverValid)
+	{
+		if (Sim->Layout.LairCell == INDEX_NONE)
+		{
+			return;
+		}
+		Origin = Sim->Grid.ToPoint(Sim->Layout.LairCell);
+	}
+
+	// Fan a group out around the origin so units do not all start on one point.
+	Count = FMath::Clamp(Count, 1, 30);
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FIntPoint Cell = Origin + FIntPoint(Index % 5 - 2, Index / 5);
+		if (!Sim->Grid.IsInBounds(Cell))
+		{
+			Cell = Origin;
+		}
+
+		FDungeonCommand Command;
+		Command.Type = EDungeonCommandType::DebugSpawn;
+		Command.DefinitionID = FName(*UnitID);
+		Command.Cell = Cell;
+		Sim->SubmitCommand(MoveTemp(Command));
+	}
+}
+
+void ADungeonPlayerController::DungeonSpawnGoblinWarrior(int32 Count)
+{
+	DungeonSpawn(TEXT("GoblinWarrior"), Count);
+}
+
+void ADungeonPlayerController::DungeonSpawnGoblinArcher(int32 Count)
+{
+	DungeonSpawn(TEXT("GoblinArcher"), Count);
+}
+
+void ADungeonPlayerController::DungeonSpawnKnight(int32 Count)
+{
+	DungeonSpawn(TEXT("Knight"), Count);
+}
+
+void ADungeonPlayerController::DungeonSpawnHumanArcher(int32 Count)
+{
+	DungeonSpawn(TEXT("HumanArcher"), Count);
+}
+
+void ADungeonPlayerController::AddGroundPing(const FVector& Location, float Radius, const FColor& Color)
+{
+	FOrderPing& Ping = OrderPings.AddDefaulted_GetRef();
+	Ping.Location = Location;
+	Ping.Radius = Radius;
+	Ping.Color = Color;
+	Ping.StartTime = GetWorld()->GetRealTimeSeconds();
+}
+
+void ADungeonPlayerController::AddTargetPing(const FUnitHandle& Target, const FColor& Color)
+{
+	FOrderPing& Ping = OrderPings.AddDefaulted_GetRef();
+	Ping.Target = Target;
+	Ping.bFollowTarget = true;
+	Ping.Color = Color;
+	Ping.StartTime = GetWorld()->GetRealTimeSeconds();
 }
 
 void ADungeonPlayerController::FocusCameraOnNextHero()
@@ -450,14 +610,6 @@ void ADungeonPlayerController::HandleKeys()
 	}
 
 	// Battle test helpers.
-	if (WasInputKeyJustPressed(EKeys::F5) && bHoverValid)
-	{
-		FDungeonCommand Command;
-		Command.Type = EDungeonCommandType::DebugSpawn;
-		Command.DefinitionID = bShift ? FName(TEXT("HumanArcher")) : FName(TEXT("Knight"));
-		Command.Cell = HoverCell;
-		Sim->SubmitCommand(MoveTemp(Command));
-	}
 	if (WasInputKeyJustPressed(EKeys::F6))
 	{
 		FDungeonCommand Command;
@@ -574,17 +726,36 @@ void ADungeonPlayerController::HandleMouse()
 			if (Size.X < 6.0 && Size.Y < 6.0)
 			{
 				FUnitHandle Picked;
-				if (PickUnitAtCursor(EDungeonFaction::Monster, 28.f, Picked))
+				if (PickUnitAtCursor(EDungeonFaction::Monster, 6.f, Picked))
 				{
 					if (!bShift)
 					{
 						Selection.Reset();
 					}
 					Selection.AddUnique(Picked);
+
+					// A second click on the same unit type within the window selects every one of that type on screen.
+					static const double DoubleClickSeconds = 0.35;
+					const double Now = GetWorld()->GetRealTimeSeconds();
+					const int32 PickedDef = Sim->Units.Brain[Picked.Index].DefIndex;
+					if (PickedDef == LastClickDefIndex && Now - LastClickTime <= DoubleClickSeconds)
+					{
+						SelectSameTypeOnScreen(PickedDef);
+						LastClickDefIndex = INDEX_NONE;
+					}
+					else
+					{
+						LastClickDefIndex = PickedDef;
+						LastClickTime = Now;
+					}
 				}
-				else if (!bShift)
+				else
 				{
-					Selection.Reset();
+					LastClickDefIndex = INDEX_NONE;
+					if (!bShift)
+					{
+						Selection.Reset();
+					}
 				}
 			}
 			else
@@ -645,7 +816,7 @@ void ADungeonPlayerController::HandleMouse()
 		else if (Selection.Num() > 0)
 		{
 			FUnitHandle Enemy;
-			if (PickUnitAtCursor(EDungeonFaction::Adventurer, 30.f, Enemy))
+			if (PickUnitAtCursor(EDungeonFaction::Adventurer, 6.f, Enemy))
 			{
 				FDungeonCommand Command;
 				Command.Type = EDungeonCommandType::AttackTarget;
@@ -653,6 +824,7 @@ void ADungeonPlayerController::HandleMouse()
 				Command.TargetUnit = Enemy;
 				Command.bQueue = bShift;
 				Sim->SubmitCommand(MoveTemp(Command));
+				AddTargetPing(Enemy, FColor::Red);
 			}
 			else if (bHoverValid)
 			{
@@ -662,7 +834,12 @@ void ADungeonPlayerController::HandleMouse()
 	}
 }
 
-void ADungeonPlayerController::DrawWorldFeedback() const
+static void DungeonPlayerController_DrawRing(const UWorld* World, const FVector& Center, float Radius, const FColor& Color, float Thickness)
+{
+	DrawDebugCircle(World, Center + FVector(0.0, 0.0, 6.0), Radius, 32, Color, false, -1.f, 0, Thickness, FVector(1.0, 0.0, 0.0), FVector(0.0, 1.0, 0.0), false);
+}
+
+void ADungeonPlayerController::DrawWorldFeedback()
 {
 	UWorld* World = GetWorld();
 	UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
@@ -725,6 +902,47 @@ void ADungeonPlayerController::DrawWorldFeedback() const
 		}
 	}
 
+	// Enemy under the cursor while units are selected: a right click would attack it.
+	TSet<int32> AttackedSlots;
+	if (Mode == EDungeonInteractMode::Select && Selection.Num() > 0 && !bBoxSelecting)
+	{
+		FUnitHandle HoveredEnemy;
+		FVector EnemyPosition;
+		if (PickUnitAtCursor(EDungeonFaction::Adventurer, 6.f, HoveredEnemy) && Presentation->GetUnitRenderPosition(HoveredEnemy, EnemyPosition))
+		{
+			DungeonPlayerController_DrawRing(World, EnemyPosition, Sim->Units.Movement[HoveredEnemy.Index].Radius * 1.5f, FColor(255, 110, 110), 3.f);
+		}
+	}
+
+	// Click feedback.
+	const float Now = World->GetRealTimeSeconds();
+	for (int32 Index = OrderPings.Num() - 1; Index >= 0; --Index)
+	{
+		const FOrderPing& Ping = OrderPings[Index];
+		const float Alpha = (Now - Ping.StartTime) / 0.55f;
+		FVector Center = Ping.Location;
+		float BaseRadius = Ping.Radius;
+		if (Ping.bFollowTarget)
+		{
+			if (!Sim->Units.IsValid(Ping.Target) || !Presentation->GetUnitRenderPosition(Ping.Target, Center))
+			{
+				OrderPings.RemoveAtSwap(Index);
+				continue;
+			}
+			BaseRadius = Sim->Units.Movement[Ping.Target.Index].Radius * 1.5f;
+		}
+
+		if (Alpha >= 1.f)
+		{
+			OrderPings.RemoveAtSwap(Index);
+			continue;
+		}
+
+		// Ground pings expand outwards; a target ping closes in on the unit like a lock-on.
+		const float Scale = Ping.bFollowTarget ? FMath::Lerp(2.4f, 1.f, Alpha) : FMath::Lerp(0.3f, 1.2f, Alpha);
+		DungeonPlayerController_DrawRing(World, Center, BaseRadius * Scale, Ping.Color, 5.f);
+	}
+
 	// Selection rings and the orders of selected units.
 	for (const FUnitHandle& Handle : Selection)
 	{
@@ -735,9 +953,23 @@ void ADungeonPlayerController::DrawWorldFeedback() const
 		}
 
 		const FUnitMovementData& Move = Sim->Units.Movement[Handle.Index];
-		DrawDebugCircle(World, Position + FVector(0.0, 0.0, 6.0), Move.Radius * 1.4f, 20, FColor::Green, false, -1.f, 0, 4.f, FVector(1.0, 0.0, 0.0), FVector(0.0, 1.0, 0.0), false);
+		DungeonPlayerController_DrawRing(World, Position, Move.Radius * 1.4f, FColor::Green, 4.f);
 
 		const FUnitBrainData& Brain = Sim->Units.Brain[Handle.Index];
+		FVector TargetPosition;
+		if (Brain.OrderType == EUnitOrderType::AttackTarget && Sim->Units.IsValid(Brain.OrderTarget)
+			&& Presentation->GetUnitRenderPosition(Brain.OrderTarget, TargetPosition))
+		{
+			DrawDebugLine(World, Position + FVector(0.0, 0.0, 6.0), TargetPosition + FVector(0.0, 0.0, 6.0), FColor::Red, false, -1.f, 0, 2.f);
+
+			bool bAlreadyRinged = false;
+			AttackedSlots.Add(Brain.OrderTarget.Index, &bAlreadyRinged);
+			if (!bAlreadyRinged)
+			{
+				DungeonPlayerController_DrawRing(World, TargetPosition, Sim->Units.Movement[Brain.OrderTarget.Index].Radius * 1.5f, FColor::Red, 5.f);
+			}
+		}
+
 		const bool bMovingOrder = Brain.OrderType == EUnitOrderType::Move || Brain.OrderType == EUnitOrderType::AttackMove
 			|| Brain.OrderType == EUnitOrderType::Retreat || Brain.OrderType == EUnitOrderType::Patrol;
 		if (bMovingOrder && Brain.OrderCell != INDEX_NONE)

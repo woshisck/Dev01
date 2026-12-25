@@ -4,7 +4,49 @@
 #include "Engine/DeveloperSettings.h"
 #include "DungeonSettings.generated.h"
 
+class UAnimSequenceBase;
 class UDungeonUnitDefinition;
+class UMaterialInterface;
+class USkeletalMesh;
+
+/** Optional skeletal art for one unit type. Units without an entry keep the placeholder cylinder. */
+USTRUCT()
+struct DEVKIT_API FDungeonSkeletalVisual
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<USkeletalMesh> Mesh;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UAnimSequenceBase> IdleAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UAnimSequenceBase> MoveAnim;
+
+	/** Without one the unit lunges at its target instead. */
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UAnimSequenceBase> AttackAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UAnimSequenceBase> HitAnim;
+
+	/** Without one the unit disappears the moment it dies. */
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UAnimSequenceBase> DeathAnim;
+
+	/** Optional override for material slot 0, used for team colours. */
+	UPROPERTY(EditAnywhere, Category = "Visual")
+	TSoftObjectPtr<UMaterialInterface> Material;
+
+	/** Mesh height that maps to the unit's VisualSize height. Zero uses the mesh bounds, which include raised weapons. */
+	UPROPERTY(EditAnywhere, Category = "Visual", meta = (ClampMin = "0", Units = "cm"))
+	float ReferenceHeight = 0.f;
+
+	/** Added to the facing yaw. Characters authored looking down +Y need -90. */
+	UPROPERTY(EditAnywhere, Category = "Visual", meta = (Units = "deg"))
+	float YawOffset = -90.f;
+};
 
 /** Every tunable the simulation reads. A plain struct copy is handed to the simulation, which never reads UObjects. */
 USTRUCT(BlueprintType)
@@ -148,6 +190,10 @@ public:
 	/** Leave empty to use the built-in worker, goblin, archer, knight, archer, sapper and thief. */
 	UPROPERTY(Config, EditAnywhere, Category = "Definitions")
 	TArray<TSoftObjectPtr<UDungeonUnitDefinition>> UnitDefinitions;
+
+	/** Keyed by unit ID. The mesh is scaled to the unit's VisualSize height. */
+	UPROPERTY(Config, EditAnywhere, Category = "Definitions")
+	TMap<FName, FDungeonSkeletalVisual> SkeletalVisuals;
 
 	static const UDungeonSettings* Get() { return GetDefault<UDungeonSettings>(); }
 };

@@ -317,7 +317,7 @@ void ADungeonHUD::DrawHeroTracker(const FDungeonSimulation& Sim)
 	FLinearColor Color = FLinearColor(1.f, 0.4f, 0.35f);
 	if (Alive == 0)
 	{
-		Text = TEXT("No heroes on the map   (F6 start the wave now, F5 spawn a knight at the cursor)");
+		Text = TEXT("No heroes on the map   (F6 start the wave now, console: DungeonSpawnKnight)");
 		Color = FLinearColor(0.75f, 0.75f, 0.75f);
 	}
 	else
@@ -393,7 +393,7 @@ void ADungeonHUD::DrawHelp()
 		TEXT("D dig   W wall   E reinforced   T trap   R remove   C cancel"),
 		TEXT("F1 warrior   F2 archer   F3 worker   Ctrl+0-9 groups"),
 		TEXT("Arrows pan   Wheel zoom   Space pause   Tab speed   F10 debug"),
-		TEXT("Battle test: F next hero   Home lair   F5 spawn knight (Shift archer)   F6 start wave"),
+		TEXT("Battle test: F next hero   Home lair   F6 start wave   Console: DungeonSpawn*"),
 	};
 
 	const float LineHeight = 18.f;

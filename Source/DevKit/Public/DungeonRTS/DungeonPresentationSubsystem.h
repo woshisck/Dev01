@@ -9,9 +9,13 @@
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UAnimSequenceBase;
+class USkeletalMesh;
+class USkeletalMeshComponent;
 class UStaticMesh;
 class UDungeonSimulationSubsystem;
 class FDungeonSimulation;
+struct FDungeonEvent;
 
 /** Holder for every runtime-created visual component. Has no logic of its own. */
 UCLASS(NotPlaceable)
@@ -85,6 +89,37 @@ private:
 		int32 Group = INDEX_NONE;
 		int32 Instance = INDEX_NONE;
 		uint32 Generation = 0;
+
+		// Skeletal units only; cylinder units use Group and Instance.
+		TWeakObjectPtr<USkeletalMeshComponent> Skeletal;
+		TWeakObjectPtr<UAnimSequenceBase> Playing;
+		float LastCooldown = 0.f;
+		float AttackElapsed = 0.f;
+		float AttackDuration = 0.f;
+		float LastHealth = 0.f;
+		float HitElapsed = 0.f;
+		float HitDuration = 0.f;
+	};
+
+	/** A dead skeletal unit, detached from its slot until the death clip has been seen. */
+	struct FCorpseVisual
+	{
+		TWeakObjectPtr<USkeletalMeshComponent> Skeletal;
+		float Remaining = 0.f;
+	};
+
+	/** Loaded art per definition index. Mesh is null for cylinder units. */
+	struct FSkeletalArt
+	{
+		USkeletalMesh* Mesh = nullptr;
+		UAnimSequenceBase* Idle = nullptr;
+		UAnimSequenceBase* Move = nullptr;
+		UAnimSequenceBase* Attack = nullptr;
+		UAnimSequenceBase* Hit = nullptr;
+		UAnimSequenceBase* Death = nullptr;
+		UMaterialInterface* Material = nullptr;
+		float YawOffset = 0.f;
+		float ReferenceHeight = 0.f;
 	};
 
 	UMaterialInstanceDynamic* GetMaterial(const FName& Key, const FLinearColor& Color);
@@ -92,8 +127,12 @@ private:
 	UInstancedStaticMeshComponent* GetChunkComponent(int32 ChunkIndex, EChunkLayer Layer);
 
 	void RebuildChunk(int32 ChunkIndex);
-	void UpdateUnits();
+	void UpdateUnits(float DeltaTime);
+	void LoadSkeletalArt(const FDungeonSimulation& Sim);
+	void UpdateSkeletalUnit(const FDungeonSimulation& Sim, int32 Slot, const FSkeletalArt& Art, float FloorZ, float DeltaTime, float TimeScale);
 	void UpdateProjectiles();
+	void UpdateCorpses(float DeltaTime, float TimeScale);
+	void HandleDungeonEvent(const FDungeonEvent& Event);
 	void ReleaseSlotVisual(int32 Slot);
 	int32 AcquireInstance(FUnitVisualGroup& Group, const FTransform& Initial);
 
@@ -121,6 +160,12 @@ private:
 
 	TArray<FUnitVisualGroup> UnitGroups;
 	TArray<FSlotVisual> SlotVisuals;
+	TArray<FSkeletalArt> SkeletalArt;
+	TArray<FCorpseVisual> Corpses;
+
+	/** Keeps the assets referenced by SkeletalArt alive. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UObject>> SkeletalAssets;
 	TSet<int32> PendingChunks;
 
 	int32 StatInstanceCount = 0;
