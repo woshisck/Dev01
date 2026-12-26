@@ -13,7 +13,7 @@
     }
     void Callout(V2 Where,const FString& String,double Width,uint32 Color=Ivory,double Size=15.,bool LightUp=false)
     {
-        const double X=FMath::Clamp(Where.X-Width*.5,6.,1594.-Width),Y=FMath::Clamp(Where.Y-21.,82.,818.);
+        const double X=FMath::Clamp(Where.X-Width*.5,6.,1594.-Width),Y=FMath::Clamp(Where.Y-21.,132.,689.);
         if(LightUp)Halo(X,Y,Width,41,Color);
         Frame(X,Y,Width,41,Dark,Color,9);
         Text(String,X+6,Y+20,Width-12,Size,Color,1,true);
@@ -34,9 +34,11 @@
             for(int J=0;J<4;++J)
             {
                 const double T=FMath::Fmod(P.RealTime*.35+J*.25,1.);
-                const V2 Pt=FMath::Lerp(Start,End,T);
+                const V2 Pt=P.Set.OldGallery?FMath::Lerp(Start,End,T):P.Screen(Vault::Walk(S.Road[I-1],S.Road[I],T,0.),21.);
+                const V2 Dir=P.Set.OldGallery?U:(P.Screen(Vault::Walk(S.Road[I-1],S.Road[I],T+.01,0.),21.)-Pt).GetSafeNormal();
+                const V2 Wing=P.Set.OldGallery?N:V2(Dir.Y,-Dir.X);
                 if(T<.10 || T>.96)continue;
-                const TArray<V2> Arrow={Pt-U*6-N*6,Pt+U*2,Pt-U*6+N*6};
+                const TArray<V2> Arrow={Pt-Dir*5-Wing*4,Pt+Dir*2,Pt-Dir*5+Wing*4};
                 Path(Arrow,Shadow,6,.45);Path(Arrow,0xa3ffda,3.,.96);
             }
         }
@@ -47,12 +49,26 @@
         if(S.Planning()){ConfigureRoom(I);return;}
         const auto R=S.Data.Rooms[I];
         const bool CanFix=(S.Beat==Step::Repair || S.Beat==Step::Sandbox) && R==ERoom::Broken;
-        const bool CanClear=(S.Beat==Step::Recover || S.Beat==Step::Sandbox) && (R==ERoom::Fire || R==ERoom::Slime);
+        if(S.CanDress(I)){DefencePanel(I,false);return;}
+        if(S.CanView(I) && !P.Set.OldGallery)
+        {
+            const double X=P.Screen(Cell(I),100).X>800?20:1334,Y=237;
+            Sheet(X,Y,246,237);Hit(E::Block,X,Y,246,237);
+            Text(Vault::Name(I,R),X+20,Y+32,140,18,SealInk(),0,true);
+            Text(FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+152,Y+32,73,14,Umber,2,true);
+            Line(X+18,Y+58,210);
+            Text(CanFix?TEXT("废墟封路，修复可通行。"):I==Gate?TEXT("入侵队伍在此集结。"):TEXT("魔王在此迎战。"),X+10,Y+88,226,15,Ink);
+            Btn(E::InspectCell,CanFix?TEXT("查看废墟"):TEXT("进入房间"),X+18,Y+116,210,44,!CanFix,true,I);
+            if(CanFix)Btn(E::Repair,TEXT("修复房间"),X+18,Y+171,210,44,true);
+            else Text(TEXT("右键收起"),X+25,Y+190,196,14,Umber);
+            return;
+        }
+        const bool CanClear=S.Beat==Step::Recover && R.Fire();
         const V2 Center=P.Screen(Cell(I),148);
         if(CanFix || CanClear)
         {
             const double W=CanClear?354.:161.,X=FMath::Clamp(Center.X-W/2.,15.,1585.-W);
-            const double Y=FMath::Clamp(Center.Y-55,103.,688.);
+            const double Y=FMath::Clamp(Center.Y-55,134.,688.);
             Btn(CanFix?E::Repair:E::Recover,CanFix?S.Testing?TEXT("修复"):TEXT("修复  10G"):
                 S.Testing?TEXT("收回"):TEXT("收回  20G"),X,Y,161,49,true);
             if(CanClear)Btn(E::Block,TEXT("升级（暂未开放）"),X+171,Y,183,49,false,false,-1,15);
@@ -65,11 +81,12 @@
         Line(X+23,Y+61,285);
         const TCHAR* Info=R==ERoom::Broken?TEXT("墙壁封死，勇者无法通行。"):
             R==ERoom::Entry?TEXT("讨伐队在这里集结和撤离。"):R==ERoom::Throne?TEXT("勇者抵达后会与魔王交战。"):
-            R==ERoom::Fire?TEXT("首次进入时受到 10 点火焰伤害。"):R==ERoom::Slime?TEXT("优先攻击金属护甲，伤害翻倍。"):TEXT("勇者可以从相邻的门口通过。");
+            R.Mixed()?TEXT("喷火陷阱先触发，大史莱姆再迎战。"):R.Fire()?TEXT("首次进入时受到 10 点火焰伤害。"):
+            R.Slime()?TEXT("优先攻击金属护甲，伤害翻倍。"):R==ERoom::Treasure?TEXT("首名取宝的勇者会带宝撤退。"):TEXT("勇者可以从相邻的门口通过。");
         Text(Info,X+20,Y+86,291,15,Ink);
-        Text(R==ERoom::Slime?FString::Printf(TEXT("生命 %d / 40     攻击 5     每秒 1 次"),S.Monster[I]):
+        Text(R.Slime()?FString::Printf(TEXT("生命 %d / 40     攻击 %d     每秒 1 次"),S.Monster[I],S.SlimePower()):
             R==ERoom::Throne?FString::Printf(TEXT("魔王生命 %d / 50     攻击 5"),S.Data.HP):
-            FString::Printf(TEXT("房间大小     4 米 × 4 米")),X+19,Y+119,293,14,Umber);
+            FString(P.Set.OldGallery?TEXT("房间大小     4 米 × 4 米"):TEXT("内室    8.25 米 × 4.25 米")),X+19,Y+119,293,14,Umber);
         Text(TEXT("右键收起"),X+32,Y+155,267,13,Umber);
     }
     void HeroStats(int Who,bool Pinned=false)
@@ -80,16 +97,20 @@
         const bool FromShop=IsHero && S.RaidActive() && S.RaidGuest[Who].Slot>=0;
         const double W=309,H=FromShop?355:Anchor?318:276;
         const V2 Target=IsHero?P.Screen(S.Heroes[Who].At,110):P.Screen(Who==King?V2(663,-27):S.Position);
-        const double X=Pinned?(Target.X>800?22.:1269.):FMath::Clamp(Target.X+(Target.X>1123?-W-64.:59.),17.,1583.-W);
+        const double X=Target.X>800?22.:1269.;
         const double Y=Pinned?181.:FMath::Clamp(Target.Y-H*.29,128.,727.-H);
         Sheet(X,Y,W,H);
         if(Pinned)Hit(E::Block,X,Y,W,H);
+        const int Look=IsHero?P.Set.Figures[Who].Look:Who==King?P.Set.King.Look:P.Set.Player.Look;
         if(FromShop)Badge(InnB::VisitorFace+S.RaidGuest[Who].Role,X+20,Y+18,72,72);
-        else if(Who==A || Who==C)Pic(IsC?Wizard:Fighter,X+22,Y+22,64,64);
-        else
+        else if(!P.Set.StoryCast || !Portrait(Look,X+20,Y+18,72,72))
         {
-            Box(X+23,Y+23,62,62,Umber,1,14);
-            Text(Who==B?TEXT("B"):Who==Host?TEXT("店"):TEXT("王"),X+24,Y+53,60,26,Sand);
+            if(Who==A || Who==C)Pic(IsC?Wizard:Fighter,X+22,Y+22,64,64);
+            else
+            {
+                Box(X+23,Y+23,62,62,Umber,1,14);
+                Text(Who==B?TEXT("B"):Who==Host?TEXT("店"):TEXT("王"),X+24,Y+53,60,26,Sand);
+            }
         }
         if(FromShop)
         {
@@ -134,7 +155,7 @@
     {
         const auto Pt=P.Screen(S.Heroes[I].At,I==C?265:232);
         const double X=FMath::Clamp(Pt.X+Shift-W*.5,13.,1587.-W);
-        const double Y=FMath::Clamp(Pt.Y-(S.Beat==Step::Panic?107.:79.),102.,693.);
+        const double Y=FMath::Clamp(Pt.Y-(S.Beat==Step::Panic?107.:79.),134.,677.);
         const double Tip=FMath::Clamp(Pt.X,X+32.,X+W-32.);
         if(Anchor)Halo(X-2,Y-2,W+4,59,Lilac);
         Path({{Tip-8,Y+52},{Tip-1,Y+65},{Tip+7,Y+52}},Anchor?Lilac:Sand,6);
@@ -158,9 +179,9 @@
             const bool GoodDrop=P.Drag!=It::None && S.CanPlace(P.Drag,I);
             if(Target || GoodDrop || S.Focus==I || ((S.Beat==Step::Sandbox || S.Planning()) && Under==I))
                 Outline(Cell(I),{183,183},GoodDrop?(Under==I?Light:Jade):Sun,22,Under==I?5.:3.2);
-            if(S.Data.Rooms[I]==ERoom::Slime && S.Monster[I]>0 && S.Combat())
+            if(S.Data.Rooms[I].Slime() && S.Monster[I]>0 && S.Combat())
             {
-                auto Q=P.Screen(Cell(I)+V2(55,0),172);Health(Q,S.Monster[I]/40.,Jade,83);
+            auto Q=P.Screen(Cell(I)+(P.Set.OldGallery?V2(55,0):Vault::Ledger(Vault::Guard())),172);Health(Q,S.Monster[I]/40.,Jade,83);
             }
         }
         if(S.Beat==Step::Repair && S.Focus<0)
@@ -218,6 +239,8 @@
     }
     void TavernLabels()
     {
+        if(S.FullHouse() || S.OnStairs())return;
+        if(Fusion() && !S.Backstage && S.NeededStation()>=0){KeyDoor(true);return;}
         if(S.Building)
         {
             for(int I=0;I<3;++I)
@@ -240,19 +263,19 @@
         }
         for(int I=0;I<3;++I)
         {
-            if(!S.Available(I))continue;
+            if((Fusion() && !S.Backstage) || !S.Available(I))continue;
             const bool Near=S.Near(I),Target=S.NeededStation()==I;
             if(!Target && !Near && P.Station(P.Mouse)!=I)continue;
-            const V2 Pos=Tavern().Stations[I];
-            const double H=I==0?138.:I==1?112.:127.;
+            const V2 Pos=P.WorkSurface(I);
+            const double H=Fusion()?(I==0?198.:I==1?128.:110.):(I==0?138.:I==1?112.:127.);
             const V2 Q=P.Screen(Pos,H);
             const double W=I==2?165.:144.;
             const bool Full=Near || S.Endless;
-            const double Y=FMath::Clamp(Q.Y-57.,84.,675.);
+            const double Y=FMath::Clamp(Q.Y-57.,134.,675.);
             const double X=Q.X-W*.5;
             if(Target || Near)
             {
-                const V2 R(I==1?112:72,I==1?69:73);
+                const V2 R=Fusion() && I<2?V2(179,78):V2(I==1?112:72,I==1?69:73);
                 Outline(Pos,R,Near?Jade:Sun,11,3.2);
                 Outline(Pos,R,Near?Jade:Sun,H,2.1);
                 for(double Sign:{-1.,1.})Path({P.Screen(Pos+V2(R.X*Sign,R.Y),11),P.Screen(Pos+V2(R.X*Sign,R.Y),H)},Near?Jade:Sun,2.2);
@@ -269,6 +292,7 @@
             else Text(Full?Good(Product(I)).Name:Label,X+6,Y+20,W-12,16,Sun);
             Hit(E::Take,X,Y,W,41,I);
         }
+        if(S.Backstage)return;
         if(S.Beat>=Step::Ale && S.Beat<=Step::ServeA)Order(A,It::Ale);
         if(S.Beat>=Step::Ale && S.Beat<=Step::ServeC)Order(C,It::Bread);
         if(S.Beat==Step::ServeC && S.Age<3.)Speech(A,TEXT("这正是我最需要的"),218,false,-53);
@@ -311,7 +335,7 @@
             }
         };
         const V2 FromA=S.Heroes[A].At,FromB=S.Heroes[B].At;
-        const V2 Gold(S.Second?1206.:1318.,46.);
+        const V2 Gold(48.,S.Bag!=EBag::Shut?692.:777.);
         Fly(FromA+V2(32,0),Gold,It::None,Sun);
         if(!S.Second)Fly(FromB+V2(32,0),Gold,It::None,Sun);
         Fly((S.Second?FromA:FromB)-V2(25,0),Gold+V2(136,0),It::None,Lilac);
@@ -326,9 +350,9 @@
             const V2 Q=P.Screen(F.At,F.Height);
             Text(F.Text,Q.X-95,Q.Y-17.-48*(1.-F.Remaining),190,23,F.Color,1,true,FMath::Min(1.,F.Remaining*6.),true);
         }
-        if(S.Seal() && (!S.Live || S.Testing))
+        if(S.Seal() && (!S.Live || S.Testing) && !CastlePractice())
         {
-            const V2 Q=P.Screen(S.Inn()?Tavern().Portal:HallSeal,6.);
+            const V2 Q=P.Screen(S.Inn()?Tavern().Portal:P.Set.PortalSite(),6.);
             const double X=FMath::Clamp(Q.X-76,14.,1434.),Y=FMath::Clamp(Q.Y+54.,125.,694.);
             Btn(E::Portal,S.Inn()?TEXT("返回城堡"):TEXT("前往酒馆"),X,Y,152,42,false,true,-1,15);
         }

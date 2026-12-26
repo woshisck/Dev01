@@ -23,13 +23,32 @@ enum class EDeal : int32
     SellBlade,SellMail,SellStaff,SellWheat,SellFlower,ChangeBlend,Brew,Copy,
     NextPage,PrevPage,Claim
 };
+inline bool Workroom(EPlace Which)
+{
+    return Which==EPlace::Bench || Which==EPlace::Rack || Which==EPlace::Smithy || Which==EPlace::Lab;
+}
+inline bool Downstairs(EPlace D){return Workroom(D) || D==EPlace::Garden || D==EPlace::Nest;}
+inline const EPlace Bays[]={EPlace::Bench,EPlace::Rack,EPlace::Smithy,EPlace::Lab};
+inline int TradeId(EPlace D)
+{
+    if(D==EPlace::Garden)return 1;
+    if(D==EPlace::Nest)return 3;
+    for(int I=0;I<4;++I)if(Bays[I]==D)return I;
+    return -1;
+}
+inline const TCHAR* DeviceName(int I){return Atelier::Site(I)?Atelier::Label(4+I):TEXT("设备");}
+inline const TCHAR* Improvement(int I)
+{
+    static const TCHAR* Descriptions[]={TEXT("每份小麦磨出 2 份面粉"),TEXT("每份麦芽酿出 3 杯酒"),TEXT("锻造与修补用时减半"),TEXT("每份草药调制 2 瓶红药水")};
+    return I>=0 && I<4?Descriptions[I]:TEXT("");
+}
 inline V2 WorkPoint(EPlace Which)
 {
     switch(Which)
     {
     case EPlace::Bench:return Tavern().Stations[1];
     case EPlace::Rack:return Tavern().Stations[0];
-    case EPlace::Smithy:return Smith;
+    case EPlace::Smithy:return SmithSpot;
     case EPlace::Garden:return Herbs;
     case EPlace::Lab:return Kettle;
     case EPlace::Nest:return Tavern().Stations[2];
@@ -39,9 +58,20 @@ inline V2 WorkPoint(EPlace Which)
 }
 inline V2 StopAt(EPlace Which)
 {
-    const V2 R=WorkPoint(Which);
-    return Which==EPlace::Guest?HostSpot:V2(R.X>0?461.:-461.,R.Y);
+    switch(Which)
+    {
+    case EPlace::Bench:return AtStation(1);
+    case EPlace::Rack:return AtStation(0);
+    case EPlace::Smithy:return {562,-171};
+    case EPlace::Garden:return {-721,658};
+    case EPlace::Lab:return {475,552};
+    case EPlace::Nest:return AtStation(2);
+    case EPlace::Dealer:return {502,314};
+    default:return HostSpot;
+    }
 }
+inline V2 WorkPoint(const FState& D,EPlace Spot){return D.Shops.World(TradeId(Spot),WorkPoint(Spot));}
+inline V2 StopAt(const FState& D,EPlace Spot){return D.Shops.World(TradeId(Spot),StopAt(Spot));}
 inline EPlace ShopPlace(EDeal Command)
 {
     return Command>=EDeal::Order && Command<=EDeal::Palace?
@@ -50,8 +80,8 @@ inline EPlace ShopPlace(EDeal Command)
 inline EDeal ShopAction(EPlace D){return EDeal(int(EDeal::Order)+int(D)-1);}
 inline const TCHAR* DeskName(EPlace D)
 {
-    const TCHAR* Names[]={TEXT("夜鸦酒馆"),TEXT("柜台接单"),TEXT("工作台"),TEXT("发酵室"),TEXT("铁匠台"),
-        TEXT("花圃"),TEXT("炼金锅"),TEXT("培育窝"),TEXT("游商"),TEXT("工会布告板"),TEXT("仓库"),TEXT("魔王军补给")};
+    const TCHAR* Names[]={TEXT("夜鸦酒馆"),TEXT("柜台接单"),TEXT("烘焙间"),TEXT("酿酒间"),TEXT("锻造间"),
+        TEXT("花圃"),TEXT("炼金间"),TEXT("培育窝"),TEXT("游商"),TEXT("工会布告板"),TEXT("仓库"),TEXT("魔王军补给")};
     return Names[int(D)];
 }
 inline const TCHAR* ItemName(int GoodId)
@@ -69,13 +99,15 @@ struct FFormula
 };
 inline constexpr FFormula MenuBook[]={
     {EPlace::Bench,InnB::Dough,1,InnB::Flour,-1,TEXT("揉面团"),TEXT("面粉 + 井水"),1.6},
-    {EPlace::Bench,InnB::Ale,2,InnB::Malt,-1,TEXT("酿麦芽酒 ×2"),TEXT("麦芽 + 井水"),1.8},
-    {EPlace::Bench,InnB::Potion,1,InnB::Herb,-1,TEXT("调制红药水"),TEXT("草药 + 井水"),1.8},
+    {EPlace::Rack,InnB::Ale,2,InnB::Malt,-1,TEXT("酿麦芽酒 ×2"),TEXT("麦芽 + 井水"),1.8},
+    {EPlace::Lab,InnB::Potion,1,InnB::Herb,-1,TEXT("调制红药水"),TEXT("草药 + 井水"),1.8},
     {EPlace::Smithy,InnB::Sword,1,InnB::WornSword,-1,TEXT("打磨短剑"),TEXT("残损短剑"),1.6},
     {EPlace::Smithy,InnB::Coat,1,InnB::WornCoat,-1,TEXT("修补皮甲"),TEXT("破旧皮甲"),1.6},
     {EPlace::Smithy,InnB::Sword,1,InnB::Iron,InnB::Hide,TEXT("锻造短剑"),TEXT("铁锭 + 皮革"),2.2},
     {EPlace::Smithy,InnB::Coat,1,InnB::Iron,InnB::Hide,TEXT("缝制皮甲"),TEXT("铁锭 + 皮革"),2.2},
-    {EPlace::Nest,InnB::Slime,1,InnB::Bread,InnB::Ale,TEXT("诱捕史莱姆"),TEXT("黑面包 + 麦芽酒"),2.4}
+    {EPlace::Nest,InnB::Slime,1,InnB::Bread,InnB::Ale,TEXT("诱捕史莱姆"),TEXT("黑面包 + 麦芽酒"),2.4},
+    {EPlace::Rack,InnB::Malt,1,InnB::Wheat,-1,TEXT("制麦芽"),TEXT("小麦"),1.2},
+    {EPlace::Bench,InnB::Flour,1,InnB::Wheat,-1,TEXT("磨面粉"),TEXT("小麦"),1.2}
 };
 struct FOffer{int Id,Price,Count;};
 inline constexpr FOffer Cart[]={

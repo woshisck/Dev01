@@ -105,7 +105,10 @@ struct FPainter
     void Icon(int I,double X,double Y,double D=42,float Alpha=1.f)
     {
         if(I<0 || Alpha<=0)return;
-        const auto* Brush=P.Atlas.Get(I==Slime && S.SlimeLevel>1?int(BigSlime):I);
+        const bool Merchant=S.Place==EPlace::Letter || S.Place==EPlace::Books || S.AtPalace();
+        const auto* Brush=I==Imp?P.Set.Faces.Get(RavenCast::FPortraits::RosePortrait):
+            P.Set.Portrait(I==Slime?int(BigSlime):I,S.Chronicle,Merchant);
+        if(!Brush)Brush=P.Atlas.Get(I==Slime && S.SlimeLevel>1?int(BigSlime):I);
         if(!Brush){Mid(Name(I),X-D*.6,Y,D*1.2,13,Cream);return;}
         const FVector2f Ext(Brush->GetImageSize());
         const double K=D/FMath::Max(Ext.X,Ext.Y);

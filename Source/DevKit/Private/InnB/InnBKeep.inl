@@ -13,13 +13,13 @@
     void PathPreview(int Way)
     {
         if(S.Leg>ELeg::Branch)return;
-        const auto Start=Vault(-305,0),End=Vault(0,Room(Way).Y);
         const uint32 Color=Way==0?Lake:Blue;
         for(int i=0;i<9;i++)
         {
             double T=FMath::Fmod(S.Clock*.32+i/9.,1.);
-            auto V=FMath::Lerp(Start,End,T);
             if(T>.79 || T<.03 || (S.Leg==ELeg::Branch && S.Hero.X>-305+305*T))continue;
+            const auto Dot=FStage::BridgePoint({-305.+305.*T,Room(Way).Y*T});
+            auto V=Vault(Dot.X,Dot.Y);
             float R=float(4.+FMath::Sin(T*PI)*3.);
             Box(V.X-R-2,V.Y-R-2,2*R+4,2*R+4,Deep,.65f,R+2);
             Box(V.X-R,V.Y-R,2*R,2*R,Color,1,R);
@@ -209,7 +209,8 @@
         }
         if(S.EffectAge<3.3f && S.Triggered)
         {
-            auto V=Vault(S.Hero.X,S.Hero.Y,207);
+            const auto Foot=FStage::BridgePoint(S.Hero);
+            auto V=Vault(Foot.X,Foot.Y,207);
             Icon(S.Effect==Dizzy?int(DizzyArt):int(Gold),V.X+(S.Chronicle?143:87),V.Y-13+6*Wave(),70);
         }
         if(S.ImpAge<2.1f)
@@ -273,7 +274,8 @@
         }
         PathPreview(Way);
         RoomTarget(0,Choice,Way);RoomTarget(1,Choice,Way);
-        auto Pt=Vault(S.Hero.X,S.Hero.Y,199);Pt.Y-=34;
+        const auto Foot=FStage::BridgePoint(S.Hero);
+        auto Pt=Vault(Foot.X,Foot.Y,199);Pt.Y-=34;
         if(S.Chronicle)
         {
             // Keep the name and hit numbers beside the actor as they pass a sign.

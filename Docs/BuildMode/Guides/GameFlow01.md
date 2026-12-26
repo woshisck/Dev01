@@ -1,12 +1,12 @@
 # 魔王城卧底 · GameFlow01 试玩
 
-从 Dev01 根目录双击 [PlayGameFlow01.bat](../../../PlayGameFlow01.bat)。看到拿着酒桶的小怪，就进了这一版。六幅序章原画每 3 秒翻一页，也可以点图快进。最后一页会等你点「继续」。用 `PlayGameFlow01.bat -Guild01Wait` 启动时，先点击「开始序章」。
+从 Dev01 根目录双击 [PlayGameFlow01.bat](../../../PlayGameFlow01.bat) 或 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat)，默认进入同一个[夜鸦主线](GuildFusion.md)。选择「开始序章」或「直接接手酒馆」。普通 TideLane 编辑器播放同样使用合并玩法和新场景。
 
 首次同步请在 UGS 里选择包含此入口的完整 Dev01 版本，启用对应的预编译编辑器包，等同步成功后再运行。原始序章、阶段 1 至 5 和 15 张插画首次随 CL239 一起发布。只更新一个 bat 会漏掉插画或继续使用旧的游戏模块。
 
-现在直接在编辑器里播放 `TideLane` 会进入原版 01。想在教程后继续经营七天，请双击 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat)，见[合并版指南](GuildFusion.md)。原版 01 和合并版各用自己的存档目录。
+## 原版 01 回归验证
 
-在工程根目录运行 `.\PlayGameFlow01.bat -CheckOnly` 可检查所需资源、引擎和实际加载的 DevKit 模块。检查通过后会打印 `[GameFlow01] OK` 和模块路径。它只读取本次试玩需要的文件，不改工作区。普通启动沿用本版独立存档目录，优先使用当前工程的匹配模块，正式试玩不会加载合并版模式。默认使用本机预览的光照设置，仅影响这次启动。
+使用 `PlayGameFlow01.bat -Guild01Original` 可重走旧序章，原始存档目录保持独立。`PlayGameFlow01.bat -CheckOnly` 检查默认主线的引擎、模块和场景资源，返回 `[GuildFusion] OK`。原版 01 也使用[夜鸦前厅、霜门十二室和角色](FlowArt.md)，保留分阶段教学、单屏工作台和原来的解锁顺序。下文记录的是原始流程。
 
 - 本版在 UE 5.8 的 [TideLane](../../../Content/Building/TideLane.umap) 上运行，魔王城与村庄酒馆共用一个俯视镜头。左键点选或按住拖放，右键取消，WASD 移动镜头，Q / E 旋转，滚轮缩放，Home 复位。
 - 战斗中空格暂停或恢复，右上角可选 1 倍或 2 倍。首次暂停请按画面提示操作。Esc 打开菜单，随时可以从头再来。试玩进度只保留在本次运行中，关闭窗口后下次从序章开始。
@@ -28,7 +28,7 @@
 
 **试玩暂定值**　飞书未给游商回收价，长剑 8、盔甲 12、橡木法杖 10 金币。相同长度的路线优先向右。第二战按飞书结算示意加 1 魂魄。原文中下一次集结更多勇者的可能性由理智说明提示，主线截至阶段 5。
 
-## 旧版 A、B、C 怎么跑
+## 分支 A、B、C 怎么跑
 
 [GitHub main 对应提交](https://github.com/woshisck/Dev01/commit/0ef2ecf72ce13d4649e4980707efc9dd97d7af50) 收录 P4 CL234、235、236 的镜像代码和指南。这个提交里没有引擎、根目录的启动脚本、角色模型和动画目录，以及 B / C 的 `Content/Slate/InnB` 图集。单独下载仓库 ZIP 无法直接试玩。新版 01 需要带有 `GuildFlow01` 代码和 `Content/Slate/GuildFlow01` 的本地编译版本。
 

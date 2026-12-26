@@ -29,6 +29,8 @@ struct FRun
     bool Drank=false,HasStaff=false;
     V2 StaffPoint=V2::ZeroVector;
     TArray<FFloat> Floats;
+    bool Preview=false;
+    bool FullHouse()const{return Trading() && Building && Preview;}
     int UserRate=1;
     #include "GuildTrial/FusionMarket.inl"
     #include "GuildTrial/FusionNight.inl"
@@ -62,7 +64,7 @@ struct FRun
     }
     void SetBeat(EBeat Step)
     {
-        Beat=Step;Age=0.;Focus=Profile=-1;NoticeTime=0;
+        Beat=Step;Age=0.;Focus=Profile=-1;NoticeTime=0;RoomView=-1;
     }
     void Note(const FString& S,double Seconds=2.3){Notice=S;NoticeTime=Seconds;}
     void Pop(V2 At,const FString& S,uint32 Tint=0xffc366,double Height=198.)
@@ -77,6 +79,7 @@ struct FRun
         if(WantReset){WantReset=false;return;}
         if(Menu){Menu=false;return;}
         if(Shop){Shop=false;Bag=EBag::Shut;return;}
+        if(Fitting){Equip(-1);return;}
         if(Live && (Panel() || Workshop())){CloseDesk();return;}
         Focus=Profile=-1;
     }
@@ -102,44 +105,7 @@ struct FRun
         if(Planning())PlanRoad();
         if(First)SetBeat(EBeat::Spark);
     }
-    void Recover()
-    {
-        if(Planning() && Focus>=0 && Focus<Count)
-        {
-            auto& Type=Data.Rooms[Focus];
-            if(Type!=ERoom::Slime && Type!=ERoom::Fire && Type!=ERoom::Treasure)return;
-            ++Data.Qty(Type==ERoom::Slime?EItem::Slime:Type==ERoom::Fire?EItem::Fire:EItem::Coffer);
-            Monster[Focus]=0;Type=ERoom::Floor;Bag=EBag::Castle;Bell=0;Focus=-1;return;
-        }
-        if(Beat!=EBeat::Sandbox && (Beat!=EBeat::Recover || Focus!=OldTrap))return;
-        if(Focus<0 || (!Testing && Data.Gold<ReclaimCost))return;
-        ERoom& R=Data.Rooms[Focus];
-        if(R!=ERoom::Fire && R!=ERoom::Slime)return;
-        if(!Testing)Data.Gold-=ReclaimCost;
-        ++Data.Qty(R==ERoom::Fire?EItem::Fire:EItem::Slime);
-        R=ERoom::Floor;Monster[Focus]=0;FloorFlash=Focus;Glow=.55;
-        Focus=-1;Bag=EBag::Castle;Bell=0;
-        if(!Testing)SetBeat(EBeat::PutSlime);
-    }
-    bool CanPlace(EItem Item,int I)const
-    {
-        if(!Have(Item) || I<0 || I>=Count || Data.Rooms[I]!=ERoom::Floor)return false;
-        if(Planning())return Item==EItem::Fire || Item==EItem::Slime || (Item==EItem::Coffer && TreasureCell()<0);
-        if(Beat==EBeat::Sandbox)return Item==EItem::Fire || Item==EItem::Slime;
-        if(Beat==EBeat::PutSlime)return Item==EItem::Slime && I==OldTrap;
-        return Item==EItem::Fire && ((Beat==EBeat::LayTrap && I==OldTrap) || (Beat==EBeat::PutFire && I==NewTrap));
-    }
-    void Place(EItem Item,int I)
-    {
-        if(!CanPlace(Item,I)){Note(TEXT("请把物品拖到亮起的空房间。"));return;}
-        --Data.Qty(Item);
-        Data.Rooms[I]=Item==EItem::Fire?ERoom::Fire:Item==EItem::Coffer?ERoom::Treasure:ERoom::Slime;
-        Monster[I]=Item==EItem::Slime?40:0;
-        FloorFlash=I;Glow=.68;Focus=-1;Bell=0;
-        if(Beat==EBeat::LayTrap){Bag=EBag::Shut;SetBeat(EBeat::Warning);}
-        else if(Beat==EBeat::PutSlime)SetBeat(EBeat::PutFire);
-        else if(Beat==EBeat::PutFire)SetBeat(EBeat::CloseBuild);
-    }
+    #include "GuildTrial/FrostgateBuild.inl"
     void ToggleBag(EBag T)
     {
         if(!AcceptTab(T))return;
@@ -151,10 +117,10 @@ struct FRun
     {
         if(Beat==EBeat::Free)
         {
-            if(Live && (Workshop() || Panel()))return;
+            if(Live && (Workshop() || Panel() || Backstage || CrewBusy()))return;
             if(Live && Building && (!Data.Placed[0] || !Data.Placed[1] || !Data.Placed[2]))
             {Note(TEXT("先把桌椅和吧台放好，再继续接待客人。"));return;}
-            Building=!Building;Bag=Building?EBag::Inn:EBag::Shut;
+            Preview=false;Building=!Building;Bag=Building?EBag::Inn:EBag::Shut;
             Way.Reset();Focus=Profile=-1;
         }
         else if(Beat==EBeat::Build || Beat==EBeat::ReadyAgain)
@@ -216,18 +182,19 @@ struct FRun
     }
     bool Available(int I)const
     {
-        return !Live && I>=0 && I<3 && (NeededStation()==I || (Beat==EBeat::Free && !Building));
+        return (!Fusion() || Backstage) && !Live && I>=0 && I<3 && (NeededStation()==I || (Beat==EBeat::Free && !Building));
     }
     bool Near(int I)const
     {
-        return V2::Distance(Position,Tavern().Stations[I])<188.;
+        return !OnStairs() && (!Fusion() || Backstage) && V2::Distance(Position,Tavern().Stations[I])<188.;
     }
     void Walk(V2 Goal)
     {
         if(!Inn() || Modal() || Building || WorkLeft>0 || QueueOrder>=0)return;
         Profile=Focus=-1;
-        if(FMath::Abs(Goal.X)>829 || FMath::Abs(Goal.Y)>640)return;
-        Way=FWalk(Data,Endless).Find(Position,Goal);
+        const double Limit=Backstage?1010.:Fusion()?Data.Edge(Goal.X>0?1:0)+29.:829.;
+        if(FMath::Abs(Goal.X)>Limit || (Backstage?(Goal.Y< -640. || Goal.Y>640.+Atelier::Apron):FMath::Abs(Goal.Y)>640.))return;
+        Way=FWalk(Data,Endless,Backstage).Find(Position,Goal);
         if(!Way.Num()) Note(TEXT("这里过不去，试着绕到另一边。"));
     }
     void Collect(int I)
@@ -235,20 +202,21 @@ struct FRun
         if(!Available(I) || !Near(I) || PickTime>0 || Modal())return;
         const EItem Item=Product(I);
         Way.Reset();PickTime=.23;Facing=FMath::RadiansToDegrees(FMath::Atan2(Tavern().Stations[I].Y-Position.Y,Tavern().Stations[I].X-Position.X));
+        if(Fusion() && I==2 && !Live)ChangeFloor(false);
         ++Data.Qty(Item);HasPantry=true;Bag=EBag::Inn;Bell=1;
         Pop(Position,FString(Good(Item).Name)+TEXT("  +1"));
         if(Beat!=EBeat::Free)SetBeat(I==0?EBeat::Bread:I==1?EBeat::Baby:EBeat::Mix);
     }
     void Interact()
     {
-        if(!Inn() || Building || Modal())return;
+        if(!Inn() || Building || Modal() || OnStairs())return;
         for(int I=0;I<3;++I)if(Available(I) && Near(I)){Collect(I);return;}
         if(Trading())
         {
-            if(Workshop() || Panel())return;
+            if(Workshop() || Panel() || Fitting)return;
             for(auto Spot:{EPlace::Bench,EPlace::Rack,EPlace::Garden,EPlace::Nest,EPlace::Smithy,EPlace::Lab,EPlace::Dealer})
-                if((Position-StopAt(Spot)).Size()<114.){AskFor(Spot);return;}
-            if(Seller()>=0)AskFor(EPlace::Guest);
+                if(Downstairs(Spot)==Backstage && (!Backstage || Data.Shops.Find(TradeId(Spot))>=0) && (Position-StopAt(Data,Spot)).Size()<114.){AskFor(Spot);return;}
+            if(!Backstage && Seller()>=0)AskFor(EPlace::Guest);
             return;
         }
         if(Beat==EBeat::Free && (Position-Tavern().Trader).Size()<190)OpenTrade();
@@ -288,6 +256,7 @@ struct FRun
     void RemoveFurniture()
     {
         if(!Building || Beat!=EBeat::Free || Focus<0 || Focus>2 || !Data.Placed[Focus])return;
+        if(Live && TableInUse(Focus)){Note(TEXT("还有客人在用，等客人离开再收起。"));return;}
         Data.Placed[Focus]=false;++Data.Qty(Furniture(Focus));Bag=EBag::Inn;Bell=0;Focus=-1;NoticeTime=0;
     }
     bool Fits(EItem Item,int I)const

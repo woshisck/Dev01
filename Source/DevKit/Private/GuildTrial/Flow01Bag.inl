@@ -41,30 +41,42 @@
     }
     void Ribbon()
     {
-        if(S.Beat<Step::Pack)return;
+        if(S.Beat<Step::Pack || (S.Planning() && S.Panel()))return;
+        if(S.Trading() && S.Building && !S.Have(It::Table) && !S.Have(It::Counter))return;
         const bool Open=S.Bag!=EBag::Shut;
-        const double X=23,Y=Open?732.:815.;
+        TArray<It> Items;
+        if(Open)for(int I=0;I<Stock;++I)
+            if(S.Have(It(I)) && Good(It(I)).Tab==S.Bag)Items.Add(It(I));
+        const bool EmptyPlan=S.Planning() && Open && Items.IsEmpty();
+        const double X=23,Y=Open && !EmptyPlan?732.:815.;
         int Num=0;
         const auto Tab=[&](EBag T,int Picture,const TCHAR* Name)
         {
             const double L=X+Num++*131.;
             const bool Hot=Hit(S.AcceptTab(T)?E::Tab:E::Block,L,Y,125,52,int(T));
             const bool Active=S.Bag==T || S.Beat==Step::Pack;
-            if(Active)Halo(L,Y,125,52,Sun);
-            Frame(L,Y,125,52,Active?0x71472c:Hot?Umber:Bark,Active?Sun:Bronze,9);
+            if(S.Beat==Step::Pack)Halo(L,Y,125,52,Sun);
+            Frame(L,Y,125,52,Active?Enamel():Hot?Umber:Bark,Active?Sun:Bronze,9);
             Pic(Picture,L+7,Y+6,46,39);
+            if(Active)Box(L+44,Y+48,38,2,Sun,.94,1);
             Text(Name,L+55,Y+25,63,15,Active?Pale:Sand,1,true);
         };
-        if(!S.Live || !S.Trading())Tab(EBag::Castle,BoxTab,HasOnlyCastle()?TEXT("物品栏"):TEXT("城堡"));
+        if(!S.Live || !S.Trading())Tab(EBag::Castle,BoxTab,S.Planning()?TEXT("布防"):HasOnlyCastle()?TEXT("物品栏"):TEXT("城堡"));
         if(S.HasPantry && (!S.Live || S.Trading()))Tab(EBag::Inn,BarTab,TEXT("酒馆"));
         if(S.HasChest && !S.Live)Tab(EBag::Chest,LootTab,TEXT("仓库"));
         if(!Open)return;
-        TArray<It> Items;
-        for(int I=0;I<Stock;++I)
-            if(S.Have(It(I)) && Good(It(I)).Tab==S.Bag)Items.Add(It(I));
-        const double W=FMath::Max(396.,Items.Num()*92.+26.);
-        Frame(X,788,W,100,Ink,Bronze,8);
-        Pic(Strap,X+3,791,W-6,94,.83);
+        if(EmptyPlan)
+        {
+            Text(TEXT("暂无道具，前往补给"),X+135,Y+26,200,14,Tawny,1,false,1,true);
+            return;
+        }
+        const double W=S.Planning()?FMath::Max(206.,Items.Num()*92.+16.):FMath::Max(396.,Items.Num()*92.+26.);
+        Plate(X,788,W,100);
+        if(Items.Num()==1 && S.Planning())
+        {
+            Text(Good(Items[0]).Name,X+102,821,W-113,15,Pale,1,true);
+            Text(Items[0]==It::Coffer?TEXT("拖入空房"):TEXT("拖到亮起的房间"),X+102,851,W-113,13,Accent());
+        }
         Hit(E::Block,X,788,W,100);
         if(!Items.Num())Text(TEXT("暂无物品"),X+17,837,W-34,16,Tawny);
         for(int I=0;I<Items.Num();++I)
@@ -81,27 +93,24 @@
     {
         if(!S.ShowHP || S.Beat==Step::TestEnd)return;
         const bool Cast=S.CanCast();
-        Frame(1341,808,236,72,Dark,Bronze,8);
-        Text(S.Inn()?TEXT("看板娘"):TEXT("魔王"),1357,830,82,16,Pale,0,true);
-        Text(FString::Printf(TEXT("%d  /  50"),S.Data.HP),1453,829,101,16,Light,2,true);
-        Health({1459,853},S.Data.HP/50.,S.Data.HP<20?0xe65046:0xe57562,202);
         if(!S.Combat() && !S.Held())return;
-        const bool Hot=Hit(Cast?E::Ash:E::Block,1440,682,137,119);
-        if(Cast)Halo(1440,682,137,119,Sun);
-        Frame(1440,682,137,119,Bark,Cast?Sun:Umber);
-        Pic(Powder,1468,688,81,81,Cast?1.:.54);
+        const bool Hot=Hit(Cast?E::Ash:E::Block,1440,620,137,119);
+        if(Cast)Halo(1440,620,137,119,Sun);
+        Plate(1440,620,137,115,Cast || Hot);
+        Frame(1471,626,75,75,Dark,Cast?Sun:Bronze,6);
+        Pic(Powder,1473,628,71,71,Cast?1.:.58);
         if(S.Cooldown>0.)
         {
-            Box(1468,688,81,81,Shadow,.54);
-            Text(FString::Printf(TEXT("%.1fs"),S.Cooldown),1468,728,81,17,Light,1,true);
+            Box(1472,627,73,73,Shadow,.62);
+            Text(FString::Printf(TEXT("%.1fs"),S.Cooldown),1468,666,81,17,Light,1,true);
         }
-        Text(Fusion()?TEXT("撒灰   [R]"):TEXT("撒灰   [1]"),1443,783,130,15,Cast?Sun:Tawny);
+        Text(Fusion()?TEXT("撒灰   [R]"):TEXT("撒灰   [1]"),1443,716,130,15,Cast?Sun:Tawny);
         if(Hot || S.Beat==Step::Ash)
         {
-            Sheet(1059,685,365,113);
-            Text(TEXT("撒灰    ·    冷却 10 秒"),1079,714,325,16,Ink,0,true);
-            Text(TEXT("致盲王座厅里所有敌人 3 秒。"),1079,746,325,14,Ink,0);
-            Text(TEXT("致盲期间，他们的攻击不会造成伤害。"),1079,772,325,14,Ink,0);
+            Sheet(1069,623,365,113);
+            Text(TEXT("撒灰    ·    冷却 10 秒"),1079,652,325,16,Ink,0,true);
+            Text(TEXT("致盲王座厅里所有敌人 3 秒。"),1079,684,325,14,Ink,0);
+            Text(TEXT("致盲期间，他们的攻击不会造成伤害。"),1079,710,325,14,Ink,0);
         }
     }
     void Actions()
@@ -130,8 +139,8 @@
     {
         if(S.NoticeTime>0 && !S.Panel())
         {
-            Frame(550,666,500,46,Dark,Bronze,9,.95);
-            Text(S.Notice,563,688,474,16,Sun);
+            Plate(550,641,500,46);
+            Text(S.Notice,563,663,474,16,Sun);
         }
         if(P.Drag!=It::None)
         {

@@ -73,7 +73,7 @@ struct FPlay : TSharedFromThis<FPlay>
         S.FillFrame(FrameData);
         if(S.Night() && S.Leg==ELeg::Door)
             FrameData.Path=S.PreviewRoute(Drag>=0?Drag:Selected,PreviewRoom());
-        Set.Sync(FrameData,Pawn.Get(),Rate);
+        Set.Sync(FrameData,Pawn.Get(),Rate,S.Place==EPlace::Books);
     }
     static double Scale(FVector2D Size){return FMath::Max(.0001,FMath::Min(Size.X/1600.,Size.Y/900.));}
     static FVector2D Offset(FVector2D Size){return (Size-FVector2D(1600,900)*Scale(Size))*.5;}

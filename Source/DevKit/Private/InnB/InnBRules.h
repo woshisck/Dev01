@@ -73,6 +73,9 @@ struct FVisit
     bool Paid=false,Talked=false,Lied=false,Exposed=false;
     int Effect=-1;
     bool Special=false;
+    // Defaults preserve the two-seat InnB stage. GuildFusion supplies measured
+    // travel times for the actual chair selected at the point of sale.
+    float TableTravel=2.1f,MealTime=3.4f,DoorTravel=2.6f;
     void Change(EVisit To){State=To;Age=0;}
 };
 struct FStock
@@ -111,6 +114,7 @@ struct FRun : FStock, FDesk
     float Clock=0,PaidAge=20;
     int Day=1,Sales=0,Revenue=0,Costs=0,Slain=0,PaidTable=-1,Num=2;
     FVisit Orders[4];
+    bool DynamicSeating=false;
     bool Formula=false,Baking=false,Ripe=false,FreshBread=false,GotCard=false;
     float FarmerAge=0;
     // Each invasion has a fixed movement speed. Input never advances it.

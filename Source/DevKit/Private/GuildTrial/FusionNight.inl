@@ -53,7 +53,6 @@
     void PrepareNight()
     {
         Bag=EBag::Castle;PlanRoad();ResetRaid();Focus=Profile=-1;Desk=EPlace::None;
-        for(int I=0;I<Count;++I)Monster[I]=Data.Rooms[I]==ERoom::Slime?40:0;
     }
     void GatherParty()
     {
@@ -148,17 +147,17 @@
         {
             H.Blind=4.;Pop(H.At,TEXT("贪婪剂生效"),0xffbf6b,281);Inv.Effect=-1;
         }
-        if(R==ERoom::Slime && Inv.Effect==InnB::Dizzy)
+        if(R.Slime() && Inv.Effect==InnB::Dizzy)
         {
             H.Blind=5.;Pop(H.At,TEXT("眩晕剂生效"),0xc69aff,272);Inv.Effect=-1;
         }
         if(H.Potion && Id==Inv.Memory)
         {
             H.Potion=false;
-            if(R==ERoom::Fire)H.Shield=true;
+            if(R.Fire())H.Shield=true;
             else Pop(H.At,TEXT("抗火药扑空"),0xc58aff,252);
         }
-        if(R==ERoom::Fire)Pub.Guild.KnownFire[Inv.Role]=Id;
+        if(R.Fire())Pub.Guild.KnownFire[Inv.Role]=Id;
     }
     void TakeSalvage(int I)
     {

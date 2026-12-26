@@ -1,4 +1,7 @@
 #pragma once
+#include "GuildTrial/RavenWardrobe.h"
+#include "GuildTrial/RavenCreatures.h"
+#include "GuildTrial/RavenHall.h"
 // Small transient builds, in cm. These sets use the axes of the Harbor camera.
 // The ground under the pawn is real collision. Decorative details never block a route.
 namespace GuildTrial
@@ -16,9 +19,11 @@ struct FModel
 {
     ASkeletalMeshActor* Person=nullptr;
     bool Walking=false;
+    int32 Look=INDEX_NONE, Take=INDEX_NONE;
 };
-struct FStage
+struct FStage : RavenCast::FWardrobe, RavenCast::FGelKit
 {
+    RavenCast::FPortraits Faces;
     UWorld* World=nullptr;
     AActor* Actor=nullptr;
     USceneComponent *Root=nullptr,*Inn=nullptr,*Keep=nullptr,*Bag=nullptr,*Slime=nullptr,*Pin=nullptr;
@@ -26,7 +31,9 @@ struct FStage
     UStaticMeshComponent *Vapors[12]{}, *Dust[16]{};
     UStaticMesh *Cube=nullptr,*Drum=nullptr,*Ball=nullptr,*Cone=nullptr;
     USceneComponent *Flow[2]{}, *Meals[2]{}, *Purse=nullptr;
-    TArray<UMaterialInstanceDynamic*> Paint;
+    // Some effects first appear well after the initial room has been unloaded.
+    // This transient stage is not a UObject. Keep even unused swatches alive.
+    TArray<TStrongObjectPtr<UMaterialInstanceDynamic>> Paint;
     FModel Player,King,Figures[CastSize];
     TStrongObjectPtr<UAnimSequence> Idle,Walk;
     FVector Point(double X,double Y,double Z=0) const { return Root->GetComponentTransform().TransformPosition({X,Y,Z}); }
@@ -49,7 +56,7 @@ struct FStage
         auto* M=NewObject<UStaticMeshComponent>(Actor);
         M->SetupAttachment(Parent); M->SetMobility(EComponentMobility::Movable);
         M->SetCanEverAffectNavigation(false);M->SetStaticMesh(Shape?Shape:Cube);
-        M->SetMaterial(0,Paint[Color]); M->SetRelativeTransform(FTransform(Turn,At,Size/100.));
+        M->SetMaterial(0,Paint[Color].Get()); M->SetRelativeTransform(FTransform(Turn,At,Size/100.));
         M->SetCollisionEnabled(bSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
         M->SetCollisionResponseToAllChannels(ECR_Block);M->SetCastShadow(Size.GetMin()>2.);
         M->RegisterComponent();return M;
@@ -101,104 +108,35 @@ struct FStage
         Part(G,Gold,Pos+FVector(0,56,63),{8,8,24},Drum,FRotator(0,0,90));
         Part(G,Gold,Pos+FVector(0,66,56),{7,7,18},Drum);
     }
-    void Tavern()
+    bool Tavern()
     {
         auto* R=Inn;
+        // Preserve the original collision hulls and FTavernPath clearance.
         auto* Floor=Part(R,Hide,{0,0,-24},{1370,842,48},nullptr,FRotator::ZeroRotator,true);
-        Floor->SetCastShadow(false);
-        FRandomStream Rand(129);
-        for(int j=0;j<18;j++)
+        Floor->SetVisibility(false);Floor->SetHiddenInGame(true);Floor->SetCastShadow(false);
+        for(double Side:{-1.,1.})
         {
-            double X=-680;
-            while(X<679)
-            {
-                const double Len=FMath::Min(680.-X,215.+Rand.FRand()*236.);
-                Part(R,Rand.FRand()<.55f?Wood:Oak,{X+Len*.5,-392.+46*j,0},{Len-1.5,44.65,2.});
-                X+=Len;
-            }
-        }
-        for(double S:{-1.,1.})
-        {
-            Block(R,{S*682,0,125},{17,848,250}); Block(R,{0,S*407,125},{1370,18,250});
-            Part(R,Pine,{S*672,0,19},{22,833,45});
-            Part(R,Gold,{S*666,0,43},{9,833,3});
-            Part(R,Pine,{0,416*S,11},{1365,11,23});
-        }
-        Part(R,Pine,{0,-400,137},{1350,28,279});
-        for(int i=0;i<10;i++)Part(R,Grain,{0,-383,i*26.+14},{1330,12,24});
-        for(double X:{-650.,-405.,-140.,140.,405.,650.})
-        {
-            Part(R,Hide,{X,-368,145},{23,33,292});
-            Part(R,Gold,{X,-368,264},{27,38,9});
-        }
-        Part(R,Pine,{0,-376,283},{1360,52,22});
-        Part(R,Guide,{0,-371,181},{228,8,143});
-        for(double X:{-116.,-39.,39.,116.}) Part(R,Hide,{X,-363,181},{9,12,153});
-        for(double Z:{110.,179.,250.}) Part(R,Hide,{0,-362,Z},{236,15,9});
-        Part(R,Oak,{0,-350,103},{260,46,16});
-        for (double S : {-1.,1.})
-        {
-            const double X=S*270;
-            for(int j=0;j<3;j++)
-            {
-                Part(R,FadedOak,{X,-358,94.+j*65},{217,39,8});
-                for(int k=-3;k<=3;k++)
-                {
-                    const FVector P(X+27*k,-354,100.+j*65);
-                    auto C=(k+j)%3==0?Teal:(k+j)%2?Red:Gold;
-                    double H=Rand.FRandRange(20,33);
-                    Part(R,C,P+FVector(0,0,H*.5),{14,14,H},Drum);
-                    Part(R,C,P+FVector(0,0,H),{7,7,24},Drum);
-                    Part(R,Cloth,P+FVector(0,0,13),{15,15,9},Drum);
-                }
-            }
-            auto* Banner=Group({S*406,-330,211},R);
-            Part(Banner,Wine,{0,0,0},{62,5,116});
-            Part(Banner,Gold,{0,5,8},{29,2,29},nullptr,FRotator(45,0,0));
-            Part(Banner,Wine,{0,7,8},{19,2,19},nullptr,FRotator(45,0,0));
+            Block(R,{Side*682,0,125},{17,848,250});Block(R,{0,Side*407,125},{1370,18,250});
+            Block(R,{Side*446,229,46},{225,147,96});
         }
         Block(R,{0,-376,116},{1320,81,240});
-        Keg(R,{-598,-300,1});Keg(R,{-481,-300,1});Keg(R,{-552,-184,1});
         Block(R,{-546,-244,79},{216,209,158});
-        auto* Cooker=Group({535,-231,0},R);
-        Stove(Cooker,nullptr);
-        Part(Cooker,Patina,{0,-33,148},{143,27,124});
-        Part(Cooker,Steel,{0,-25,213},{157,66,16});
-        Part(Cooker,Zinc,{0,-25,236},{38,35,38});
-        Part(Cooker,Fire,{0,-17,157},{88,9,51});
-        Lamp(Cooker,{0,5,161},{1.f,.27f,.055f},6,255);
         Block(R,{539,-241,87},{182,180,177});
-        Part(R,Pine,{0,-37,47},{599,93,94});
         Block(R,{0,-37,54},{602,92,108});
-        for(int i=-8;i<=8;i++)Part(R,i%2?Wood:Oak,{i*34.6,9,50},{33,7,81});
-        for(int i=0;i<3;i++)Part(R,FadedOak,{0,-73.+36*i,99},{618,35,13});
-        Part(R,Gold,{0,17,97},{626,6,5});
-        Part(R,Wine,{0,211,1.3},{267,373,1.1});
-        for(double S:{-1.,1.})
-        {
-            Part(R,Gold,{121*S,211,2},{3.5,368,1.1});
-            Candle(R,{S*215,-55,106});
-            Mug(R,{S*271,-29,106});
-            const double X=S*446;
-            auto* Table=Group({X,229,0},R);
-            Block(Table,{0,0,46},{225,147,96});
-            Part(Table,Pine,{0,0,51},{32,32,90},Drum);
-            Part(Table,Hide,{0,0,85},{164,164,15},Drum);
-            Part(Table,FadedOak,{0,0,96},{163,163,8},Drum);
-            Part(Table,Cream,{15,27,101},{55,55,4},Drum);
-            Loaf(Table,{14,28,109});Mug(Table,{-32,-21,100});Candle(Table,{28,-31,100});
-            for(double J:{-1.,1.})
-            {
-                Part(Table,Pine,{J*108,0,27},{18,18,54},Drum);
-                Part(Table,Oak,{J*108,0,56},{54,54,12},Drum);
-            }
-            Lamp(R,{425*S,45,328},{1.f,.656f,.365f},19,752);
-        }
-        Loaf(R,{107,-31,112});Mug(R,{-145,-32,106});Mug(R,{-182,-41,106});
-        Part(R,Hide,{-44,-36,109},{65,48,6});Part(R,Bone,{-44,-36,112},{63,45,3});
-        Part(R,Ochre,{-44,-36,114},{2,44,1});
-        Lamp(R,{0,-110,360},{1.f,.716f,.423f},32,862);
-        Lamp(R,{0,308,254},{1.f,.68f,.39f},11,525);
+        if(!RavenHall::Mount(Actor,R,false,false))return false;
+        using RavenHall::At;
+        using RavenHall::Mesh;
+        if(!Mesh(Actor,R,TEXT("SM_NR_WingTap"),{-365,-353,0},{.85,.84,.84}) ||
+           !Mesh(Actor,R,TEXT("SM_NR_WingTrophy"),{374,-351,0},{.82,.81,.82}) ||
+           !Mesh(Actor,R,TEXT("SM_NR_WingCopperTun"),{-554,-245,1},{.66,1.,.95}) ||
+           !Mesh(Actor,R,TEXT("SM_NRB_Hearth"),{522,-239,1},{.61,.61,.69}) ||
+           !At(Actor,R,TEXT("SM_NR_TableL"),{-446,229,1},{-279,-42,0},{.77,.77,.82}) ||
+           !At(Actor,R,TEXT("SM_NR_TableR"),{446,229,1},{279,-42,0},{.77,.77,.82}))return false;
+        // The bar is approached from the back. Keep the service side facing the guests.
+        for(const TCHAR* Key:{TEXT("SM_NR_Counter"),TEXT("SM_NR_Service")})
+            if(!At(Actor,R,Key,{0,-37,1},{0,307,0},{.9,.67,.85},180.))return false;
+        Lamp(R,{538,-173,133},{1.f,.38f,.10f},6,253);
+        Lamp(R,{0,238,280},{1.f,.69f,.40f},16,680);
         Meals[0]=Group({12,2,106},R); Mug(Meals[0],{0,0,0});
         Meals[1]=Group({57,1,111},R);
         Part(Meals[1],Aqua,{0,0,17},{28,28,32},Ball);
@@ -210,28 +148,18 @@ struct FStage
             Part(Purse,Gold,{-29.+20*i,5.,i%2?6.:16.},{20,20,5},Drum,FRotator(60,20,0));
             Part(Purse,Guide,{-29.+20*i,5.,i%2?6.:16.},{13,13,5.5},Drum,FRotator(60,20,0));
         }
-        // Structural beams and a pair of lights just below the public entrance.
-        for(double I:{-1.,1.})
-        {
-            for (double X:{132.,460.,642.})
-                Part(R,Hide,{X*I,413,-29},{47,36,64});
-            Part(R,Oak,{357*I,423,-17},{435,14,28});
-            Part(R,Gold,{357*I,432,-4},{441,8,4});
-            Part(R,Gold,{134*I,403,19},{44,44,41});
-            Part(R,Guide,{134*I,403,55},{30,30,39});
-            Part(R,Pine,{134*I,403,82},{49,49,22},Cone);
-            Lamp(R,{134*I,403,70},{1.f,.49f,.12f},3,204);
-        }
         Pin=Group({0,0,4},R);
         for(int i=0;i<8;++i)
         {
             const double A=i*45.;
             Part(Pin,Guide,FRotator(0,A,0).Vector()*28,{5,18,2},nullptr,FRotator(0,A,0));
         }
+        return true;
     }
+    #include "GuildTrial/FrostTrial.inl"
     // Four columns, three rows. The old memory is the second cell on row two.
     // The blocked rooms stay physically below the walkable floor.
-    void Dungeon()
+    void LegacyDungeon()
     {
         auto* R=Keep;
         FRandomStream Rand(267);
@@ -430,7 +358,7 @@ struct FStage
             auto* Item=NewObject<UStaticMeshComponent>(A);
             Item->SetupAttachment(M,FName(Bone));Item->SetMobility(EComponentMobility::Movable);
             Item->SetCanEverAffectNavigation(false);Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Item->SetStaticMesh(Mesh);Item->SetMaterial(0,Paint[C]);
+            Item->SetStaticMesh(Mesh);Item->SetMaterial(0,Paint[C].Get());
             Item->SetRelativeTransform(FTransform(R,Bind[i].GetLocation()+Offset,Size/100.).GetRelativeTransform(Bind[i]));
             Item->RegisterComponent();
         };
@@ -505,19 +433,48 @@ struct FStage
         A->SetActorScale3D(FVector(bLord?1.28:1.04));
         return {A,false};
     }
-    bool Init(UWorld* InWorld, bool bBuildOriginalSet=true)
+    bool TrialCast()
+    {
+        if(!LoadPaint(false) || !LoadGel() || !Faces.Load())return false;
+        auto Spawn=[this](FModel& FigureModel,int LookId)
+        {
+            FActorSpawnParameters Params;
+            Params.ObjectFlags|=RF_Transient;
+            Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            auto* Person=World->SpawnActor<ASkeletalMeshActor>(Root->GetComponentLocation(),FRotator::ZeroRotator,Params);
+            if(!Person)return false;
+            Person->SetActorEnableCollision(false);
+            Person->SetActorHiddenInGame(true);
+            auto* Body=Person->GetSkeletalMeshComponent();
+            Body->SetMobility(EComponentMobility::Movable);
+            Body->SetCanEverAffectNavigation(false);
+            Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Body->SetCastShadow(true);
+            FigureModel.Person=Person;
+            FigureModel.Look=LookId;
+            return Dress(Body,LookId);
+        };
+        return Spawn(Player,Hostess) && Spawn(King,Regent) && Spawn(Figures[Knight],Rek) &&
+               Spawn(Figures[Raider],Cadet) && Spawn(Figures[Mage],Apprentice) && Spawn(Figures[Local],Farmer);
+    }
+    bool Init(UWorld* InWorld, bool bBuildOriginalSet=true, bool bLegacyCast=false)
     {
         World=InWorld;
         Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
         Drum=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
         Ball=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
         Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone"));
-        auto* Model=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Character/Mesh/SK_Mannequin.SK_Mannequin"));
-        Idle.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonIdle.ThirdPersonIdle")));
-        Walk.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonWalk.ThirdPersonWalk")));
+        USkeletalMesh* Model=nullptr;
+        if(bLegacyCast)
+        {
+            Model=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Character/Mesh/SK_Mannequin.SK_Mannequin"));
+            Idle.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonIdle.ThirdPersonIdle")));
+            Walk.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonWalk.ThirdPersonWalk")));
+            if(!Model || !Idle.IsValid() || !Walk.IsValid())return false;
+        }
         auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/M_HoldMetal.M_HoldMetal"));
         auto* Lit=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-        if (!Model||!Idle.IsValid()||!Walk.IsValid()||!Cube||!Drum||!Ball||!Cone||!Mat||!Lit) return false;
+        if (!Cube||!Drum||!Ball||!Cone||!Mat||!Lit) return false;
         FActorSpawnParameters P;P.ObjectFlags|=RF_Transient;
         Actor=World->SpawnActor<AActor>(P);
         Root=NewObject<USceneComponent>(Actor);Actor->SetRootComponent(Root);
@@ -546,23 +503,36 @@ struct FStage
                     M->SetScalarParameterValue(TEXT("Wet"),0.f);
                 }
             }
-            Paint.Add(M);
+            Paint.Emplace(M);
         }
         Part(Root,Void,{0,0,-283},{12500,12500,15})->SetCastShadow(false);
         Inn=Group({InnX,0,0}); Keep=Group({KeepX,0,0});
-        if (bBuildOriginalSet){Tavern();Dungeon();}
+        if(bBuildOriginalSet)
+        {
+            if(!TrialCast() || !Tavern())return false;
+            if(!FrostTrial())return false;
+            UE_LOG(LogGuildTrial,Display,TEXT("Flow art ready | A Night Raven + Frostgate + RavenActors"));
+            return true;
+        }
+        if(!bLegacyCast)return true;
         Player=Figure(Model,Plum,-1); King=Figure(Model,Wine,-2);
         const EColor Hues[CastSize]={bBuildOriginalSet?Amber:Steel,bBuildOriginalSet?Teal:Leather,Violet,FadedOak};
         for(int i=0;i<CastSize;i++)Figures[i]=Figure(Model,Hues[i],i);
         UE_LOG(LogGuildTrial,Display,TEXT("Stage ready | TideLane props + HarborKit + ThirdPersonWalk | %d components"),Actor->GetComponents().Num());
         return true;
     }
-    void Pose(FModel& M,FVector At,double Facing,bool bWalk,float Speed=1.f)
+    void Pose(FModel& M,FVector At,double Facing,bool bWalk,float Speed=1.f,bool Working=false)
     {
         auto* Person=M.Person;
         if (Person->IsHidden()) Person->SetActorHiddenInGame(false);
         Person->SetActorLocationAndRotation(At,FRotator(0,Facing-45.,0));
         auto* Body=Person->GetSkeletalMeshComponent();
+        if(M.Look!=INDEX_NONE)
+        {
+            FWardrobe::Pose(Body,M.Look,M.Take,bWalk,Speed,false,Working);
+            M.Walking=bWalk;
+            return;
+        }
         if (bWalk!=M.Walking)
         {
             M.Walking=bWalk; Body->PlayAnimation(bWalk?Walk.Get():Idle.Get(),true);
@@ -583,7 +553,9 @@ struct FStage
         const FVector2D Seat(ThroneX-99,MainY+(H.Role==Knight?-13:76));
         auto Line=[](FVector2D A,FVector2D B,double U)
         {
-            return FWalkSample{FMath::Lerp(A,B,U),FVector(B-A,0).Rotation().Yaw,true};
+            auto P=FMath::Lerp(A,B,U);
+            if(A.X==B.X && A.Y!=B.Y)P.X+=TrialOffset(P.Y);
+            return FWalkSample{P,FVector(B-A,0).Rotation().Yaw,true};
         };
         switch(Leg)
         {
@@ -617,6 +589,8 @@ struct FStage
     void Sync(const FSession& S, ACharacter* Pawn,float Rate)
     {
         const bool AtBar=S.Inn();
+        if (CastPaint.IsValid() && Inn->IsVisible()!=AtBar)
+            CastPaint->SetScalarParameterValue(TEXT("Moonlight"),AtBar?0.f:1.f);
         if (Inn->IsVisible()!=AtBar) Inn->SetVisibility(AtBar,true);
         if (Keep->IsVisible()==AtBar) Keep->SetVisibility(!AtBar,true);
         bool Visible[CastSize]={};
@@ -625,7 +599,7 @@ struct FStage
         {
             const bool bWalking=Pawn->GetVelocity().SizeSquared2D()>24.;
             Pose(Player,InnPoint(S.Position,2), bWalking?Pawn->GetVelocity().Rotation().Yaw-45.:
-                S.Job==EJob::Brew?179.:85.,bWalking,Rate);
+                S.Job==EJob::Brew?179.:85.,bWalking,Rate,!bWalking && (S.Job==EJob::Serve || S.Job==EJob::Brew));
             const bool Serve=S.Job==EJob::Serve && S.Route.IsEmpty();
             const bool GivingPotion=Serve && S.Talking==Knight;
             Meals[0]->SetVisibility(Serve && !GivingPotion,true);
@@ -653,7 +627,7 @@ struct FStage
         else
         {
             Player.Person->SetActorHiddenInGame(true);
-            Pose(King,RoomPoint(ThroneX+15-41*Pulse(Time-S.LordSwing),MainY-25,51),
+            Pose(King,RoomPoint(ThroneX+15-41*Pulse(Time-S.LordSwing),MainY-10,23),
                 S.Siege()?161.:111.,false,Rate);
             const bool Repaired=S.Stage!=EStage::Ruin;
             const bool Armed=Repaired && S.Stage!=EStage::Empty;
@@ -682,11 +656,7 @@ struct FStage
             for(auto* Track:Flow)Track->SetRelativeLocation({FMath::Fmod(23*Time,21.)-10.,0,0});
             Goyle->SetVisibility(S.Shield>0,true);
             Goyle->SetRelativeScale3D({1,1,(S.Shield==2?1.:.81)+.32*Pulse(Time-S.ShieldHit)});
-            Slime->SetVisibility(HasGuard,true);
-            const double Jump=Pulse(Time-S.GuardSwing,.9);
-            Slime->SetRelativeLocation({RoomX+49-55*Jump,SideY,4+49*Jump});
-            Slime->SetRelativeRotation(FRotator(0,16,0));
-            Slime->SetRelativeScale3D({1.,1.,1.+.065*FMath::Sin(4.*Time)-.23*Pulse(Time-S.GuardHit)});
+            TrialGuardian(S,HasGuard,Time,Rate);
             Bag->SetVisibility(Trail,true);
             if (Trail)
             {
@@ -701,7 +671,7 @@ struct FStage
                 D->SetVisibility(Powder || Smoke);
                 if (!D->IsVisible())continue;
                 const double A=FMath::Fmod(Time*.67+k*.37,1.);
-                D->SetMaterial(0,Paint[Powder?TubeLight:Soot]);
+                D->SetMaterial(0,Paint[Powder?TubeLight:Soot].Get());
                 D->SetRelativeLocation({(Powder?ThroneX-115.:S.Gas?HallX:RoomX)+65*FMath::Cos(k*.87+A*3.),
                     MainY+26+61*FMath::Sin(k*.84+A),70.+(Powder?146.:213.)*A});
                 D->SetRelativeScale3D(FVector((Powder?.11:.20)*FMath::Sin(A*PI)));

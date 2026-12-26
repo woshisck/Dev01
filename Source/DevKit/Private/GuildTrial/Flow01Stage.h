@@ -2,12 +2,15 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "GuildTrial/Flow01Run.h"
 #include "GuildTrial/Flow01Acting.h"
+#include "GuildTrial/RavenGel.h"
 
 namespace GuildFlow01::Art
 {
 using namespace GuildTrial;
 struct FTile
 {
+    UStaticMeshComponent* Guard=nullptr;
+    FGelResponse Gel;
     USceneComponent *Debris=nullptr,*Clear=nullptr,*Embers=nullptr,*Plumes=nullptr,*Moss=nullptr,*Body=nullptr;
 };
 struct FDoor
@@ -20,7 +23,7 @@ struct FDiorama : FStage
     FTile Tile[Count];
     TArray<FDoor> Doors;
     USceneComponent *Seal=nullptr,*Gleam=nullptr,*Smoke=nullptr,*Staff=nullptr,*Cup=nullptr,
-        *Bench[3]{}, *BackWall=nullptr,*Arch=nullptr,*SeatBack=nullptr;
+        *Bench[3]{}, *BackWall=nullptr,*Arch=nullptr,*NorthCut=nullptr,*SeatBack=nullptr;
     UStaticMeshComponent *Motes[16]{}, *Ashes[24]{}, *Wisps[13]{};
     USceneComponent* Drops[3]{};
     TArray<UStaticMeshComponent*> TorchTips;
@@ -75,21 +78,6 @@ struct FDiorama : FStage
             M->AddInstances(Bundle.Parts,false,false,false);M->RegisterComponent();
         }
         Batches.Empty();
-    }
-    void Relic(USceneComponent* G,const TCHAR* Name,FVector Center,FVector Size,double Yaw=0)
-    {
-        const FString Key(Name);
-        if(!Props.Contains(Key))
-        {
-            FString Path=FString::Printf(TEXT("/Game/Art/EnvironmentAsset/Prox_Box/SM_%s.SM_%s"),Name,Name);
-            Props.Add(Key,LoadObject<UStaticMesh>(nullptr,*Path));
-        }
-        auto* Mesh=Props[Key];if(!Mesh)return;
-        const auto Bounds=Mesh->GetBounds();
-        const FVector Scales=Size/(Bounds.BoxExtent.ComponentMax(FVector(.25))*2.);
-        const FRotator Y(0,Yaw,0);
-        auto* M=Part(G,Rock,Center-Y.RotateVector(Scales*Bounds.Origin),Scales*100.,Mesh,Y);
-        M->SetMaterial(0,Mesh->GetMaterial(0));
     }
     void Sconce(USceneComponent* G,FVector Pos,bool Blue=false)
     {
@@ -172,20 +160,31 @@ struct FDiorama : FStage
         Piece(Cup,Fire,{0,0,0},{27,27,30},Ball);
         Piece(Cup,Gold,{0,0,16},{12,12,15},Drum);
     }
+    #include "GuildTrial/NightRavenCast.inl"
     #include "GuildTrial/Flow01Castle.inl"
+    #include "GuildTrial/FrostgateSet.inl"
     #include "GuildTrial/FusionSet.inl"
     #include "GuildTrial/Flow01Tavern.inl"
 
     bool Open(UWorld* InWorld)
     {
-        if(!FStage::Init(InWorld,false))return false;
+        StoryCast=true;
+        NaturalLight=FParse::Param(FCommandLine::Get(),TEXT("NaturalCast"));
+        if(!FStage::Init(InWorld,false,!StoryCast))return false;
+        if(StoryCast && !CastMain())return false;
         Inn->SetRelativeLocation(FVector::ZeroVector);Keep->SetRelativeLocation(FVector::ZeroVector);
         StoneMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Art/EnvironmentAsset/L1/Prop/FloorBrick_03/MI_FloorBrick_03.MI_FloorBrick_03"));
         TimberMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Art/EnvironmentAsset/L1/Prop/WoodPlank_A/MI_WoodPlank_A_01.MI_WoodPlank_A_01"));
         DustMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Art/EnvironmentAsset/L1/Prop/WallBrick_01/MI_WallBrick_01.MI_WallBrick_01"));
-        CastleSet();TavernSet();MakeEffects();FinishPieces();
-        auto* Model=Player.Person->GetSkeletalMeshComponent()->GetSkeletalMeshAsset();
-        Visitor=Figure(Model,Plum,Local);Dealer=Figure(Model,Leaf,Local);
+        OldGallery=FParse::Param(FCommandLine::Get(),TEXT("MoonGallery"));
+        if(OldGallery){CastleSet();MakeChamber();}else FrostBoard();
+        if(!TavernSet())return false;
+        MakeEffects();FinishPieces();
+        if(!StoryCast)
+        {
+            auto* Model=Player.Person->GetSkeletalMeshComponent()->GetSkeletalMeshAsset();
+            Visitor=Figure(Model,Plum,Local);Dealer=Figure(Model,Leaf,Local);
+        }
         for(int I=0;I<3;++I)Acting[I].Make(Figures[I]);
         Acting[3].Make(King);Acting[4].Make(Visitor);Acting[5].Make(Figures[Local]);
         UE_LOG(LogGuildTrial,Display,TEXT("GameFlow01 Castle 3x4, tavern 3x4 | parts %d doors %d | surface %d%d%d"),
@@ -194,28 +193,35 @@ struct FDiorama : FStage
     }
     void Rooms(const FRun& S)
     {
-        for(const auto& D:Doors)Show(D.Stop,!(S.Data.Open(D.L) && S.Data.Open(D.R)));
+        for(const auto& D:Doors)Show(D.Stop,S.RoomView<0 && !(S.Data.Open(D.L) && S.Data.Open(D.R)));
         for(int I=0;I<Count;++I)
         {
+            if(!OldGallery && S.RoomView>=0 && I!=S.RoomView)continue;
             auto& T=Tile[I];const auto Type=S.Data.Rooms[I];
+            if(T.Guard && (!Type.Slime() || S.Monster[I]<=0))T.Gel.Reset();
             Show(T.Debris,Type==ERoom::Broken);Show(T.Clear,Type!=ERoom::Broken);
             if(Type==ERoom::Broken)continue;
             T.Clear->SetRelativeLocation(FVector(0,0,S.Beat==EBeat::Spark && I==OldTrap?-87.*FMath::Max(0.,1.-S.Age/.84):0.));
             if(!T.Embers)continue;
-            Show(T.Embers,Type==ERoom::Fire);Show(T.Moss,Type==ERoom::Slime && S.Monster[I]>0);
-            if(Type==ERoom::Fire)
+            Show(T.Embers,Type.Fire());Show(T.Moss,Type.Slime() && S.Monster[I]>0);
+            if(Type.Fire())
             {
                 const double Burst=S.Jets[I];
                 Show(T.Plumes,Burst>0.);
                 if(Burst>0)T.Plumes->SetRelativeScale3D({1.,1.,.21+1.46*FMath::Sin(PI*Burst/1.07)+.11*FMath::Sin(S.Time*24)});
             }
-            if(Type==ERoom::Slime && S.Monster[I]>0)
+            if(Type.Slime() && S.Monster[I]>0)
             {
+                if(T.Guard){GuardianBeat(T,I,S);continue;}
                 const double AttackPhase=FMath::Sin(PI*S.Bounce[I]/.42);
                 const double Stretch=(S.TimeStopped()?0.:FMath::Sin(S.Time*3.1)*.047)+AttackPhase*.16;
                 T.Body->SetRelativeScale3D({1.-Stretch*.5,1.-Stretch*.5,1.+Stretch});
-                T.Body->SetRelativeLocation({55.-93.*AttackPhase,0,4.+53.*AttackPhase});
-                T.Body->SetRelativeRotation(FRotator(0,S.Clash==I?71.:23.,0));
+                V2 Dir(-1.,0.);
+                if(S.Clash==I)for(const auto& H:S.Heroes)if(H.Forward())
+                {Dir=(Plan(H.At-Cell(I))-(OldGallery?V2(55.,0.):Vault::Guard())).GetSafeNormal();break;}
+                const V2 Along=Dir*(AttackPhase*93.);
+                T.Body->SetRelativeLocation({(OldGallery?55.:0.)+Along.X,Along.Y,2.+53.*AttackPhase});
+                T.Body->SetRelativeRotation(FRotator(0,S.Clash==I?FRun::Angle(Dir)-90.:23.,0));
             }
         }
     }
@@ -224,11 +230,11 @@ struct FDiorama : FStage
         const double T=S.Time;
         for(int I=0;I<TorchTips.Num();++I)
             TorchTips[I]->SetRelativeScale3D({.24,.24,.46+.09*FMath::Sin(T*9.2+I)+.06*FMath::Cos(T*15+I*3.)});
-        const bool Active=S.Seal() || S.Beat==EBeat::Sit;
+        const bool Active=(S.Seal() && !(S.Testing && !OldGallery && FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))) || S.Beat==EBeat::Sit;
         Show(Seal,Active);
         if(Active)
         {
-            Seal->SetRelativeLocation(XYZ(S.Inn()?GuildFlow01::Tavern().Portal:HallSeal,S.Inn()?6.:13.));
+            Seal->SetRelativeLocation(Placed(S.Inn()?GuildFlow01::Tavern().Portal:PortalSite(),S.Inn()?6.:13.));
             Seal->SetRelativeRotation(FRotator(0,T*18.,0));
             Seal->SetRelativeScale3D(FVector((S.Inn()?1.:.90)+.036*FMath::Sin(T*3.7)));
             for(int I=0;I<13;++I)
@@ -243,7 +249,7 @@ struct FDiorama : FStage
         if(Gleam->IsVisible())
         {
             const bool Loot=Rescue || S.Beat==EBeat::Gather;
-            Gleam->SetRelativeLocation(XYZ(Loot?S.Heroes[0].At:Cell(S.FloorFlash)));
+            Gleam->SetRelativeLocation(Placed(Loot?S.Heroes[0].At:Cell(S.FloorFlash)));
             for(int I=0;I<16;++I)
             {
                 const double Q=FMath::Fmod(T*1.24+I*.137,1.);
@@ -255,7 +261,7 @@ struct FDiorama : FStage
         Show(Smoke,S.Dust>0);
         if(S.Dust>0)
         {
-            Smoke->SetRelativeLocation(XYZ(Cell(Dais),91));
+            Smoke->SetRelativeLocation(Placed(OldGallery?Cell(Dais):Vault::Altar(),91));
             const double Q=1.-S.Dust/1.12;
             for(int I=0;I<24;++I)
             {
@@ -272,52 +278,61 @@ struct FDiorama : FStage
             if(Drop)
             {
                 const V2 Spot=S.Heroes[I==1?1:0].At+V2(I==2?-46.:5.,16.);
-                Drops[I]->SetRelativeLocation(XYZ(Spot,9.+3.*FMath::Sin(6.*T+I)));
+                Drops[I]->SetRelativeLocation(Placed(Spot,9.+3.*FMath::Sin(6.*T+I)));
             }
         }
         Show(Staff,S.HasStaff && S.PickupTravel()<=0.);
-        if(S.HasStaff){Staff->SetRelativeLocation(XYZ(S.StaffPoint+V2(16.,48.),6));Staff->SetRelativeRotation(FRotator(0,-30,0));}
+        if(S.HasStaff){Staff->SetRelativeLocation(Placed(S.StaffPoint+V2(16.,48.),6));Staff->SetRelativeRotation(FRotator(0,-30,0));}
         Show(Cup,S.Beat==EBeat::Drink);
     }
+    #include "GuildTrial/DiningPreview.inl"
     void BusinessPeople(const FRun& S,float Rate)
     {
         const auto& P=S.Pub;
-        InnB::FStageFrame Frame;
-        P.FillFrame(Frame);
         for(auto& F:Figures)if(F.Person)F.Person->SetActorHiddenInGame(true);
         Visitor.Person->SetActorHiddenInGame(true);
-        Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),153,false,Rate);
-        for(int J=0;J<2;++J)
+        Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),153,false,Rate,false,S.Desk==EPlace::Dealer);
+        if(S.FullHouse()){PreviewSeats(S);return;}
+        for(int J=0;J<P.Num;++J)
         {
-            const auto& Guest=Frame.Guests[J];
+            const auto Guest=S.GuestPose(J);
             if(Guest.Role<0)continue;
             const int I=Guest.Role;
             auto& F=I==3?Visitor:Figures[I];
-            V2 Point=FRun::GuestPosition(Guest.Pos);
-            if(Guest.Seated)Point=GuildFlow01::Tavern().Tables[J]+V2(0,-146);
-            Pose(F,WorldPos(Point,Guest.Seated?-32.:5.),Guest.Seated?90.:Guest.Face,
-                Guest.Walking,Rate*(Guest.Walking?.89f:1.f));
+            Pose(F,WorldPos(Guest.Pos,Guest.Seated?-32.:5.),Guest.Face,
+                Guest.Walking,Rate*(Guest.Walking?.89f:1.f),Guest.Seated,!Guest.Seated && !Guest.Walking);
             Acting[I==3?4:I].Perform(Guest.Seated,false,Guest.Seated?.42:0.);
         }
     }
     void People(const FRun& S)
     {
         const float Rate=S.TimeStopped()?0.f:Fusion()?float(S.Rate()):S.Combat()?float(S.Speed):1.f;
-        if(S.Inn())Pose(Player,WorldPos(S.Position,2),S.Facing,S.Way.Num()>0,Rate);
+        if(S.Inn())
+        {
+            const FVector Mark=S.StandingPoint();
+            Pose(Player,WorldPos(V2(Mark),Mark.Z+2),S.Facing,S.OnStairs() || S.Way.Num()>0,Rate,false,S.WorkLeft>0. || S.QueueOrder>=0);
+            if(Fusion())
+            {
+                const bool Below=Mark.Y>770.;
+                Player.Person->GetSkeletalMeshComponent()->SetLightingChannels(!Below,Below,false);
+            }
+        }
         else Player.Person->SetActorHiddenInGame(true);
         if(!S.Inn())
         {
             const double Lunge=FMath::Sin(PI*S.KingStrike/.38);
-            V2 Royal(673,-27);
-            double Heading=119.;
+            V2 Royal=OldGallery?V2(673,-27):Vault::Altar();
+            double Heading=OldGallery?119.:96.;
             if(S.Clash==Dais)
             {
                 const V2 Incoming=(Cell(S.Road[S.Road.Num()-2])-Cell(Dais)).GetSafeNormal();
-                Royal=Cell(Dais)-Incoming*64.;
+                Royal=Cell(Dais)-(OldGallery?Incoming*64.:Vault::Ledger(Incoming*74.));
                 Heading=FRun::Angle(Incoming);
-                Royal+=Incoming*64.*Lunge;
+                Royal+=(OldGallery?Incoming*64.:Vault::Ledger(Incoming*49.))*Lunge;
             }
-            Pose(King,WorldPos(Royal,49.+16.*Lunge),Heading,false,Rate);
+            const double RoyalHeight=OldGallery?49.:Vault::DaisZ(Plan(Royal)-Vault::Centre(Dais))+3.;
+            Pose(King,WorldPos(Plan(Royal),RoyalHeight+16.*Lunge),Heading,false,Rate,false,S.Planning() && S.Desk==EPlace::Palace);
+            if(S.RoomView>=0 && S.RoomView!=Dais)King.Person->SetActorHiddenInGame(true);
             Acting[3].Perform(false,true,0.,Lunge,FMath::Min(1.,S.Dust*2.5));
         }
         else King.Person->SetActorHiddenInGame(true);
@@ -332,9 +347,26 @@ struct FDiorama : FStage
             const auto Dir=FRotator(0,H.Turn,0).Vector();
             const bool Seated=S.Inn() && S.Beat!=EBeat::Sit;
             const double Fall=FMath::Clamp(H.Fall/.46,0.,1.);
-            const V2 Mark=H.At+V2(Dir)*(SwingPhase*32.-Fall*65.);
+            const V2 Mark=Plan(H.At)+V2(Dir)*(SwingPhase*32.-Fall*65.);
+            if(Joined && S.RoomView>=0)
+            {
+                const V2 Here=Mark-Vault::Centre(S.RoomView);
+                const bool InFrame=FMath::Abs(Here.X)<453. && FMath::Abs(Here.Y)<317.;
+                Show(Contact[I],InFrame);
+                if(!InFrame){F.Person->SetActorHiddenInGame(true);continue;}
+                Contact[I]->SetRelativeLocation({Here.X,Here.Y,2.1});
+                Contact[I]->SetRelativeScale3D({.62+Fall*.5,.46,1.});
+            }
             const double SitBlend=Seated?1.:S.Beat==EBeat::Sit?FMath::Clamp((S.EntryTime-3.86)/.34,0.,1.):0.;
-            Pose(F,WorldPos(Mark,6.-SitBlend*34.+Fall*23.+SwingPhase*9.),H.Turn,Moving,H.HP>0?Rate*(Moving?(S.Inn()?.92f:H.Flee?.74f:.47f):1.f):0.f);
+            double StepHeight=0.;
+            if(Joined)
+            {
+                const int CellId=CellAt(H.At);
+                const V2 At=Mark-Vault::Centre(CellId);
+                if(CellId==Dais)StepHeight=Vault::DaisZ(At);
+                if(At.Y>=45. && FMath::Abs(At.X-Vault::Stair)<97. && S.Data.Open(CellId+Cols))StepHeight=14.;
+            }
+            Pose(F,WorldPos(Mark,6.+StepHeight-SitBlend*34.+Fall*23.+SwingPhase*9.),H.Turn,Moving,H.HP>0?Rate*(Moving?(S.Inn()?.92f:H.Flee?.74f:.47f):1.f):0.f,SitBlend>.68);
             const bool Sipping=I==0 && S.Beat==EBeat::Drink;
             const double Sip=Sipping?FMath::Clamp(1.27*FMath::Sin(PI*S.Age/2.35),0.,1.):0.;
             Acting[I].Perform(SitBlend>.68,!S.Inn() && !H.Flee && !Sipping,Sip,SwingPhase);
@@ -345,13 +377,13 @@ struct FDiorama : FStage
                 Cup->SetRelativeRotation(FRotator(Sip*102.,0,0));
             }
             if(Fall>0 || SwingPhase>0 || H.Hurt>0)
-                F.Person->SetActorRotation(FRotator(0,H.Turn-45.,Fall*88.+SwingPhase*15.-H.Hurt*28.));
+                F.Person->SetActorRotation(FRotator(0,H.Turn-45.,Fall*(StoryCast?-86.:88.)+SwingPhase*15.-H.Hurt*28.));
         }
         if(S.Beat==EBeat::Free)
         {
             Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),148,false,Rate);
-            Pose(Visitor,WorldPos(S.Data.Placed[0]?V2(-646,197):V2(-664,256),S.Data.Placed[0]?-42.:2.),S.Data.Placed[0]?0.:-26.,false,Rate);
-            Pose(Figures[Local],WorldPos(S.Data.Placed[1]?V2(125,259):V2(176,300),S.Data.Placed[1]?-42.:2.),S.Data.Placed[1]?180.:-154.,false,Rate);
+            Pose(Visitor,WorldPos(S.Data.Placed[0]?V2(-646,197):V2(-664,256),S.Data.Placed[0]?-42.:2.),S.Data.Placed[0]?0.:-26.,false,Rate,S.Data.Placed[0]);
+            Pose(Figures[Local],WorldPos(S.Data.Placed[1]?V2(125,259):V2(176,300),S.Data.Placed[1]?-42.:2.),S.Data.Placed[1]?180.:-154.,false,Rate,S.Data.Placed[1]);
             Acting[4].Perform(S.Data.Placed[0],false);
             Acting[5].Perform(S.Data.Placed[1],false);
         }
@@ -363,22 +395,62 @@ struct FDiorama : FStage
     }
     void Update(const FRun& S,double Yaw)
     {
-        if(First || WasInn!=S.Inn())
+        if(!Crowd.IsEmpty() && !S.FullHouse())ClearPreview();
+        const bool DetailActive=S.RoomView>=0;
+        Joined=!OldGallery && !S.Inn();
+        if(First || WasInn!=S.Inn() || WasDetail!=DetailActive)
         {
-            WasInn=S.Inn();First=false;
-            Inn->SetVisibility(WasInn,true);Keep->SetVisibility(!WasInn,true);
+            WasInn=S.Inn();WasDetail=DetailActive;First=false;
+            Inn->SetVisibility(WasInn,true);
+            Keep->SetVisibility(!WasInn && (!WasDetail || !OldGallery),true);
+            Show(Chamber,WasDetail);
+            if(WasDetail)
+            {
+                for(auto* N:{Seal,Gleam,Smoke,Staff,Cup,Drops[0],Drops[1],Drops[2]})Show(N,false);
+                for(auto* F:{&Player,&King,&Visitor,&Dealer})F->Person->SetActorHiddenInGame(true);
+                for(auto& F:Figures)if(F.Person)F.Person->SetActorHiddenInGame(true);
+            }
         }
+        if(StoryCast)
+        {
+            MatchParty(S);
+            if(WasInn && !WasDetail)
+                Pose(Assistant,WorldPos({-212.,426.},127.+4.*FMath::Sin(S.Time*2.)),38.,false,S.TimeStopped()?0.f:1.f,false,S.Desk==EPlace::Stock || S.Desk==EPlace::Dealer);
+            else Assistant.Person->SetActorHiddenInGame(true);
+        }
+        if(WasDetail && OldGallery){ChamberPose(S);return;}
+        if(Joined)Sections(S,Yaw);
         if(WasInn)
         {
             for(int I=0;I<3;++I)Show(Bench[I],S.Data.Placed[I]);
             Show(BackWall,FMath::Cos(FMath::DegreesToRadians(Yaw))>-.37);
+            if(!Fusion())
+            {
+                const double ViewSide=FMath::Sin(FMath::DegreesToRadians(Yaw));
+                Show(EastWall,ViewSide>-.46);Show(WestWall,ViewSide<.46);
+                StoryNest.Gel.Advance(S.Time,1.,S.TimeStopped(),V2::ZeroVector,0.,0.,0.,0.,0.);
+                StoryNest.Gel.Pin(0.);
+            }
         }
         else
         {
-            Rooms(S);Show(Arch,FMath::Cos(FMath::DegreesToRadians(Yaw))>-.44);
+            Rooms(S);
+            const bool SeeFacade=FMath::Cos(FMath::DegreesToRadians(Yaw))>-.44;
+            Show(Arch,SeeFacade);Show(NorthCut,!SeeFacade);
             Show(SeatBack,FMath::Sin(FMath::DegreesToRadians(Yaw))<.64);
         }
         if(Fusion())UpdateShop(S);
+        if(WasDetail)
+        {
+            for(int J=0;J<3;++J)if(!S.Combat() || !S.Heroes[J].Present || S.Heroes[J].Gone)Show(Contact[J],false);
+            if((S.Testing && S.Combat()) || S.RoomView==Dais)People(S);
+            else
+            {
+                King.Person->SetActorHiddenInGame(true);
+                for(int I=0;I<3;++I)Figures[I].Person->SetActorHiddenInGame(true);
+            }
+            return;
+        }
         Effects(S);People(S);
     }
 };

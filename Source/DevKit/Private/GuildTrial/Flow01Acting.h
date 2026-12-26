@@ -3,18 +3,19 @@
 
 namespace GuildFlow01::Art
 {
-// Use the Harbor mannequin's animated pose as a base, with a small local
-// correction at the hip, knee and elbow. Attachments stay on their own bones.
-// The live walking mesh is restored when a character stands or leaves the bar.
+// Night Raven guests have their own seated animation. Keep the pose overlay
+// for strikes and spells, and only bend the older rigs into a seated pose.
 struct FActing
 {
     USkeletalMeshComponent* Base=nullptr;
     UPoseableMeshComponent* Display=nullptr;
     TArray<USceneComponent*> Costume,Weapons;
     bool Bent=false,Armed=true;
+    bool HasChairClip=false;
     void Make(GuildTrial::FModel& Model)
     {
         Base=Model.Person->GetSkeletalMeshComponent();
+        HasChairClip=Model.Look!=INDEX_NONE;
         for(USceneComponent* Part:Base->GetAttachChildren())
         {
             if(!Part || Part->GetAttachSocketName().IsNone())continue;
@@ -42,6 +43,7 @@ struct FActing
     }
     void Perform(bool Seated,bool Carry,double Drink=0.,double Swing=0.,double Channel=0.)
     {
+        if(HasChairClip && Seated){Seated=false;Drink=0.;}
         const bool Act=Seated || Drink>0. || Swing>.002 || Channel>.002;
         if(Act!=Bent)
         {

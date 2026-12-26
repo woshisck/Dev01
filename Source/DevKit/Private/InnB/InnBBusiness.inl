@@ -77,12 +77,12 @@
         {
             auto& O=Orders[i];O.Age+=Dt;
             if(O.State==EVisit::Gone)continue;
-            if(!Occupied && !Taken[O.Seat] && (!i || Orders[i-1].State>=EVisit::ToTable) && O.State==EVisit::Waiting)
+            if(!Occupied && (DynamicSeating || !Taken[O.Seat]) && (!i || Orders[i-1].State>=EVisit::ToTable) && O.State==EVisit::Waiting)
                 O.Change(EVisit::In);
             if(O.State==EVisit::In && O.Age>=3.2f)O.Change(EVisit::Counter);
-            if(O.State==EVisit::ToTable && O.Age>=2.1f)O.Change(EVisit::Eating);
-            if(O.State==EVisit::Eating && O.Age>=3.4f)O.Change(EVisit::Out);
-            if((O.State==EVisit::Out || O.State==EVisit::Refused) && O.Age>=2.6f)O.Change(EVisit::Gone);
+            if(O.State==EVisit::ToTable && O.Age>=O.TableTravel)O.Change(EVisit::Eating);
+            if(O.State==EVisit::Eating && O.Age>=O.MealTime)O.Change(EVisit::Out);
+            if((O.State==EVisit::Out || O.State==EVisit::Refused) && O.Age>=O.DoorTravel)O.Change(EVisit::Gone);
             if(O.State==EVisit::In || O.State==EVisit::Counter || (O.State==EVisit::Refused && O.Age<1.8f))Occupied=true;
             if(O.State!=EVisit::Gone)Taken[O.Seat]=true;
         }

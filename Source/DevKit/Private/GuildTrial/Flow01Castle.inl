@@ -1,38 +1,52 @@
+    // Authored in cm with the same pivot as the simulation. Everything is
+    // attached to the original state groups, so repairing a room still switches
+    // its rubble, neighbours and traversable floor together.
+    void Gallery(USceneComponent* Parent,const TCHAR* Name,FVector At={},double Yaw=0,double Scale=1.)
+    {
+        const FString Key(Name);
+        UStaticMesh** Found=Props.Find(Key);
+        if(!Found)
+        {
+            const FString Path=FString::Printf(TEXT("/Game/Building/HarborKit/MoonGallery/SM_MG_%s.SM_MG_%s"),Name,Name);
+            Found=&Props.Add(Key,LoadObject<UStaticMesh>(nullptr,*Path));
+            if(!*Found)UE_LOG(LogGuildTrial,Error,TEXT("Missing MoonGallery mesh %s"),*Path);
+        }
+        if(!*Found)return;
+        auto* Object=NewObject<UStaticMeshComponent>(Actor);
+        Object->SetupAttachment(Parent);
+        Object->SetMobility(EComponentMobility::Movable);
+        Object->SetCanEverAffectNavigation(false);
+        Object->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Object->SetStaticMesh(*Found);
+        Object->SetRelativeTransform(FTransform(FRotator(0,Yaw,0),At,FVector(Scale)));
+        Object->RegisterComponent();
+    }
     void BuildChamber(int I,FRandomStream& Rng)
     {
-        auto& T=Tile[I];auto* G=Group(XYZ(Cell(I)),Keep);
+        auto& T=Tile[I];
+        auto* G=Group(XYZ(Cell(I)),Keep);
         T.Debris=Group({},G);T.Clear=Group({},G);
-        Piece(G,Soot,{0,0,-84},{397,397,129});
-        for(int J=0;J<4;++J)for(int K=0;K<4;++K)
+        Gallery(T.Clear,TEXT("Floor"));
+        const TCHAR* Ruins[]={TEXT("RuinA"),TEXT("RuinB"),TEXT("RuinC")};
+        const int Variant[Count]={0,1,2,0, 2,0,1,2, 1,2,0,1};
+        const int Facing[Count]={0,0,1,2, 3,1,2,3, 3,0,0,1};
+        Gallery(T.Debris,Ruins[Variant[I]],{},90.*Facing[I]);
+        if(I==1 || I==3 || I==8 || I==10)
         {
-            const double X=(J-1.5)*98.,Y=(K-1.5)*98.;
-            Piece(T.Clear,Rng.FRand()>.5f?Rock:Granite,{X,Y,-11},{96.,96.,22},Cube,FRotator(0,90.*(J+K),0),StoneMat);
-            Piece(T.Debris,Denim,{X,Y,-25.+Rng.FRandRange(-6,6)},{98,97,39},Cube,
-                  FRotator(Rng.FRandRange(-7,7),Rng.FRandRange(-3,3),Rng.FRandRange(-8,8)),DustMat);
+            const FVector Geode(I==8 || I==3?119.:-118.,I==10?-66.:106.,6);
+            Gallery(T.Debris,TEXT("Geode"),Geode,73.*I,I==8?1.34:1.15);
+            Lamp(T.Debris,Geode+FVector(0,0,57),{.53f,.065f,1.f},5.3f,148.f);
         }
-        for(int K=0;K<11;++K)
-        {
-            FVector At(Rng.FRandRange(-156,156),Rng.FRandRange(-153,148),Rng.FRandRange(-3,12));
-            Piece(T.Debris,K%3?Denim:Rail,At,{Rng.FRandRange(29,73),Rng.FRandRange(18,46),Rng.FRandRange(17,41)},Cube,
-                FRotator(Rng.FRandRange(-22,15),Rng.FRandRange(-80,80),Rng.FRandRange(-26,22)),DustMat);
-        }
-        const double Sign=I%2?1.:-1.;
-        Relic(T.Debris,I%3==1?TEXT("Rubble02"):I%3==0?TEXT("Rubble01"):TEXT("Rubble03"),
-            {Sign*51.,-53.,20},{221,163,56},Rng.FRandRange(-27,47));
-        for(int K=0;K<3;++K) Piece(T.Debris,K==1?Grain:Hide,{Sign*(K*38.-64.),49.+K*8.,24.+K*6.},
-            {Rng.FRandRange(98,206),18,15},Cube,FRotator(9.-9*K,(34.-K*53)*Sign,3));
-        Lamp(T.Debris,{0,0,152},{.23f,.34f,.62f},3.4f,331.f);
-        Lamp(T.Clear,{0,-45,196},I==Gate?FLinearColor(.16f,.62f,1.f):I==Dais?FLinearColor(1.f,.12f,.07f):
-            FLinearColor(1.f,.66f,.32f),I==Gate?20.f:15.f,365.f);
+        if(I%2)Gallery(T.Debris,TEXT("Ivy"),{119,-140,11},-17.*I,1.38);
+        Lamp(T.Debris,{0,0,167},{.21f,.31f,.77f},5.f,335.f);
+        Lamp(T.Clear,{0,-45,196},I==Gate?FLinearColor(1.f,.43f,.13f):I==Dais?FLinearColor(.95f,.42f,.19f):
+            FLinearColor(.38f,.48f,1.f),I==Gate?11.f:8.f,340.f);
         if(I==Dais || I==Gate)return;
         T.Embers=Group({},T.Clear);T.Plumes=Group({},T.Embers);
         for(double X:{-105.,0.,105.})for(double Y:{-105.,0.,105.})
         {
-            Piece(T.Embers,Ink,{X,Y,4},{69,69,9},Drum);
-            Piece(T.Embers,Gold,{X,Y,10},{57,57,5},Drum);
-            Piece(T.Embers,Black,{X,Y,13},{46,46,5},Drum);
-            Piece(T.Embers,Fire,{X,Y,16},{28,28,3},Drum);
-            for(double U:{-13.,0.,13.})Piece(T.Embers,Steel,{X+U,Y,19},{5,39,5});
+            Gallery(T.Embers,TEXT("FireGrate"),{X,Y,1});
+
             Piece(T.Plumes,Fire,{X,Y,57},{46,52,113},Cone,FRotator(8,0,5));
             Piece(T.Plumes,Guide,{X-5,Y+5,39},{28,25,81},Cone,FRotator(-7,0,-5));
         }
@@ -62,84 +76,84 @@
     void Wall(V2 P,bool EW,int L,int R)
     {
         const bool Outer=L<0 || R<0;
-        if(L<0 && R==Gate)return;
+        // The four northern bays form one rotating cutaway, toggled in Update.
+        if(EW && L<0)return;
         auto* Line=Group(XYZ(P),Keep);
-        if(!EW)Line->SetRelativeRotation(FRotator(0,90,0));
-        const double H=Outer?(P.Y< -550?120:58):69;
-        auto Half=[&](USceneComponent* G,double X,double W)
+        if(!EW)Line->SetRelativeRotation(FRotator(0,P.X<0?90:-90,0));
+        if(Outer)
         {
-            Piece(G,Denim,{X,0,H*.5},{W,28,H},Cube,FRotator::ZeroRotator,DustMat);
-            for(int I=-1;I<=1;++I)Piece(G,Steel,{X+W*I/3.,0,H+5},{W/3.-1,33,10},Cube,FRotator::ZeroRotator,StoneMat);
-            Piece(G,Ink,{X,0,12},{W,32,15});
-        };
-        if(Outer){Half(Line,0,389);return;}
-        for(double S:{-1.,1.})
-        {
-            Half(Line,S*154,91);
-            Piece(Line,Rock2,{S*109,0,46},{26,38,92},Cube,FRotator::ZeroRotator,DustMat);
-            Piece(Line,Granite,{S*109,0,95},{32,46,15},Cube,FRotator::ZeroRotator,StoneMat);
-            Piece(Line,Gold,{S*109,0,83},{31,40,5});
+            Gallery(Line,TEXT("Rampart"));
+            Gallery(Line,TEXT("Ivy"),{P.X>0?92.:-55.,3,69},0.,1.44);
+            return;
         }
-        auto* Blocker=Group({},Line);Half(Blocker,0,211);
-        for(double S:{-1.,1.})
-            Piece(Blocker,Hide,{S*41,0,H+13},{86,13,10},Cube,FRotator(0,14*S,0));
+        Gallery(Line,TEXT("Partition"));
+        auto* Blocker=Group({},Line);
+        Gallery(Blocker,TEXT("Breach"));
+        if((L+R)%3!=0)Gallery(Blocker,TEXT("Ivy"),{24,-3,55},-4);
         Doors.Add({L,R,Blocker});
+    }
+
+    void GalleryBackdrop()
+    {
+        Arch=Group({0,-600,0},Keep);
+        NorthCut=Group({0,-600,0},Keep);
+        for(int I=0;I<=Cols;++I)
+        {
+            const double X=-800.+Side*I;
+            Gallery(Arch,TEXT("Pillar"),{X,0,0});
+            Gallery(NorthCut,TEXT("Pier"),{X,0,0});
+            if(I==Cols)continue;
+            const double Mid=X+Side*.5;
+            Gallery(Arch,I==0?TEXT("Gate"):I==2?TEXT("Portrait"):I==1?TEXT("Window"):TEXT("Apse"),{Mid,0,0});
+            if(I!=0)Gallery(NorthCut,TEXT("Rampart"),{Mid,0,0},180);
+            if(I==0)Lamp(Arch,{Mid,61,114},{1.f,.39f,.085f},21,350);
+            else if(I==2)Lamp(Arch,{Mid-40,66,101},{1.f,.42f,.12f},5,196);
+            else Lamp(Arch,{Mid,74,144},{.16f,.37f,1.f},I==1?13.f:8.f,360);
+            for(double S:{-1.,1.})
+            {
+                if((I==3 && S>0) || (I==1 && S<0))continue;
+                Lamp(Arch,{Mid+149*S,44,130},{1.f,.34f,.069f},3.7f,168.f);
+            }
+        }
     }
     void CastleSet()
     {
         FRandomStream Rng(2221);
-        Piece(Keep,Night,{0,0,-134},{1624,1224,38});
+        Piece(Keep,Night,{0,0,-92},{1624,1224,91});
         for(int I=0;I<Count;++I)BuildChamber(I,Rng);
+        GalleryBackdrop();
         for(int J=0;J<=Rows;++J)for(int K=0;K<=Cols;++K)
         {
-            const double X=-800.+400*K,Y=-600.+400*J;
+            const double X=-800.+Side*K,Y=-600.+Side*J;
             if(K<Cols)Wall({X+200,Y},true,J==0?-1:(J-1)*Cols+K,J==Rows?-1:J*Cols+K);
             if(J<Rows)Wall({X,Y+200},false,K==0?-1:J*Cols+K-1,K==Cols?-1:J*Cols+K);
-            const double H=J==0?143:(J==Rows?77:109);
-            Piece(Keep,Rock2,{X,Y,H*.5},{53,53,H},Cube,FRotator::ZeroRotator,DustMat);
-            Piece(Keep,Granite,{X,Y,H},{60,60,17},Cube,FRotator::ZeroRotator,StoneMat);
-            Piece(Keep,Rail,{X,Y,H-16},{57,57,9});
+            if(J==0)continue;
+            Gallery(Keep,TEXT("Pier"),{X,Y,0});
+            if((K==0 || K==Cols || (K==2 && J==1)) && J!=Rows)
+            {
+                Gallery(Keep,TEXT("Lamp"),{X,Y,94});
+                Lamp(Keep,{X,Y,141},{1.f,.38f,.084f},12,320);
+            }
         }
-        Arch=Group({-600,-590,0},Keep);
-        for(double S:{-1.,1.})
+        // A dark, irregular border stays outside the input and movement grid.
+        for(int I=0;I<Rows+2;++I)
         {
-            Piece(Arch,Denim,{S*154,0,135},{83,84,270},Cube,FRotator::ZeroRotator,DustMat);
-            for(int K=0;K<4;++K)
-                Piece(Arch,Rock,{S*154,0,K*76.+34.},{94,94,17},Cube,FRotator::ZeroRotator,StoneMat);
-            Piece(Arch,Gold,{S*154,0,212},{90,87,8});
-            Sconce(Arch,{S*151,63,128},true);
+            const double Y=-800.+I*Side;
+            Gallery(Keep,I%2?TEXT("GardenA"):TEXT("GardenB"),{-807,Y,-30},90);
+            Gallery(Keep,I%2?TEXT("GardenB"):TEXT("GardenA"),{807,Y,-30},-90);
         }
-        for(int I=-4;I<=4;++I)
+        for(int I=0;I<Cols;++I)
         {
-            const double Theta=I*PI/9;
-            Piece(Arch,I==0?Gold:Rock,{130*FMath::Sin(Theta),0,151+130*FMath::Cos(Theta)},
-                {52,66,I==0?64.:47.},Cube,FRotator(-I*20.,0,0),I==0?nullptr:StoneMat);
+            const double X=-600.+I*Side;
+            Gallery(Keep,I%2?TEXT("GardenA"):TEXT("GardenB"),{X,-605,-25},180);
+            Gallery(Keep,I%2?TEXT("GardenB"):TEXT("GardenA"),{X,605,-60});
         }
-        Piece(Arch,Teal,{0,-18,91},{241,16,182});
-        Piece(Arch,Aqua,{0,10,3},{222,70,5});
-        Lamp(Arch,{0,86,114},{.07f,.63f,1.f},25,372);
-        SeatBack=Group({692,0,0},Keep); SeatBack->SetRelativeRotation(FRotator(0,90,0));
-        auto* Throne=SeatBack;
-        Piece(Throne,Wine,{0,62,2},{219,312,3});
-        for(double S:{-1.,1.})
-        {
-            Piece(Throne,Gold,{S*96.,53,5},{4,291,3});
-            Piece(Throne,Gold,{S*64.,-61,144},{10,14,277});
-            Piece(Throne,Gold,{S*64.,-61,293},{27,27,55},Cone);
-            Sconce(Throne,{S*148.,13.,119.});
-        }
-        for(int I=0;I<3;++I)Piece(Throne,Rock,{0,0,I*14.+11},{227.-I*24,174.-I*21,14},Cube,FRotator::ZeroRotator,StoneMat);
-        Piece(Throne,Wine,{0,-64,153},{126,35,214});
-        Piece(Throne,Gold,{0,-61,249},{130,31,14});
-        Piece(Throne,Guide,{0,-43,196},{34,10,34},Cube,FRotator(45,0,0));
-        Piece(Throne,Wine,{0,0,67},{141,97,42});
-        for(double S:{-1.,1.})Piece(Throne,Gold,{S*66.,0,89},{13,108,50});
-        Lamp(Keep,{-343,22,536},{.34f,.51f,1.f},40,1230);
-        Lamp(Keep,{428,0,457},{.48f,.53f,.92f},42,1160);
-        Lamp(Keep,{679,99,207},{1.f,.13f,.052f},16,473);
-        for(int I:{4,5,6})
-        {
-            auto* G=Tile[I].Clear;
-            for(double S:{-1.,1.})Sconce(G,{S*138,-160,79});
-        }
+        SeatBack=Group({692,0,0},Keep);
+        SeatBack->SetRelativeRotation(FRotator(0,90,0));
+        Gallery(SeatBack,TEXT("Throne"));
+        for(double S:{-1.,1.})Lamp(SeatBack,{132*S,7,123},{1.f,.38f,.071f},8,227);
+        Lamp(Keep,{-343,22,536},{.27f,.41f,1.f},34,1250);
+        Lamp(Keep,{428,0,457},{.29f,.42f,.95f},28,1100);
+        Lamp(Keep,{672,94,210},{1.f,.39f,.14f},9,435);
     }
+

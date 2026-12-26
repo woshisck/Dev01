@@ -46,12 +46,36 @@ class FMorning
         Number(TEXT("threat"),Keep.Threat);
         Number(TEXT("throne"),Keep.HP,1,HpMax);
         Flag(TEXT("anchor"),Keep.Anchor);
+        if(!Reading || Json->HasField(TEXT("wings")))Number(TEXT("wings"),Keep.WingMask,0,3);
+        else Keep.WingMask=0; // Earlier format-1 mornings predate the galleries.
+        if(!Reading || Json->HasField(TEXT("devices")))Number(TEXT("devices"),Keep.DeviceMask,0,15);
+        else Keep.DeviceMask=0;
+        // Legacy mornings always had the four worktops at their original
+        // addresses. New checkpoints also distinguish owned from in-use.
+        if(Reading && !Json->HasField(TEXT("workrooms")))
+        {
+            Keep.Shops=FWorkrooms{};
+            for(int I=0;I<4;++I)if(Keep.OwnsKit(I+4))Keep.Shops.Put(I,I+4);
+        }
+        else
+        {
+            int LayoutVersion=1;
+            Number(TEXT("workrooms"),LayoutVersion,1,1);
+            for(int I=0;I<4;++I)
+            {
+                auto& Bay=Keep.Shops.Sites[I];
+                Flag(*FString::Printf(TEXT("bay_%d_open"),I),Bay.Open);
+                Number(FString::Printf(TEXT("bay_%d_bench"),I),Bay.Bench,-1,3);
+                Number(FString::Printf(TEXT("bay_%d_device"),I),Bay.Machine,-1,3);
+            }
+        }
+        if(!Valid || !Keep.Shops.Sound(Keep.DeviceMask))return false;
         Flag(TEXT("champion"),Champion);
         int Chests=0;
         for(int I=0;I<Count;++I)
         {
-            int Room=int(Keep.Rooms[I]);
-            Number(FString::Printf(TEXT("room_%d"),I),Room,0,int(ERoom::Treasure));
+            int Room=int(Keep.Rooms[I].Preset());
+            Number(FString::Printf(TEXT("room_%d"),I),Room,0,int(ERoom::Mixed));
             Keep.Rooms[I]=ERoom(Room);
             if((I==Gate)!=(Room==int(ERoom::Entry)) || (I==Dais)!=(Room==int(ERoom::Throne)))return false;
             if(Keep.Rooms[I]==ERoom::Treasure)++Chests;

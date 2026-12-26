@@ -1,5 +1,8 @@
 #pragma once
 #include "InnB/InnBFrame.h"
+#include "GuildTrial/RavenHall.h"
+#include "GuildTrial/RavenWardrobe.h"
+#include "GuildTrial/RavenCreatures.h"
 
 // One transient set at a time on TideLane. Coordinates are centimetres in camera axes,
 // +X to the right, +Y to the foreground. Poses never advance gameplay state.
@@ -12,21 +15,35 @@ struct FStage
     enum EColor { Ink,Rail,Pine,Wood,Cream,Gold,Jade,Mint,Red,Water,Sky,Night,Guide,Oak,FadedOak,Grain,Rust,
         Stamped,Patina,Steel,Tin,Zinc,Bolt,Cloth,Denim,Hide,Soot,Ochre,Bone,Wet,WetDark,Void,RimLight,TubeLight,
         Plum,Rock,Rock2,Granite,Wine,Fire,Violet,Aqua,Amber,Teal,Ice,Rose,Leaf,Black,Leather,Skin,Hair,Glow,Mist };
+    using FWardrobe=RavenCast::FWardrobe;
+    using FGelResponse=GuildFlow01::Art::FGelResponse;
     struct FModel
     {
-        ASkeletalMeshActor* Person=nullptr;
-        bool Walking=false;
+        USkeletalMeshComponent* Body=nullptr;
+        int Look=INDEX_NONE,Take=INDEX_NONE;
     };
     static constexpr int CastSize=5;
-    static constexpr EColor Hues[CastSize]={Amber,Teal,Violet,Red,Ochre};
+    FWardrobe Outfits;
+    RavenCast::FPortraits Faces;
+    RavenCast::FGelKit GelKit;
+    bool Moonlit=false,SetReady=true;
     UWorld* World=nullptr;
     AActor* Actor=nullptr;
     USceneComponent *Root=nullptr,*Inn=nullptr,*Keep=nullptr;
     UStaticMesh *Cube=nullptr,*Drum=nullptr,*Ball=nullptr,*Cone=nullptr;
-    TArray<UMaterialInstanceDynamic*> Paint;
-    FModel Player,King,Figures[CastSize];
-    TStrongObjectPtr<UAnimSequence> Idle,Walk;
+    TArray<TStrongObjectPtr<UMaterialInstanceDynamic>> Paint;
+    FModel Player,King,Assistant,Supervisor,Figures[CastSize];
 
+    // Keep the Harbor pawn and all existing collision boxes as the simulation.
+    // Only the visible furniture and figures are mounted on this stage.
+    void Fit(USceneComponent* Parent,const TCHAR* Key,FVector At={},FVector Size=FVector::OneVector,bool Casts=true,double Yaw=0.)
+    {
+        if(!RavenHall::Mesh(Actor,Parent,Key,At,Size,Casts,Yaw))SetReady=false;
+    }
+    void MountAt(USceneComponent* Parent,const TCHAR* Key,FVector At,FVector Pivot,FVector Size)
+    {
+        if(!RavenHall::At(Actor,Parent,Key,At,Pivot,Size))SetReady=false;
+    }
     static void Show(USceneComponent* Node,bool Visible)
     {
         if (Node->IsVisible()!=Visible) Node->SetVisibility(Visible,true);
@@ -55,7 +72,7 @@ struct FStage
         auto* M=NewObject<UStaticMeshComponent>(Actor);
         M->SetupAttachment(Parent); M->SetMobility(EComponentMobility::Movable);
         M->SetCanEverAffectNavigation(false);M->SetStaticMesh(Shape?Shape:Cube);
-        M->SetMaterial(0,Paint[Color]); M->SetRelativeTransform(FTransform(Turn,At,Size/100.));
+        M->SetMaterial(0,Paint[Color].Get()); M->SetRelativeTransform(FTransform(Turn,At,Size/100.));
         M->SetCollisionEnabled(bSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
         M->SetCollisionResponseToAllChannels(ECR_Block);M->SetCastShadow(Size.GetMin()>2.);
         M->RegisterComponent();return M;
@@ -77,10 +94,8 @@ struct FStage
     }
     void Loaf(USceneComponent* G,FVector Pos)
     {
-        Part(G,Grain,Pos,{42,23,16},Ball);
-        for (double d:{-9.,0.,9.})Part(G,Cream,Pos+FVector(d,0,6.65),{2.4,14,1.55},Ball,FRotator(0,-22,0));
+        Fit(G,TEXT("SM_NRB_Batard"),Pos-FVector(0,0,9),{.78,.78,.73});
     }
-
     void Mug(USceneComponent* G,FVector Pos)
     {
         Part(G,Oak,Pos+FVector(0,0,11),{18,18,23},Drum);
@@ -88,37 +103,19 @@ struct FStage
         for(double h:{4.,19.})Part(G,Gold,Pos+FVector(0,0,h),{19,19,2.4},Drum);
         Part(G,Gold,Pos+FVector(11,0,12),{5,5,12});
     }
-    void Candle(USceneComponent* G,FVector Pos)
-    {
-        Part(G,Gold,Pos+FVector(0,0,3),{18,18,6},Drum);
-        Part(G,Cream,Pos+FVector(0,0,16),{8,8,26},Drum);
-        Part(G,Guide,Pos+FVector(0,0,33),{6,6,12},Ball);
-        Lamp(G,Pos+FVector(0,0,42),{1.f,.47f,.13f},.85f,170.f);
-    }
-    void Keg(USceneComponent* G,FVector Pos)
-    {
-        Part(G,Oak,Pos+FVector(0,0,60),{92,92,120},Drum);
-        Part(G,Wood,Pos+FVector(0,0,60),{102,102,81},Drum);
-        for(double h:{9.,29.,89.,112.})Part(G,Rail,Pos+FVector(0,0,h),{105,105,7},Drum);
-        Part(G,FadedOak,Pos+FVector(0,0,120),{82,82,5},Drum);
-        Part(G,Gold,Pos+FVector(0,56,63),{8,8,24},Drum,FRotator(0,0,90));
-        Part(G,Gold,Pos+FVector(0,66,56),{7,7,18},Drum);
-    }
-
-
     // A single set of recognisable props is used at the workbench, on the tables
     // and in the castle so that a card has the same silhouette when it lands.
     void Sack(USceneComponent* G,bool Flour)
     {
-        Part(G,Flour?Bone:Amber,{0,0,19},{44,40,41},Ball);
-        Part(G,Flour?Cream:Gold,{0,0,39},{23,22,18},Cone,FRotator(180,0,0));
-        Part(G,Leather,{0,0,33},{26,26,6},Drum);
-        if (Flour)
+        if(Flour)
         {
-            for(double D:{-1.,1.}) for(int i=0;i<3;++i)
-                Part(G,Ochre,{D*3,20.,14.+4*i},{4,2.8,7},Ball,FRotator(-40*D,0,0));
+            Fit(G,TEXT("SM_NRB_Tied"),{},FVector(.51));
+            return;
         }
-        else Part(G,Guide,{0,19,18},{17,5,17},Ball);
+        Part(G,Amber,{0,0,19},{44,40,41},Ball);
+        Part(G,Gold,{0,0,39},{23,22,18},Cone,FRotator(180,0,0));
+        Part(G,Leather,{0,0,33},{26,26,6},Drum);
+        Part(G,Guide,{0,19,18},{17,5,17},Ball);
     }
     void Good(USceneComponent* G,int Kind)
     {
@@ -154,126 +151,29 @@ struct FStage
     #include "InnC/StageHearth.inl"
     #include "InnB/StageVault.inl"
 
-    FModel Figure(USkeletalMesh* Model,EColor ClothColor,int32 Style)
+    bool Dress(FModel& Figure,int Look,double Scale=1.)
     {
-        FActorSpawnParameters P; P.ObjectFlags|=RF_Transient;
-        P.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        auto* A=World->SpawnActor<ASkeletalMeshActor>(Root->GetComponentLocation(),FRotator::ZeroRotator,P);
-        A->SetActorEnableCollision(false);
-        auto* M=A->GetSkeletalMeshComponent();
-        M->SetMobility(EComponentMobility::Movable); M->SetSkeletalMesh(Model);
-        M->SetCollisionEnabled(ECollisionEnabled::NoCollision);M->SetCanEverAffectNavigation(false);
-        M->PlayAnimation(Idle.Get(),true);
-        auto* CastMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/M_HarborCast.M_HarborCast"));
-        if (CastMat)
-        {
-            if (auto* Body=M->CreateDynamicMaterialInstance(0,CastMat))
-            {
-                Body->SetVectorParameterValue(TEXT("Color"),Style==-1?FLinearColor(.115f,.038f,.095f):
-                    Style==-2?FLinearColor(.066f,.021f,.052f):FLinearColor(.062f,.084f,.13f));
-                for (int i=1;i<M->GetNumMaterials();i++) M->SetMaterial(i,Body);
-            }
-        }
-        // Work from the actual skeleton's reference pose, as the Harbor wardrobe does.
-        const auto& Skeleton=Model->GetRefSkeleton();
-        auto Bind=Skeleton.GetRefBonePose();
-        for(int i=1;i<Bind.Num();i++)
-        {
-            const int Parent=Skeleton.GetParentIndex(i);
-            if (Parent!=INDEX_NONE) Bind[i]*=Bind[Parent];
-        }
-        auto Wear=[&](const TCHAR* Bone,UStaticMesh* Mesh,EColor C,FVector Offset,FVector Size,FRotator R=FRotator::ZeroRotator)
-        {
-            int32 i=Skeleton.FindBoneIndex(FName(Bone)); if (i<0) return;
-            auto* Item=NewObject<UStaticMeshComponent>(A);
-            Item->SetupAttachment(M,FName(Bone));Item->SetMobility(EComponentMobility::Movable);
-            Item->SetCanEverAffectNavigation(false);Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Item->SetStaticMesh(Mesh);Item->SetMaterial(0,Paint[C]);
-            Item->SetRelativeTransform(FTransform(R,Bind[i].GetLocation()+Offset,Size/100.).GetRelativeTransform(Bind[i]));
-            Item->RegisterComponent();
-        };
-        const TCHAR *Head=TEXT("head"),*Chest=TEXT("spine_03"),*Waist=TEXT("spine_01");
-        const bool bOwner=Style==-1,bLord=Style==-2;
-        if(Style==0 && Kiln)
-        {
-            Wear(Head,Drum,Zinc,{0,-1,23},{39,39,14});
-            Wear(Head,Ball,Red,{0,-14,42},{14,32,25});
-            for(double D:{-1.,1.})Wear(Chest,Ball,Gold,{D*26,0,10},{27,32,24});
-        }
-        Wear(Chest,Ball,ClothColor,{0,-1,0},{58,46,49});
-        Wear(Waist,Drum,ClothColor,{0,0,0},{46,39,37});
-        Wear(Waist,Drum,Leather,{0,0,-6},{47,40,8});
-        Wear(Waist,Cube,Gold,{0,19,-5},{11,4,9});
-        Wear(Chest,Ball,bOwner?Cloth:Gold,{0,10,12},{37,29,14});
-        Wear(Head,Ball,bLord?Black:Skin,{0,3,10},{27,30,30});
-        Wear(Head,Ball,bOwner?Hair:bLord?Black:Steel,{0,-4,14},{34,34,33});
-        Wear(Head,Ball,bLord?Black:Skin,{0,8,10},{26,23,25});
-        for (double I:{-1.,1.})
-        {
-            Wear(Head,Ball,bLord?Fire:Black,{I*5.8,18.6,10},{3.5,3.8,5.9});
-            Wear(Chest,Ball,bOwner?Cream:bLord?Gold:Tin,{I*24,0,8},{22,27,20});
-            if (bOwner||bLord)Wear(Head,Cone,bLord?Gold:Rose,{I*15,-1,31},{13,14,25},FRotator(-I*23,0,0));
-            if (bOwner)Wear(Head,Ball,Hair,{I*14,-5,2},{13,23,45});
-        }
-        if (bOwner)
-        {
-            Wear(Waist,Cone,Plum,{0,-2,-12},{69,62,95});
-            Wear(Waist,Cube,Cloth,{0,25,-12},{29,6,39},FRotator(0,0,8));
-            Wear(Chest,Ball,Red,{0,23,14},{14,9,8});
-        }
-        else
-        {
-            Wear(Head,Drum,Gold,{0,0,22},{36,37,6});
-            if (bLord)
-            {
-                for (double X:{-12.,0.,12.}) Wear(Head,Cone,Gold,{X,9,29},{10,13,X==0?28.:19.});
-                Wear(Head,Ball,Fire,{0,17,24},{7,6,10});
-            }
-            else if (Style==2)
-            {
-                Wear(Head,Drum,Violet,{0,-3,26},{72,72,5});
-                Wear(Head,Cone,Plum,{0,-8,52},{54,51,64},FRotator(9,0,0));
-                Wear(Head,Ball,Guide,{0,-12,86},{13,13,13});
-            }
-            else if (Style==4)
-            {
-                Wear(Head,Drum,Ochre,{0,-1,24},{68,64,6});
-                Wear(Head,Drum,FadedOak,{0,-1,32},{41,40,15});
-                Wear(Head,Drum,Jade,{0,-1,28},{42,41,6});
-                Wear(Chest,Ball,Bone,{0,-38,2},{55,43,73});
-                Wear(Chest,Drum,Leather,{0,-38,31},{35,30,6});
-            }
-            else Wear(Head,Ball,ClothColor,{0,-6,34},{15,30,26});
-            Wear(Chest,Cube,ClothColor,{0,-24,-25},{47,6,84},FRotator(0,0,-11));
-            if (Style==2)
-            {
-                Wear(TEXT("hand_r"),Drum,FadedOak,{0,19,0},{7,7,140});
-                Wear(TEXT("hand_r"),Ball,Red,{0,19,73},{24,24,29});
-                Wear(TEXT("hand_r"),Drum,Gold,{0,19,87},{12,12,8});
-            }
-            else if (Style==1)
-            {
-                // The archer carries a short bow and a leather quiver.
-                Wear(Chest,Drum,Leather,{15,-35,8},{22,22,61},FRotator(24,0,0));
-                for(int i=-1;i<=1;++i)
-                {
-                    Wear(Chest,Drum,Oak,{i*6.+28,-35,41},{3,3,40},FRotator(24,0,0));
-                    Wear(Chest,Ball,Gold,{i*6.+35,-35,57},{5,5,15},FRotator(24,0,0));
-                }
-                for(double Side:{-1.,1.})
-                    Wear(TEXT("hand_l"),Drum,FadedOak,{0,14,Side*30},{6,6,71},FRotator(0,0,-Side*21));
-                Wear(TEXT("hand_l"),Drum,Cloth,{0,0,0},{1.5,1.5,122});
-            }
-            else if (Style!=4)
-            {
-                Wear(TEXT("hand_l"),Drum,Gold,{-4,1,5},{49,49,7},FRotator(90,0,0));
-                Wear(TEXT("hand_l"),Drum,ClothColor,{-8,1,5},{41,41,6},FRotator(90,0,0));
-                Wear(TEXT("hand_r"),Cube,Zinc,{0,29,8},{6,68,8},FRotator(0,0,-15));
-                Wear(TEXT("hand_r"),Cube,Gold,{0,6,0},{6,6,24});
-            }
-        }
-        A->SetActorScale3D(FVector(bLord?1.28:1.04));
-        return {A,false};
+        Figure.Look=Look;
+        auto* Body=Figure.Body=NewObject<USkeletalMeshComponent>(Actor);
+        Body->SetupAttachment(Root);
+        Body->SetMobility(EComponentMobility::Movable);
+        Body->SetCanEverAffectNavigation(false);
+        Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Body->SetRelativeScale3D(FVector(Scale));
+        Body->SetVisibility(false);
+        Body->RegisterComponent();
+        return Outfits.Dress(Body,Look);
+    }
+    const FSlateBrush* Portrait(int Badge,bool Chronicle,bool Merchant) const
+    {
+        int Id=INDEX_NONE;
+        if(Badge>=VisitorFace && Badge<=MercFace)Id=FWardrobe::OutfitForRole(Badge-VisitorFace,Chronicle);
+        else if(Badge==Hostess)Id=FWardrobe::Hostess;
+        else if(Badge==Demon)Id=Merchant?FWardrobe::Overlord:FWardrobe::Regent;
+        else if(Badge==FarmerFace)Id=FWardrobe::Farmer;
+        else if(Badge==Pixie)Id=FWardrobe::Lulu;
+        else if(Badge==BigSlime)Id=RavenCast::FPortraits::GelPortrait;
+        return Id==INDEX_NONE?nullptr:Faces.Get(Id);
     }
     bool Init(UWorld* InWorld)
     {
@@ -282,12 +182,12 @@ struct FStage
         Drum=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
         Ball=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"));
         Cone=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cone.Cone"));
-        auto* Model=LoadObject<USkeletalMesh>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Character/Mesh/SK_Mannequin.SK_Mannequin"));
-        Idle.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonIdle.ThirdPersonIdle")));
-        Walk.Reset(LoadObject<UAnimSequence>(nullptr,TEXT("/Game/FluidNinjaLive/Tutorial/UE_Mannequin_UsageExamples/Animations/ThirdPersonWalk.ThirdPersonWalk")));
+        const bool Chronicle=FParse::Param(FCommandLine::Get(),TEXT("InnCTutorial"));
+        if(!Outfits.LoadPaint(FParse::Param(FCommandLine::Get(),TEXT("NaturalCast"))) ||
+           !GelKit.LoadGel() || !Faces.Load(true) || !Faces.LoadLook(FWardrobe::Overlord))return false;
         auto* Mat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/M_HoldMetal.M_HoldMetal"));
         auto* Lit=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-        if (!Model||!Idle.IsValid()||!Walk.IsValid()||!Cube||!Drum||!Ball||!Cone||!Mat||!Lit) return false;
+        if (!Cube||!Drum||!Ball||!Cone||!Mat||!Lit) return false;
         FActorSpawnParameters P;P.ObjectFlags|=RF_Transient;
         Actor=World->SpawnActor<AActor>(P);
         Root=NewObject<USceneComponent>(Actor);Actor->SetRootComponent(Root);
@@ -316,48 +216,56 @@ struct FStage
                     M->SetScalarParameterValue(TEXT("Wet"),0.f);
                 }
             }
-            Paint.Add(M);
+            Paint.Emplace(M);
         }
         Part(Root,Void,{0,0,-283},{12500,12500,15})->SetCastShadow(false);
         Inn=Group({InnX,0,0}); Keep=Group({KeepX,0,0});
+        if(!RavenHall::Mount(Actor,Inn))return false;
         Tavern();Dungeon();ThroneHall();
-        Player=Figure(Model,Plum,-1); King=Figure(Model,Wine,-2);
-        for(int i=0;i<CastSize;i++)Figures[i]=Figure(Model,Hues[i],i);
-        UE_LOG(LogInnB,Display,TEXT("Stage ready | HarborKit + ThirdPersonWalk | %d components"),Actor->GetComponents().Num());
+        if(!SetReady || !Dress(Player,FWardrobe::Hostess) || !Dress(King,FWardrobe::Regent)
+            || !Dress(Assistant,FWardrobe::Lulu,1.42) || !Dress(Supervisor,FWardrobe::Overlord)
+            || !Dress(Figures[4],FWardrobe::Farmer))return false;
+        for(int i=0;i<4;i++)
+            if(!Dress(Figures[i],FWardrobe::OutfitForRole(i,Chronicle)))return false;
+        UE_LOG(LogInnB,Display,TEXT("Stage ready | NightRaven + Bakery + Frostgate + RavenActors | role 0=%s | %d components"),
+            FWardrobe::LookName(Figures[0].Look),Actor->GetComponents().Num());
         return true;
     }
-    void Pose(FModel& M,FVector At,double Facing,bool bWalk,float Speed=1.f)
+    void Pose(FModel& Model,FVector At,double Facing,bool Moving,float Speed,bool Sitting=false,bool Working=false)
     {
-        auto* Person=M.Person;
-        if (Person->IsHidden()) Person->SetActorHiddenInGame(false);
-        Person->SetActorLocationAndRotation(At,FRotator(0,Facing-45.,0));
-        auto* Body=Person->GetSkeletalMeshComponent();
-        if (bWalk!=M.Walking)
-        {
-            M.Walking=bWalk; Body->PlayAnimation(bWalk?Walk.Get():Idle.Get(),true);
-        }
-        Body->GlobalAnimRateScale=Speed;
+        if(Sitting)At.Z+=34.;
+        Show(Model.Body,true);
+        Model.Body->SetWorldLocationAndRotation(At,FRotator(0,Facing-45.,0));
+        Outfits.Pose(Model.Body,Model.Look,Model.Take,Moving,Speed,Sitting,Working);
     }
 
-    void Sync(const FStageFrame& S,ACharacter* Pawn,float Rate)
+    void Sync(const FStageFrame& S,ACharacter* Pawn,float Rate,bool Supplies)
     {
         const bool InTavern=S.AtBar && !S.Palace;
         Show(Inn,InTavern);
         Show(Keep,!InTavern && !S.Palace);
         Show(Court,S.Palace);
+        if(Moonlit==InTavern)
+        {
+            Moonlit=!InTavern;
+            Outfits.CastPaint->SetScalarParameterValue(TEXT("Moonlight"),Moonlit?1.f:0.f);
+        }
         bool Visible[CastSize]={};
+        Show(Player.Body,InTavern);
+        Show(King.Body,!InTavern);
+        Show(Assistant.Body,InTavern);
+        Show(Supervisor.Body,Supplies);
+        if(Supplies)Pose(Supervisor,RoomPoint(164,27,3),134.,false,Rate,false,true);
         if (InTavern)
         {
             const bool Walking=Pawn->GetVelocity().SizeSquared2D()>24.;
-            Pose(Player,InnPoint(S.Player,2),Walking?Pawn->GetVelocity().Rotation().Yaw-45.:S.Face,Walking,Rate);
+            Pose(Player,InnPoint(S.Player,3),Walking?Pawn->GetVelocity().Rotation().Yaw-45.:S.Face,Walking,Rate,false,S.PaidAge<1.7);
+            Pose(Assistant,InnPoint({290,287},140.+6.*FMath::Sin(S.Time*2.)),148.,false,Rate,false,S.PaidAge<1.7);
             Serve(S,Rate,Visible);
         }
         else if (S.Palace) TendCourt(S,Rate);
         else Battle(S,Rate,Visible);
-        if(Player.Person->IsHidden()==InTavern) Player.Person->SetActorHiddenInGame(!InTavern);
-        if(King.Person->IsHidden()!=InTavern) King.Person->SetActorHiddenInGame(InTavern);
-        for (int i=0;i<CastSize;++i)
-            if (!Visible[i] && !Figures[i].Person->IsHidden()) Figures[i].Person->SetActorHiddenInGame(true);
+        for(int i=0;i<CastSize;++i)if(!Visible[i])Show(Figures[i].Body,false);
     }
 };
 }

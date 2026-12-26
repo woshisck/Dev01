@@ -17,6 +17,7 @@ struct FArt
 {
     TArray<TStrongObjectPtr<UTexture2D>> Images;
     FSlateBrush Icons[ArtCount];
+    #include "GuildTrial/HandmadePaper.inl"
     bool Read(const FString& Name)
     {
         const FString Path=FPaths::ProjectContentDir()/TEXT("Slate/GuildFlow01")/(Name+TEXT(".png"));
@@ -63,7 +64,7 @@ struct FArt
         if(!Read(TEXT("Chest")))return false;
         for(int I=0;I<3;++I)UV(int(EItem::Sword)+I,123+208*I,299,183,178);
         UV(LootTab,720,166,147,102);
-        return true;
+        return Leaf.Press(540,604,8131) && Slip.Press(552,112,348);
     }
 };
 }

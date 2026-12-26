@@ -7,9 +7,10 @@
         int I=S.SeatAt(Seat);if(I<0)return;
         const auto& O=S.Orders[I];const auto& A=S.Profile(O.Role);
         const auto Pt=OnFloor(0,141,177);
-        const double X=Pt.X,Y=Pt.Y-54+FMath::Sin(S.Clock*2.4+Seat*2.8)*3.;
+        // Clear the knight's crest while keeping the guest's feet clickable.
+        const double X=Pt.X,Y=Pt.Y-88+FMath::Sin(S.Clock*2.4+Seat*2.8)*3.;
         bool Active=S.Panel==EPanel::Guest && S.Talking==I;
-        bool H=!S.Busy() && AreaHit(Seat?ECmd::Right:ECmd::Left,X-99,Y-53,198,257);
+        bool H=!S.Busy() && AreaHit(Seat?ECmd::Right:ECmd::Left,X-99,Y-53,198,291);
         const bool Feed=Active && P.Drag>=0;
         const bool Correct=Feed && P.Drag==O.Want && S.Qty[O.Want]>0;
         const uint32 Rim=Feed && !Correct?Pink:Active?Lake:H?Sun:0xc48845;

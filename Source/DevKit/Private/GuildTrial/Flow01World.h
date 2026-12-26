@@ -10,7 +10,7 @@ using V2 = FVector2D;
 constexpr int Rows=3, Cols=4, Count=Rows*Cols, Gate=0, OldTrap=5, NewTrap=6, Dais=7;
 constexpr double Side=400., MarchSpeed=100., AttackInterval=1.5;
 constexpr int RepairCost=10, ReclaimCost=20;
-enum class ERoom : uint8 { Broken, Floor, Entry, Throne, Fire, Slime, Treasure };
+enum class ERoom : uint8 { Broken, Floor, Entry, Throne, Fire, Slime, Treasure, Mixed };
 enum class EItem : int8 { None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer, Num };
 enum class EBag : int8 { Shut=-1, Castle, Inn, Chest };
 enum class EBeat : uint8
@@ -25,7 +25,9 @@ enum class EAct : uint8
 {
     Nothing, Block, Next, Back, Go, Repair, Tab, Item, Prepare, Pause, Normal, Fast,
     Attack, Ash, Done, Portal, Take, Anchor, Build, Recover, Remove, Trade, Sell, Close,
-    Restart, Confirm, Sandbox, Test, Home, Sound, Menu, Resume, Quit, Replay, Triple, Guild, Meal, ProductSlot, BrewPad
+    Restart, Confirm, Sandbox, Test, Home, Sound, Menu, Resume, Quit, Replay, Triple, Guild, Meal, ProductSlot, BrewPad,
+    InspectCell, FitSlot, Wing, Lesson, PreviewSeats, WorkshopView, Passage, Latch, Fitout, Commission, Overview,
+    WorkshopStock, WorkshopTake, WorkshopPut, WorkshopShell, WorkshopZoom, InspectNest
 };
 constexpr int A=0, B=1, C=2, King=3, Host=4, Merchant=5, HpMax=50;
 constexpr int Stock=int(EItem::Num);
@@ -35,10 +37,13 @@ inline int CellAt(V2 P)
     const int X=FMath::FloorToInt(P.X/Side+2.),Y=FMath::FloorToInt(P.Y/Side+1.5);
     return X<0 || Y<0 || X>=Cols || Y>=Rows?-1:Y*Cols+X;
 }
-inline const TCHAR* RoomName(ERoom R)
+#include "GuildTrial/FrostgateRoom.inl"
+#include "GuildTrial/FrostgatePlan.inl"
+inline const TCHAR* RoomName(FChamber R)
 {
-    static const TCHAR* const Names[]={TEXT("破损房间"),TEXT("空房间"),TEXT("入口大门"),TEXT("王座厅"),TEXT("喷火陷阱房"),TEXT("大史莱姆 · 怪物房"),TEXT("工会宝箱")};
-    return Names[int(R)];
+    static const TCHAR* const Names[]={TEXT("破损房间"),TEXT("空房间"),TEXT("入口大门"),TEXT("王座厅"),TEXT("喷火陷阱房"),TEXT("大史莱姆房"),TEXT("工会宝箱"),TEXT("混合防守房")};
+    static_assert(UE_ARRAY_COUNT(Names)==int(ERoom::Mixed)+1);
+    return Names[int(R.Preset())];
 }
 inline const TCHAR* HeroName(int I)
 {
@@ -75,12 +80,23 @@ inline const FGood& Good(EItem Item)
     return Goods[int(Item)];
 }
 
+#include "GuildTrial/WorkroomLayout.inl"
+
 struct FState
 {
-    ERoom Rooms[Count]={ERoom::Entry,ERoom::Broken,ERoom::Broken,ERoom::Broken,
+    FChamber Rooms[Count]={ERoom::Entry,ERoom::Broken,ERoom::Broken,ERoom::Broken,
                         ERoom::Floor,ERoom::Broken,ERoom::Floor,ERoom::Throne,
                         ERoom::Broken,ERoom::Broken,ERoom::Broken,ERoom::Broken};
     int Goods[Stock]={},Gold=10,Souls=0,Threat=0,HP=HpMax;
+    int WingMask=0,DeviceMask=0; // Owned upgrades, including packed equipment.
+    FWorkrooms Shops;
+    bool OwnsKit(int Id)const
+    {return Atelier::Piece(Id) && (Id<4 || (DeviceMask&(1<<(Id-4)))!=0);}
+    bool StoredKit(int Id)const{return OwnsKit(Id) && Shops.Find(Id)<0;}
+    bool Installed(int I)const
+    {return Atelier::Site(I) && Shops.Find(I)>=0 && Shops.Find(I+4)==Shops.Find(I);}
+    bool HasWing(int I)const{return (WingMask&(1<<I))!=0;}
+    double Edge(int I)const{return HasWing(I)?1360.:800.;}
     bool Anchor=false, Placed[3]={true,true,true};
     int& Qty(EItem Item){return Goods[int(Item)];}
     int Qty(EItem Item)const{return Goods[int(Item)];}
@@ -90,7 +106,7 @@ struct FState
         for(int I=0;I<Count;++I)if(Rooms[I]!=R.Rooms[I])return false;
         for(int I=0;I<Stock;++I)if(Goods[I]!=R.Goods[I])return false;
         for(int I=0;I<3;++I)if(Placed[I]!=R.Placed[I])return false;
-        return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor;
+        return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor && WingMask==R.WingMask && DeviceMask==R.DeviceMask && Shops==R.Shops;
     }
     TArray<int> Route(int From=Gate,int To=Dais,int Avoid=-1)const
     {
@@ -117,8 +133,13 @@ struct FState
 // Work surfaces and seating are also the source of the picking and path bounds.
 inline bool Fusion()
 {
-    // Query after engine startup. Keep the old four entry points independent.
-    static const bool Active=FParse::Param(FCommandLine::Get(),TEXT("GuildFusion"));
+    // Unflagged TideLane (including PIE) and the normal launcher use the merged world.
+    // Explicit test routes can still replay the original authored story in isolation.
+    const TCHAR* Args=FCommandLine::Get();
+    static const bool Active=FParse::Param(Args,TEXT("GuildFusion")) ||
+        (!FParse::Param(Args,TEXT("Guild01Original")) && !FParse::Param(Args,TEXT("FrostgatePractice")) &&
+         !FParse::Param(Args,TEXT("MoonGallery")) && !FParse::Param(Args,TEXT("GuildTrial")) &&
+         !FCString::Stristr(Args,TEXT("-Guild01QA=")));
     return Active;
 }
 struct FInnLayout
@@ -131,38 +152,45 @@ inline const FInnLayout& Tavern()
         {{-581,-446},{-210,-455},{180,-450}},{{-502,197},{-14,259},{0,-193}},
         {{-162,-80},{-470,305},{162,-80}},{544,128},{563,-386}};
     static const FInnLayout Trade={
-        {{616,-352},{-610,-345},{612,-48}},{{-276,-43},{276,-43},{0,301}},
-        {{-155,175},{0,164},{155,175}},{636,151},{0,-409}};
+        {{-405,393},{-474,-378},{322,347}},{{-343,-14},{343,-14},{0,301}},
+        {{-155,175},{0,164},{155,175}},{622,323},{0,-409}};
     return Fusion()?Trade:Original;
 }
 inline V2 AtStation(int I)
 {
-    return Tavern().Stations[I]+(Fusion()?V2(I==1?155.:-142.,0):V2(0,132));
+    static const V2 Stops[]={{-445,546},{-475,-235},{291,489}};
+    return Fusion()?Stops[I]:Tavern().Stations[I]+V2(0,132);
 }
 inline const V2 HallSeal(555,52);
-inline const V2 Smith(634,405),Herbs(-650,-32),Kettle(-610,392),HostSpot(0,459);
+inline const V2 SmithSpot(571,-307),Herbs(-875,741),Kettle(427,714),HostSpot(0,459);
+inline const V2 StaffDoor(225,621),Landing(0,-406),InnerDoor(0,-765);
+inline const V2 CellarOffset(225,1570);
+constexpr double CellarZ=-188.;
+inline const V2 BarLanding(225,478);
 inline EItem Furniture(int I){return I==2?EItem::Counter:EItem::Table;}
 inline EItem Product(int I){return EItem(int(EItem::Ale)+I);}
 inline V2 Radius(int I){return I==2?V2(355,62):V2(115,110);}
 
+#include "GuildTrial/InnLayout.inl"
+
 struct FWalk
 {
+    double MinX=-723.,MaxX=723.,MinY=-485.,MaxY=520.;
     struct FRect {V2 L,H;};
     TArray<FRect> Barriers;
-    explicit FWalk(const FState& Data,bool bInFree)
+    explicit FWalk(const FState& Data,bool bInFree,bool Back=false)
     {
         auto Add=[&](V2 P,V2 R){Barriers.Add({P-R,P+R});};
         if(Fusion())
         {
-            for(int I=0;I<3;++I)
+            if(Back)
             {
-                Add(Tavern().Stations[I],I==1?V2(141,121):V2(120,117));
-                if(Data.Placed[I])Add(Tavern().Tables[I],Radius(I)+V2(36,39));
-                if(I<2 && Data.Placed[I])Add(Tavern().Tables[I]+V2(0,-146),{74,71});
+                MinX=-916.;MaxX=916.;MinY=-535.;MaxY=533.+Atelier::Apron;
+                Dining::CellarWalls(Data,Add);
+                return;
             }
-            Add(Smith,{140,139});Add(Herbs,{117,152});Add(Kettle,{145,147});
-            if(bInFree)Add(Tavern().Trader,{71,70});
-            else for(int I:{A,C})Add(Tavern().Seats[I],{62,61});
+            MinX=-Data.Edge(0)+60.;MaxX=Data.Edge(1)-60.;
+            Dining::Obstacles(Data,bInFree,Add);
             return;
         }
         for(int I=0;I<3;++I)
@@ -185,13 +213,13 @@ struct FWalk
     static bool Inside(V2 P,FRect R){return P.X>R.L.X && P.X<R.H.X && P.Y>R.L.Y && P.Y<R.H.Y;}
     bool Valid(V2 P) const
     {
-        if(FMath::Abs(P.X)>723. || P.Y< -485 || P.Y>520)return false;
+        if(P.X<MinX || P.X>MaxX || P.Y<MinY || P.Y>MaxY)return false;
         for(auto R:Barriers)if(Inside(P,R))return false;
         return true;
     }
     V2 Safe(V2 P)const
     {
-        P.X=FMath::Clamp(P.X,-720.,720.);P.Y=FMath::Clamp(P.Y,-480.,516.);
+        P.X=FMath::Clamp(P.X,MinX+3.,MaxX-3.);P.Y=FMath::Clamp(P.Y,MinY+5.,MaxY-4.);
         if(Valid(P))return P;
         V2 Nearest(471,-256);
         double Best=1.e9;

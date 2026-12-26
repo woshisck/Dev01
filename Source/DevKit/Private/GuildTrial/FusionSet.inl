@@ -1,93 +1,48 @@
-    // World pieces reuse the same surfaces, palette and models as GameFlow01.
-    // The inn opens north. Guests walk the central runner. Staff keep a clear
-    // lane down either side, between the workstations and the two round tables.
+    // Simulation-driven props mount on the imported Night Raven set.
     USceneComponent *CropBases[2]{},*Blooms[2]{},*Wheat[2]{},*BreadTray=nullptr,*Rise=nullptr,
         *CofferBody=nullptr,*LureBody=nullptr,*Breath=nullptr,*HammerHead=nullptr;
     USceneComponent *MistSwirl=nullptr,*ImpBody=nullptr;
     UStaticMeshComponent* Vents[18]{};
+    RavenCast::FNightRose Ambusher;
+    #include "GuildTrial/NightRaven.inl"
     void TradeFloor(USceneComponent* R)
     {
-        Piece(R,Wine,{0,-138,2},{193,797,2});
-        for(double Sign:{-1.,1.})
+        BuildInn();
+        if(StoryCast)SpawnNursery();
+        // Fermentation and crops follow the existing game state.
+        R=CellarSet;
+        if(!BakerIdle)
         {
-            Piece(R,Gold,{Sign*89,-138,3},{3,797,2});
-            Piece(R,Ochre,{Sign*80,-138,3},{2,797,2});
-            Piece(BackWall,Wood,{Sign*128,46,134},{24,50,273});
-            Piece(BackWall,Gold,{Sign*128,47,228},{36,58,15});
-            Sconce(BackWall,{Sign*139,84,194});
-            Cabinet(BackWall,{Sign*300,43},Sign>0?131:327);
-            Piece(BackWall,Cloth,{Sign*636,28,152},{221,17,138});
-            for(double D:{-67.,0.,67.})Piece(BackWall,Wood,{Sign*636+D,42,152},{9,14,142});
-            Piece(BackWall,Wood,{Sign*636,42,156},{221,16,10});
-            Lamp(BackWall,{Sign*620,76,149},{1.f,.71f,.35f},8,340);
+            Rise=Group({-488,-394,108},Worktops[0]);
+            Piece(Rise,Cloth,{0,0,0},{78,35,27},Ball);
+            BreadTray=Group({-471,-363,114},Worktops[0]);
+            Piece(BreadTray,Wood,{0,0,0},{146,63,8});
+            for(double X:{-48.,0.,48.})Loaf(BreadTray,{X,0,12});
         }
-        for(double Y=-461;Y<=193;Y+=136.)
-        for(double X:{-1.,1.})for(double D:{-1.,1.})
-            Piece(R,Ochre,{X*34,Y+34*D,3},{96,3,1},Cube,FRotator(0,X*D*-45,0));
-        Piece(BackWall,Ink,{0,41,122},{238,24,254});
-        Piece(BackWall,Teal,{0,56,115},{209,13,231});
-        for(double X:{-90.,-60.,-30.,0.,30.,60.,90.})
-            Piece(BackWall,Denim,{X,72,113},{26,8,222});
-        Piece(BackWall,Gold,{0,51,253},{291,39,14});
-        Piece(BackWall,Wood,{0,71,6},{252,143,15});
-        Lamp(BackWall,{0,168,166},{.31f,.56f,1.f},11,383);
-        auto* Rack=Group(XYZ(GuildFlow01::Tavern().Stations[0]),R);
-        for(double X:{-87.,87.})Piece(Rack,Hide,{X,-76,103},{19,18,200});
-        for(double Z:{48.,107.,180.})Piece(Rack,Wood,{0,-76,Z},{190,70,13});
-        Piece(Rack,Teal,{0,-74,188},{178,64,7});
-        Rise=Group({0,-61,130},Rack);Piece(Rise,Cloth,{0,0,0},{102,48,29},Ball);
-        BreadTray=Group({0,-68,199},Rack);
-        for(double X:{-54.,0.,54.})Loaf(BreadTray,{X,0,7});
-        Keg(Rack,{0,25,2});Mug(Rack,{0,27,124});
-        auto* Garden=Group(XYZ(Herbs),R);
+        auto* Garden=Group(XYZ(Herbs,32),Worktops[1]);
         for(int I=0;I<2;++I)
         {
-            auto* Bed=Group({0,I?69.:-69.,0},Garden);
-            Piece(Bed,Wood,{0,0,28},{161,124,58});
-            Piece(Bed,Hide,{0,0,64},{152,118,15});
-            Piece(Bed,Oak,{0,0,75},{129,102,11},Cube,FRotator::ZeroRotator,TimberMat);
-            for(double T:{-1.,1.})Piece(Bed,Gold,{T*77,0,56},{8,124,7});
-            CropBases[I]=Group({0,0,80},Bed);
-            Wheat[I]=Group({0,0,0},CropBases[I]);Blooms[I]=Group({0,0,0},CropBases[I]);
+            CropBases[I]=Group({I?23.:-32.,0,0},Garden);
+            Wheat[I]=Group({},CropBases[I]);Blooms[I]=Group({},CropBases[I]);
             for(int K=-2;K<=2;++K)
             {
-                const double X=K*24.,Y=(K%2)?-22.:22.,H=61+K*6.;
+                const double X=K*9.,Y=(K%2)?-8.:8.,H=77+K*5.;
                 for(auto* Stem:{Wheat[I],Blooms[I]})
                 {
-                    Piece(Stem,Jade,{X,Y,H*.5},{5,5,H},Drum);
-                    Piece(Stem,Leaf,{X+7,Y,H*.45},{10,17,38},Ball,FRotator(0,0,37));
+                    Piece(Stem,Jade,{X,Y,H*.5},{4,4,H},Drum);
+                    Piece(Stem,Leaf,{X+7,Y,H*.69},{10,16,32},Ball,FRotator(0,0,37));
                 }
-                Piece(Wheat[I],Gold,{X,Y,H},{15,15,42},Ball);
+                Piece(Wheat[I],Gold,{X,Y,H},{13,13,39},Ball);
                 for(int P=0;P<4;++P)
                 {
-                    const V2 Offset=V2(13,0).GetRotated(90.*P);
-                    Piece(Blooms[I],Violet,{X+Offset.X,Y+Offset.Y,H},{21,21,18},Ball);
+                    const V2 Offset=V2(10,0).GetRotated(90.*P);
+                    Piece(Blooms[I],Violet,{X+Offset.X,Y+Offset.Y,H},{15,15,13},Ball);
                 }
-                Piece(Blooms[I],TubeLight,{X,Y,H+7},{15,15,14},Ball);
+                Piece(Blooms[I],TubeLight,{X,Y,H+7},{10,10,10},Ball);
             }
         }
-        auto* Lab=Group(XYZ(Kettle),R);
-        Piece(Lab,Rock,{0,0,18},{184,184,35},Drum);
-        Piece(Lab,Fire,{0,0,45},{127,127,28},Drum);
-        Piece(Lab,Rail,{0,0,95},{165,165,124},Ball);
-        Piece(Lab,Gold,{0,0,127},{158,158,12},Drum);
-        Piece(Lab,Violet,{0,0,136},{145,145,11},Drum);
-        Piece(Lab,Grain,{45,-16,164},{12,12,119},Drum,FRotator(-34,0,0));
-        Breath=Group({0,0,136},Lab);
-        for(int K=-1;K<=1;++K)Piece(Breath,Teal,{K*32.,7.+K*12,K?16.:31.},{21,21,24},Ball);
-        Lamp(Lab,{0,0,195},{.57f,.20f,1.f},6,256);
-        auto* Forge=Group(XYZ(Smith),R);
-        Piece(Forge,Granite,{0,0,17},{202,210,31});
-        Piece(Forge,Ink,{53,-31,69},{95,113,107},Drum);
-        Piece(Forge,Fire,{53,-31,121},{81,105,20},Drum);
-        for(double D:{-23.,7.,21.})Piece(Forge,Guide,{48+D,-31+D,141.},{32,35,60},Ball);
-        Piece(Forge,Wood,{-46,32,55},{86,92,63},Drum);
-        Piece(Forge,Rail,{-46,32,88},{58,42,44});
-        Piece(Forge,Steel,{-46,32,116},{121,60,17});
-        Piece(Forge,Steel,{-108,32,116},{36,30,14},Ball);
-        HammerHead=Group({-24,44,138},Forge);
-        Piece(HammerHead,Oak,{19,0,0},{90,12,12});Piece(HammerHead,Rail,{-21,0,0},{27,51,27});
-        Lamp(Forge,{64,0,191},{1.f,.24f,.04f},14,331);
+        Breath=Group({},Machines[3]);
+        for(int K=-1;K<=1;++K)Piece(Breath,Teal,{K*26.,7.+K*12,K?4.:11.},{10,10,12},Ball);
         auto* Chest=Group({0,0,0},Keep);CofferBody=Chest;
         Piece(Chest,Hide,{0,0,31},{142,98,62});Piece(Chest,Wood,{0,0,67},{146,101,45},Ball);
         for(double X:{-52.,52.})Piece(Chest,Gold,{X,0,45},{15,102,89});
@@ -103,6 +58,8 @@
         MistSwirl=Group({0,0,0},Keep);
         for(int I=0;I<18;++I)Vents[I]=Part(MistSwirl,I%3?Aqua:Ice,{0,0,0},{10,9,9},Ball);
         ImpBody=Group({0,0,0},Keep);
+        if(StoryCast && Ambusher.Spawn(Actor,ImpBody,.82))return;
+        // Keep the original primitive for a legacy art kit without 14B.
         Piece(ImpBody,Wine,{0,0,0},{63,48,53},Ball);
         for(double SideSign:{-1.,1.})
         {
@@ -115,10 +72,11 @@
     void UpdateShop(const FRun& S)
     {
         const auto& P=S.Pub;
-        Show(CofferBody,!S.Inn() && S.TreasureCell()>=0);
-        if(!S.Inn() && S.TreasureCell()>=0)CofferBody->SetRelativeLocation(XYZ(Cell(S.TreasureCell()),8));
-        Show(LureBody,!S.Inn() && S.Lure>=0 && !S.Testing && (S.Planning() || S.Combat()));
-        if(!S.Inn() && S.Lure>=0)LureBody->SetRelativeLocation(XYZ(Cell(S.Lure)+V2(-97.,79.),12+3*FMath::Sin(S.Time*4)));
+        if(StoryCast)CareForGel(S);
+        Show(CofferBody,!S.Inn() && S.TreasureCell()>=0 && (S.RoomView<0 || S.RoomView==S.TreasureCell()));
+        if(!S.Inn() && S.TreasureCell()>=0)CofferBody->SetRelativeLocation(Placed(Cell(S.TreasureCell()),8));
+        Show(LureBody,!S.Inn() && S.Lure>=0 && (S.RoomView<0 || S.RoomView==S.Lure) && !S.Testing && (S.Planning() || S.Combat()));
+        if(!S.Inn() && S.Lure>=0)LureBody->SetRelativeLocation(Placed(Cell(S.Lure)+V2(-97.,79.),12+3*FMath::Sin(S.Time*4)));
         const bool Fog=S.RaidActive() && S.Combat() && S.MistLeft>0;
         Show(MistSwirl,Fog);
         if(Fog)
@@ -127,7 +85,7 @@
             V2 OriginSum=V2::ZeroVector;
             int Moving=0;
             for(const auto& Hero:S.Heroes)if(Hero.Forward()){OriginSum+=Hero.At;++Moving;}
-            MistSwirl->SetRelativeLocation(XYZ(OriginSum/double(FMath::Max(1,Moving))));
+            MistSwirl->SetRelativeLocation(Placed(OriginSum/double(FMath::Max(1,Moving))));
             for(int I=0;I<18;++I)
             {
                 const double Lift=FMath::Frac(T*.54+I/18.);
@@ -141,25 +99,66 @@
         }
         const bool Flying=S.RaidActive() && S.Combat() && S.ImpLeft>0;
         Show(ImpBody,Flying);
-        if(Flying)
+        if(Flying && Ambusher.IsReady())
+        {
+            // ImpTarget stays locked to the successful strike even after a kill.
+            // The countdown already accounts for pause, time scale and raid end.
+            const double Elapsed=1.25-S.ImpLeft;
+            const double Escape=Vault::Smooth((Elapsed-.36)/.89);
+            const V2 Target=Plan(S.ImpTarget);
+            // Approach from the open side of this room. Keep contact within
+            // the wing's 125 cm reach, clear of the cutaway front wall.
+            const int Room=CellAt(S.ImpTarget);
+            const V2 Centre=Room>=0?Plan(Cell(Room)):Target;
+            const double SideSign=Target.X>=Centre.X?-1.:1.;
+            const double Inward=FMath::Clamp(Centre.Y-Target.Y,-38.,38.);
+            const V2 Foot=Target+V2(SideSign*(118.+103.*Escape),Inward*(1.+Escape));
+            ImpBody->SetRelativeLocation(XYZ(Foot,10.+108.*Escape));
+            ImpBody->SetRelativeScale3D(FVector(FMath::Clamp(S.ImpLeft/.37,.01,1.)));
+            Ambusher.Ambush(ImpBody->GetComponentLocation(),WorldPos(Target),Elapsed,Elapsed);
+        }
+        else if(Flying)
         {
             const double T=1.-S.ImpLeft/1.25;
-            ImpBody->SetRelativeLocation(XYZ(S.ImpTarget+V2(285.*T-86.,54.),124.+119.*FMath::Sin(T*PI)));
+            ImpBody->SetRelativeLocation(Placed(S.ImpTarget+V2(285.*T-86.,54.),124.+119.*FMath::Sin(T*PI)));
             ImpBody->SetRelativeRotation(FRotator(0.,-36.,17.-42.*T));
             ImpBody->SetRelativeScale3D(FVector(1.1*FMath::Min(1.,(1.-T)*3.)));
         }
+        const bool SeeCrew=S.Trading() && S.CrewBusy();
+        Show(Foreman,SeeCrew);
+        if(SeeCrew)
+        {
+            static const V2 JobSite[]={{-457,-155},{-480,580},{496,-145},{588,535}};
+            const auto Mark=S.Data.Shops.World(S.CrewJob,JobSite[S.CrewJob]);
+            const double Phase=FMath::Max(0.,FMath::Sin(6.7*S.Time));
+            Foreman->SetRelativeLocation(XYZ(Mark,3.+Phase*2.));
+            Foreman->SetRelativeRotation(FRotator(0,S.Data.Shops.World(S.CrewJob,Atelier::Mount(S.CrewJob)).X>Mark.X?-58.:58.,0));
+            Foreman->SetRelativeScale3D(FVector(1.17));
+            Mallet->SetRelativeRotation(FRotator(0,0,42.-74.*Phase));
+        }
+        const bool Loading=SeeCrew && S.DoorOpen;
+        Show(Porter,Loading);
+        if(Loading)
+        {
+            // Keep the stair's centre clear for the host. Match the staircase
+            // rise and run, with a short turn at each end of the delivery.
+            const double T=S.Time*2.65,Down=.5-.5*FMath::Cos(T);
+            const double Bob=FMath::Abs(FMath::Sin(T*6.))*3.6;
+            Porter->SetRelativeLocation({269.,680.+163.*Down,-25.-91.*Down+Bob});
+            Porter->SetRelativeRotation(FRotator(0.,-90.+90.*FMath::Clamp(FMath::Sin(T)*3.,-1.,1.),0));
+            Porter->SetRelativeScale3D(FVector(.57));
+        }
         if(!S.Inn())return;
-        Show(Rise,S.Live && P.Baking);Show(BreadTray,S.Live && P.Ripe);
         for(int I=0;I<2;++I)
         {
-            Show(CropBases[I],S.Live && P.Crop[I]>=0);
-            if(!S.Live || P.Crop[I]<0)continue;
+            Show(CropBases[I],S.Live && P.Crop[I]>=0 && S.Data.Shops.Find(1)>=0);
+            if(!S.Live || P.Crop[I]<0 || S.Data.Shops.Find(1)<0)continue;
             const double Size=.18+.82*FMath::Clamp(double(P.Growth[I]/P.GrowTime(P.Crop[I])),0.,1.);
             CropBases[I]->SetRelativeScale3D({.65+.35*Size,.65+.35*Size,Size});
             Show(Wheat[I],P.Crop[I]==InnB::Wheat);Show(Blooms[I],P.Crop[I]==InnB::Bloom);
         }
-        Breath->SetRelativeLocation({0.,0.,141.+7*FMath::Sin(S.Time*4.)});
+        Breath->SetRelativeLocation({731.,594.,149.+6*FMath::Sin(S.Time*4.)});
         const double Lift=S.WorkLeft>0 && S.Desk==EPlace::Smithy?FMath::Abs(FMath::Sin(S.Time*9)):0.;
-        HammerHead->SetRelativeLocation({-24.,44.,138.+Lift*65});
-        HammerHead->SetRelativeRotation(FRotator(-Lift*45.,0,0));
+        HammerHead->SetRelativeLocation({568.,-273.,143.+Lift*45});
+        HammerHead->SetRelativeRotation(FRotator(Lift*32.,0,-Lift*32.));
     }

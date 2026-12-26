@@ -1,3 +1,5 @@
+    #include "GuildTrial/AnnexQA.inl"
+    #include "GuildTrial/WorkshopQA.inl"
     int WeekFame=0,WeekBread=0,CameraPass=0;
     void FusionTest()
     {
@@ -26,7 +28,26 @@
             return;
         }
         if(!S.Live){RunStory();return;}
-        if(S.Beat==EBeat::Crossing || S.Age<.25 || S.Workshop())return;
+        if(Case==TEXT("Workrooms")){ExerciseWorkrooms();return;}
+        if(Case==TEXT("Builder")){ExerciseBuilder();return;}
+        if(Case==TEXT("Counter") && S.Approaching() && Phase==13)
+        {
+            if(!Require(S.Desk==D::Smithy && S.Pub.Qty[InnB::WornSword]==1 && S.Pub.Qty[InnB::Sword]==0,
+                TEXT("early workshop resources")))return;
+            if(S.PlannedJob==-1)
+            {
+                if(!Shot(TEXT("44-forge")))Click(E::ProductSlot,3);
+                return;
+            }
+            if(!Require(S.PlannedJob==3 && S.WorkLeft<=0,TEXT("queued work began before arrival")))return;
+            if(!Shot(TEXT("44-queued")))++Phase;
+            return;
+        }
+        if(S.Beat==EBeat::Crossing || S.Age<.25)return;
+        if(S.Workshop() && !(Case==TEXT("Counter") && Phase==10 && AnnexStep>=25 && AnnexStep<=29))return;
+        const bool Moved=Case==TEXT("Resume3Layout");
+        const bool Production=Moved || Case==TEXT("Resume3");
+        if(Production && Phase>=200){VerifySupplies();return;}
         if(Case.StartsWith(TEXT("Resume")))
         {
             const int Want=FCString::Atoi(*Case.RightChop(6));
@@ -35,7 +56,16 @@
                 S.Pub.Guild.Wins==Want-1 && S.Pub.Num==(SecondDawn?4:3) && S.Pub.Ripe==SecondDawn &&
                 S.Pub.Fame==(SecondDawn?4:9) && S.Data.Gold==(SecondDawn?23:71) &&
                 S.Data.Open(1) && S.Pub.Guild.RichReturns==1 && !S.SaveFailed,TEXT("reconstructed dawn")))return;
-            if(!Shot(TEXT("restored")))End(true,TEXT("morning recovered after relaunch"));return;
+            const bool Old=Case==TEXT("Resume3Legacy");
+            if(!Require(S.Data.WingMask==(Old?0:3) && S.Data.DeviceMask==(Old?0:1) && Dining::Seats(S.Data)==(Old?14:26),TEXT("incorrect saved wings")))return;
+            const auto& Rooms=S.Data.Shops;
+            if(!Require(Rooms.Sound(S.Data.DeviceMask) && Rooms.Find(0)==(Moved?3:0) && Rooms.Find(4)==(Old?-1:Moved?3:0) &&
+                Rooms.Find(3)==(Moved?0:3) && Rooms.Find(1)==(Moved?-1:1) && Rooms.Sites[1].Open!=Moved,
+                TEXT("restored workshop layout differs from saved slots")))return;
+            if(Shot(TEXT("restored")))return;
+            if(Production)Phase=200;
+            else End(true,TEXT("morning recovered after relaunch"));
+            return;
         }
         if(Phase<10)Phase=10;
         const auto& V=S.Pub;
@@ -64,13 +94,16 @@
                 Shot(TEXT("41-camera"));++CameraPass;return;
             }
             if(CameraPass==2){Tap(EKeys::Home);++CameraPass;return;}
+            if(!ExerciseAnnex())return;
             if(!Guard(Pan.IsNearlyZero() && FMath::IsNearlyZero(Yaw),TEXT("camera did not reset")))return;
             Move(Pointer(Screen(FRun::GuestPosition({0,141}),100),true));break;
         case 11:
             if(!Guard(S.Desk==D::Guest && V.Talking==0,TEXT("right click order")))return;
             if(!Shot(TEXT("42-missing")))Button(K::Talk);break;
         case 12:if(!Shot(TEXT("43-memory")))Button(K::Smithy);break;
-        case 13:if(!Shot(TEXT("44-forge")))Product(3);break;
+        case 13:
+            if(!Guard(Case!=TEXT("Counter"),TEXT("walk-up selection was bypassed")))return;
+            if(!Shot(TEXT("44-forge")))Product(3);break;
         case 14:
             if(!Guard(V.Qty[InnB::Sword]==1 && !V.Qty[InnB::WornSword],TEXT("repair materials")))return;
             Button(K::Order);break;
@@ -87,10 +120,17 @@
             Move(Click(E::Meal,InnB::Ale,&To));break;
         }
         case 19:
+            if(Case==TEXT("Counter"))
+            {
+                if(!Guard(S.Visits.Num()>=2 && S.Visits[0].Slot>=12 && S.Visits[1].Slot>=12 &&
+                    S.Visits[0].Slot!=S.Visits[1].Slot,TEXT("side seating assignment")))return;
+                if(S.SeatedCount()==0 || Shot(TEXT("47-dining")))return;
+            }
             if(!Guard(S.Data.Gold==34 && V.Sales==2 && V.Fame==2,TEXT("drag sale")))return;
             Button(K::Bench);break;
         case 20:if(!Shot(TEXT("48-bench")))Product(0);break;
-        case 21:Button(K::Rack);break;
+        case 21:
+            if(Guard(S.Desk==D::Bench && V.Qty[InnB::Dough]==1,TEXT("knead at the bakery")))++Phase;break;
         case 22:if(!Shot(TEXT("49-ferment")))Button(K::Load);break;
         case 23:
             if(!Guard(V.Baking && !V.Qty[InnB::Dough],TEXT("dough was duplicated")))return;
@@ -132,7 +172,7 @@
             if(!Shot(TEXT("54-fame")))Button(K::Claim);break;
         case 34:
             if(!Guard(V.Day==2 && V.Num==4 && V.Ripe,TEXT("extra visit and overnight fermentation")))return;
-            if(!Shot(TEXT("55-dawn")))Button(K::Rack);break;
+            if(!Shot(TEXT("55-dawn")))Button(K::Bench);break;
         case 35:Button(K::TakeBread);break;
         case 36:
             if(!Guard(V.Qty[InnB::Bread]==6 && !V.Ripe,TEXT("bread batch")))return;
@@ -149,8 +189,8 @@
             Button(K::Smithy);break;
         case 45:Product(5);break;
         case 46:Product(4);break;
-        case 47:Button(K::Bench);break;
-        case 48:Product(1);break;
+        case 47:Button(K::Rack);break;
+        case 48:if(!Shot(TEXT("58-brew")))Product(1);break;
         case 49:Button(K::Nest);break;
         case 50:Button(K::Collect);break;
         case 51:Button(K::Train);break;
@@ -184,7 +224,13 @@
             if(S.Beat!=EBeat::Results){if(S.CanCast())Click(E::Ash);return;}
             if(!Guard(S.Result.Won && S.Result.Kills==2 && S.Data.Souls==3 && !V.Qty[InnB::Imp] && !V.Qty[InnB::Mist],TEXT("day 2 casualties or stock")))return;
             if(!Shot(TEXT("66-kills")))Button(K::Claim);break;
-        case 81:if(S.Trading() && V.Day==3)Button(K::Lab);break;
+        case 81:
+            if(S.Trading() && V.Day==3)
+            {
+                if(Case==TEXT("Counter")){Tap(EKeys::Seven);++Phase;}
+                else Button(K::Lab);
+            }
+            break;
         case 82:
             for(const auto H:Hits)if(H.Act==E::BrewPad)
             {
@@ -195,6 +241,7 @@
         case 83:if(!Guard(V.FineBrew(),TEXT("alchemy pad")))return;
             if(!Shot(TEXT("67-lab")))Button(K::Brew);break;
         case 84:
+            if(Case==TEXT("Counter") && Zoom<.95){Tap(EKeys::Home);return;}
             if(!Guard(V.Fine[1]==1 && V.Qty[InnB::Dizzy]==1,TEXT("refined dose")))return;
             if(!V.Qty[InnB::Ale])
             {

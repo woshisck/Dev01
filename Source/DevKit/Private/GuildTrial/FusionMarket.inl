@@ -15,14 +15,19 @@
     bool Trading()const{return Live && Beat==EBeat::Free;}
     bool Planning()const{return Live && Beat==EBeat::Castle && !Testing;}
     bool RaidActive()const{return Live && !Testing && !Inn() && (Combat() || Beat==EBeat::Results);}
-    bool Workshop()const{return WorkLeft>0 || WalkingTo!=EPlace::None || QueueOrder>=0;}
+    int PlannedJob=-1;
+    bool Approaching()const{return Workroom(Desk) && WalkingTo==Desk;}
+    bool MayPlan()const{return !Workshop() || (Approaching() && PlannedJob==-1);}
+    bool Workshop()const{return OnStairs() || WorkLeft>0 || WalkingTo!=EPlace::None || QueueOrder>=0;}
     bool Panel()const{return Desk!=EPlace::None;}
-    bool CanTransfer()const{return !Workshop() && !Panel() && !Building && !Menu && !WantReset;}
+    bool CanTransfer()const{return !Backstage && !CrewBusy() && !Workshop() && !Panel() && !Building && !Menu && !WantReset;}
     int Grade()const{return Pub.Stars();}
     int Seller()const{return Pub.WaitingForSale();}
     bool NeedFood()const{return Pub.Day==1 && !Pub.Baking;}
-    bool DoneForDay()const{return Live && Pub.AllDone() && !NeedFood() && !Workshop();}
+    bool DoneForDay()const{return Live && Pub.AllDone() && !NeedFood() && !Workshop() && !CrewBusy();}
     static V2 GuestPosition(V2 P){return {P.X*276./244.,P.Y*1.21};}
+    #include "GuildTrial/DiningService.inl"
+    #include "GuildTrial/CellarService.inl"
     double Rate()const
     {
         if(!Fusion())return (Combat()?Speed:1.);
@@ -33,7 +38,7 @@
     void CloseDesk()
     {
         if(WorkLeft>0 || QueueOrder>=0)return;
-        Desk=WalkingTo=EPlace::None;CartPage=0;
+        PlannedJob=-1;Desk=WalkingTo=EPlace::None;CartPage=0;
         Pub.ClearPanel();Way.Reset();Focus=Profile=-1;NoticeTime=0;
     }
     void BeginBusiness(bool Skip)
@@ -65,7 +70,7 @@
     }
     void CheckMorning()
     {
-        if(!Fusion())return;
+        if(!Fusion() || FParse::Param(FCommandLine::Get(),TEXT("NightRavenPractice")))return;
         FMorning Last;
         SavedDay=Last.Latest()?Last.Bar.Day:0;
     }
@@ -83,7 +88,7 @@
     }
     void OpenBusiness(bool Restoring=false)
     {
-        if(Pub.Day>1 && !Restoring)
+        if(Pub.Day>1 && !Restoring && !FParse::Param(FCommandLine::Get(),TEXT("NightRavenPractice")))
         {
             FMorning Save;
             Save.Keep=Data;Save.Bar=Pub;Save.Speed=UserRate;Save.Champion=WonGuild;
@@ -93,9 +98,11 @@
         }
         Live=Second=Endless=ShowHP=HasChest=HasPantry=true;
         Testing=Building=Shop=Menu=WantReset=EndDay=QuietNight=GotLoot=CrownedToday=false;
-        Bag=EBag::Shut;Desk=WalkingTo=EPlace::None;QueueOrder=Job=Lure=-1;
-        Way.Reset();WorkLeft=0;ImpLeft=MistLeft=0;Position=HostSpot;Facing=-90;
+        Bag=EBag::Shut;Desk=WalkingTo=EPlace::None;QueueOrder=Job=Lure=PlannedJob=-1;
+        ResetCellar();Way.Reset();WorkLeft=0;ImpLeft=MistLeft=0;Position=HostSpot;Facing=-90;
         Pub.Coins()=Data.Gold;Pub.OpenDay();Pub.Go(InnB::EPlace::Shop);
+        Pub.DynamicSeating=true;
+        Visits.Reset();Visits.SetNum(Pub.Num);
         // The prologue already gave us these damaged pieces. Sell one back
         // immediately rather than giving the player another free weapon.
         if(Pub.Day==1){Pub.Orders[0].Want=InnB::Sword;Pub.Orders[1].Want=InnB::Ale;}
@@ -109,7 +116,8 @@
     }
     void OpenDesk(EPlace D)
     {
-        if(!Live || Workshop() || Building)return;
+        if(Downstairs(D) && Data.Shops.Find(TradeId(D))<0)return;
+        if(!Live || WorkLeft>0 || QueueOrder>=0 || WalkingTo!=EPlace::None || Building)return;
         Pub.ClearPanel();CartPage=0;Focus=Profile=-1;NoticeTime=0;
         Desk=D;
         if(D==EPlace::Guest)
@@ -122,26 +130,40 @@
     }
     void AskFor(EPlace D)
     {
-        if(!Live || WorkLeft>0 || QueueOrder>=0 || Building)return;
+        if(!Live || OnStairs() || WorkLeft>0 || QueueOrder>=0 || Building)return;
         if(D==EPlace::Palace && Planning()){OpenDesk(D);return;}
-        if(!Trading() || D==EPlace::None)return;
-        if(D==EPlace::Lab && Pub.Day<3){Note(TEXT("第 3 天解锁炼金。先种一株月光花。"));return;}
+        if(!Trading() || D==EPlace::None || Fitting)return;
+        if(Downstairs(D) && Data.Shops.Find(TradeId(D))<0)
+        {
+            Note(FString::Printf(TEXT("%s已收回。到后场打开「布置工坊」放回工位。"),Atelier::Label(TradeId(D))));return;
+        }
+        // Reframing the same worktop must preserve an order placed on the way.
+        if(Desk==D && (Workroom(D) || D==EPlace::Guest))return;
+        if(D==EPlace::Lab && Pub.Day<3){Note(TEXT("第 3 天解锁炼金。先在后场种一株月光花。"));return;}
         if(D==EPlace::Garden && Pub.Day<2){Note(TEXT("明早就能播种。"));return;}
         if(D==EPlace::Nest && Pub.Day<2){Note(TEXT("明早培育窝就能使用。"));return;}
-        CloseDesk();Bag=EBag::Shut;
+        CloseDesk();Bag=EBag::Shut;Fitting=false;
+        if(Downstairs(D))ChangeFloor(true);
+        else if(D==EPlace::Guest || D==EPlace::Dealer)ChangeFloor(false);
+        if(D!=EPlace::Board && D!=EPlace::Stock && Downstairs(D)!=Backstage)return;
         if(D==EPlace::Guest || D==EPlace::Board || D==EPlace::Stock){OpenDesk(D);return;}
-        const V2 Goal=StopAt(D);
+        const V2 Goal=StopAt(Data,D);
         if((Position-Goal).Size()<35){OpenDesk(D);return;}
-        Walk(Goal);if(Way.Num())WalkingTo=D;
+        if(Workroom(D))OpenDesk(D);
+        Walk(Goal);
+        if(Way.Num() && (Way.Last()-Goal).Size()<=35.)WalkingTo=D;
+        else {CloseDesk();Note(TEXT("通往工位的路被挡住了。"));}
     }
     void SendOrder(int ProductId)
     {
         const int I=Seller();
         if(I<0 || !Trading() || !Data.Placed[2] || Workshop())return;
+        if(Backstage)ChangeFloor(false);
         if(Desk!=EPlace::Guest)OpenDesk(EPlace::Guest);
         if(ProductId>=0 && ProductId<InnB::Count)Pub.Tray=ProductId;
         if(!Pub.CanServe()){Note(TEXT("先看气泡里的订单，再选一份有库存的商品。"));return;}
         Desk=EPlace::None;Walk(HostSpot);
+        if(!Way.Num() && (Position-HostSpot).Size()>35.){OpenDesk(EPlace::Guest);return;}
         QueueOrder=I;WorkDuration=.45;WorkLeft=WorkDuration;
     }
     void FinishOrder()
@@ -150,8 +172,13 @@
         if(I<0 || I>=Pub.Num || I!=Pub.Talking)return;
         auto& Order=Pub.Orders[I];
         Pub.Coins()=Data.Gold;Facing=-90;
+        if(!AssignChair(I))
+        {
+            OpenDesk(EPlace::Guest);Note(TEXT("没有可到达的空位，请稍后再交付。"));return;
+        }
         if(!Pub.ServeCounter())
         {
+            Visits[I]=FTrip{};
             OpenDesk(EPlace::Guest);
             Note(Order.Exposed?TEXT("药剂被识破，名望 -1。原货还在，重新交付即可。"):TEXT("材料不足，补齐后可以再交付。"),4.5);
             return;
@@ -170,13 +197,18 @@
     }
     void BeginWork(int I,double Duration)
     {
-        if(!Trading() || Workshop())return;
+        if(!Trading() || !MayPlan())return;
+        if(Approaching())
+        {
+            PlannedJob=I;WorkDuration=Duration;
+            return; // No inventory mutation until the action completes.
+        }
         Job=I;WorkDuration=WorkLeft=Duration;NoticeTime=0;Bell=0;
     }
     void Cook(int I)
     {
         if(!CanCook(I) || MenuBook[I].Site!=Desk)return;
-        BeginWork(I,MenuBook[I].Duration);
+        BeginWork(I,RecipeTime(I));
     }
     void WorkDone()
     {
@@ -185,9 +217,10 @@
         {
             const auto& R=MenuBook[I];
             --Pub.Qty[R.First];if(R.Second>=0)--Pub.Qty[R.Second];
+            const int Made=YieldOf(I);
             if(R.Output==InnB::Slime)++Data.Qty(EItem::Slime);
-            else Pub.Qty[R.Output]+=R.Amount;
-            Note(FString::Printf(TEXT("%s  +%d"),ItemName(R.Output),R.Amount),2.2);
+            else Pub.Qty[R.Output]+=Made;
+            Note(FString::Printf(TEXT("%s  +%d"),ItemName(R.Output),Made),2.2);
         }
         else if(I==-2 && Pub.CanLoad())
         {
@@ -209,12 +242,21 @@
     void MarketTick(double Dt)
     {
         if(!Trading() || Building || Desk==EPlace::Board)return;
-        Pub.Tick(float(Dt));
-        if(Way.Num())return;
+        Pub.Tick(float(Dt));StaffTick(Dt);
+        if(OnStairs() || Way.Num())return;
         if(WalkingTo!=EPlace::None)
         {
             const EPlace D=WalkingTo;WalkingTo=EPlace::None;
-            Facing=Angle(WorkPoint(D)-Position);OpenDesk(D);
+            Facing=Angle(WorkPoint(Data,D)-Position);
+            if(Desk!=D)OpenDesk(D);
+            if(PlannedJob!=-1)
+            {
+                const int Chosen=PlannedJob;
+                PlannedJob=-1;
+                if(Chosen>=0)Cook(Chosen);
+                else if(Chosen==-2 && Pub.CanLoad())BeginWork(-2,1.3);
+                else if(Chosen==-3 && Pub.Ripe)BeginWork(-3,.8);
+            }
         }
         if(WorkLeft>0)
         {
@@ -272,14 +314,20 @@
                 Pub.DeliverContract();Data.Gold=Pub.Coins();Bell=1;Note(TEXT("工会委托已交付，酬金已入账。"));
             }
             break;
-        case EDeal::Load:if(Desk==EPlace::Rack && Pub.CanLoad())BeginWork(-2,1.3);break;
-        case EDeal::TakeBread:if(Desk==EPlace::Rack && Pub.Ripe)BeginWork(-3,.8);break;
+        case EDeal::Load:if(Desk==EPlace::Bench && Pub.CanLoad())BeginWork(-2,1.3);break;
+        case EDeal::TakeBread:if(Desk==EPlace::Bench && Pub.Ripe)BeginWork(-3,.8);break;
         case EDeal::SowGrain:if(Desk==EPlace::Garden)Pub.Sow(R::Wheat);break;
         case EDeal::SowFlower:if(Desk==EPlace::Garden)Pub.Sow(R::Bloom);break;
         case EDeal::Harvest:if(Desk==EPlace::Garden){Pub.HarvestPlants();Bell=1;Note(Pub.Notice);}break;
         case EDeal::Grind:case EDeal::Malt:
             if(Desk==EPlace::Garden && Pub.Qty[R::Wheat])
-            {Pub.ProcessGrain(Act==EDeal::Grind?R::Flour:R::Malt);Note(Pub.Notice);Bell=1;}
+            {
+                Pub.ProcessGrain(Act==EDeal::Grind?R::Flour:R::Malt);
+                if(Act==EDeal::Grind && Data.Installed(0))
+                {Pub.Qty[R::Flour]+=YieldOf(9)-1;Note(FString::Printf(TEXT("面粉 +%d"),YieldOf(9)));}
+                else Note(Pub.Notice);
+                Bell=1;
+            }
             break;
         case EDeal::SellBlade:
             if(Pub.Day>1 || Pub.Sales || Pub.Qty[R::Sword])VendorSale(Pub.Qty[R::WornSword],5);

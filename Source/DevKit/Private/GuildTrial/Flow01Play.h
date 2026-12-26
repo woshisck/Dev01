@@ -1,4 +1,7 @@
 #pragma once
+#include "Components/DirectionalLightComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
 #include "GuildTrial/Flow01Stage.h"
 #include "GuildTrial/Flow01Art.h"
 
@@ -48,6 +51,8 @@ struct FGame : TSharedFromThis<FGame>
     V2 Mouse={-300,-300},DownAt=Mouse,Pan=V2::ZeroVector;
     EItem Drag=EItem::None;
     double Zoom=1,Yaw=0,Wait=0,RealTime=0;
+    double RoomZoom=1;
+    bool WatchingNest=false;
     bool On=false,Failed=false,Audio=true,bAwaitPlayer=false;
     int Announced=-1;
     static double Scale(V2 Size){return GuildTrial::FPlay::Scale(Size);}
@@ -63,7 +68,8 @@ struct FGame : TSharedFromThis<FGame>
     V2 Screen(V2 P,double Z=0)const
     {
         V2 Out;
-        if(!PC.IsValid() || !PC->ProjectWorldLocationToScreen(Set.WorldPos(P,Z),Out))return {-4000,-4000};
+        if(!S.Inn() && !Set.OldGallery)P=S.RoomView>=0?P+Vault::Centre(S.RoomView):Vault::Site(P);
+        if(!PC.IsValid() || !PC->ProjectWorldLocationToScreen(Set.WorldPos(P+S.RoomOrigin(),Z+S.FloorHeight()),Out))return {-4000,-4000};
         return From(Out,Size());
     }
     V2 Plane(V2 Point,double Z=0)const
@@ -71,7 +77,9 @@ struct FGame : TSharedFromThis<FGame>
         const V2 PX=Pixels(Point,Size());
         FVector Eye,Dir;
         if(!PC.IsValid() || !PC->DeprojectScreenPositionToWorld(PX.X,PX.Y,Eye,Dir) || Dir.Z>=-.01)return {-4000,-4000};
-        return Set.LocalXY(Eye+Dir*((Set.WorldPos(V2::ZeroVector,Z).Z-Eye.Z)/Dir.Z));
+        const V2 Ground=Set.LocalXY(Eye+Dir*((Set.WorldPos(V2::ZeroVector,Z+S.FloorHeight()).Z-Eye.Z)/Dir.Z))-S.RoomOrigin();
+        if(S.Inn() || Set.OldGallery)return Ground;
+        return S.RoomView>=0?Ground-Vault::Centre(S.RoomView):Vault::Ledger(Ground);
     }
     FHit At(V2 P)const
     {
@@ -92,22 +100,34 @@ struct FGame : TSharedFromThis<FGame>
         };
         for(int I=0;I<3;++I)
         {
-            const auto& H=S.Heroes[I];if(H.Alive())Try(I,H.At,I==C?237.:193.,44.);
+            const auto& H=S.Heroes[I];if(H.Alive() && !S.Backstage)Try(I,H.At,I==C?237.:193.,44.);
         }
         if(S.Inn())
         {
             if(Drag==EItem::None)Try(Host,S.Position,197.,33.);
-            if(S.Endless)Try(Merchant,Tavern().Trader,211,53);
+            if(S.Endless && !S.Backstage)Try(Merchant,Tavern().Trader,211,53);
         }
         else Try(King,{663,-27},279,57);
         return Chosen;
     }
+    V2 WorkSurface(int I)const
+    {
+        const int Trade=I==0?1:I==1?0:3;
+        return Fusion()?S.Data.Shops.World(Trade,Tavern().Stations[I]):Tavern().Stations[I];
+    }
+    bool OnWorktop(V2 P, int I)const
+    {
+        if(!Fusion())return false;
+        const V2 Local=Plane(P,I==0?110.:104.)-WorkSurface(I);
+        return FMath::Abs(Local.X)<206. && FMath::Abs(Local.Y)<102.;
+    }
     int Station(V2 P)const
     {
+        if(Fusion() && !S.Backstage)return -1;
         for(int I=0;I<3;++I)
         {
-            const auto Q=Screen(Tavern().Stations[I],68);
-            if((P-Q).Size()<65. || (Plane(P)-Tavern().Stations[I]).Size()<96)return I;
+            const auto Q=Screen(WorkSurface(I),68);
+            if((I<2 && OnWorktop(P,I)) || (P-Q).Size()<65. || (Plane(P)-WorkSurface(I)).Size()<96)return I;
         }
         return -1;
     }
@@ -126,31 +146,22 @@ struct FGame : TSharedFromThis<FGame>
     }
     bool OverPortal(V2 P)const
     {
-        return S.Seal() && (Plane(P,12)-(S.Inn()?Tavern().Portal:HallSeal)).Size()<123.;
+        if(S.Backstage || !S.Seal() || S.RoomView>=0)return false;
+        if(!S.Inn() && !Set.OldGallery)
+            return !S.Testing && Vault::Site(Plane(P,13.)-Set.PortalSite()).Size()<90.;
+        return (Plane(P,12)-(S.Inn()?Tavern().Portal:HallSeal)).Size()<123.;
     }
     InnB::FIconAtlas ShopArt;
-    int DragMeal=-1;
+    #include "GuildTrial/RavenFaces.inl"
+    int DragMeal=-1,DragKit=-1;
     TOptional<FHit> Pad;
-    void ResetInput(){DragMeal=-1;Drag=EItem::None;Pad.Reset();}
+    void ResetInput(){Set.GelPlay.Following=false;DragKit=DragMeal=-1;Drag=EItem::None;Pad.Reset();}
     bool GuestUnder(V2 P)const
     {
-        if(!S.Trading() || S.Seller()<0 || S.Building)return false;
+        if(!S.Trading() || S.Backstage || S.Seller()<0 || S.Building)return false;
         const V2 AtGuest=FRun::GuestPosition({0,141});
         const V2 Head=Screen(AtGuest,100);
         return (P-Head).Size()<76 || (Plane(P,60)-AtGuest).Size()<88;
-    }
-    EPlace UnderDesk(V2 P)const
-    {
-        if(!S.Trading() || S.Building || S.Modal())return EPlace::None;
-        if(GuestUnder(P))return EPlace::Guest;
-        double Nearest=118;
-        EPlace Which=EPlace::None;
-        for(auto D:{EPlace::Bench,EPlace::Rack,EPlace::Nest,EPlace::Garden,EPlace::Dealer,EPlace::Lab,EPlace::Smithy})
-        {
-            const double Distance=(Plane(P,D==EPlace::Dealer?108:77)-WorkPoint(D)).Size();
-            if(Distance<Nearest){Nearest=Distance;Which=D;}
-        }
-        return Which;
     }
     void TrackPad(V2 P)
     {
@@ -162,25 +173,77 @@ struct FGame : TSharedFromThis<FGame>
     void Hover(V2 P)
     {
         Mouse=P;TrackPad(P);
-        if(!S.Menu && S.Beat==EBeat::Inspect)S.Watch(Hero(P));
+        if(Set.GelPlay.Following)Set.GelPlay.Seek(Plane(P,2.),false);
+        if(Set.GelPlay.WindUp)Set.GelPlay.AimAt(Plane(P,2.));
+        if(!Lesson && !S.Menu && S.Beat==EBeat::Inspect)S.Watch(Hero(P));
     }
-    void ResetCam(){Pan={0,0};Yaw=0;Zoom=1.;}
-    void CamKeys(double Dt)
+    #include "GuildTrial/InnControl.inl"
+    bool NestReady()const
     {
-        auto Axis=[&](FKey Key){return PC->IsInputKeyDown(Key)?1.:0.;};
-        if(PC->WasInputKeyJustPressed(EKeys::Home))ResetCam();
-        Yaw=FMath::UnwindDegrees(Yaw+(Axis(EKeys::E)-Axis(EKeys::Q))*85.*Dt);
-        V2 Step=V2(Axis(EKeys::D)-Axis(EKeys::A),Axis(EKeys::S)-Axis(EKeys::W)).GetSafeNormal();
-        Pan+=Step.GetRotated(Yaw)*(Dt*665.*Zoom);
-        Pan.X=FMath::Clamp(Pan.X,-730.,730.);Pan.Y=FMath::Clamp(Pan.Y,-585.,585.);
+        return Set.StoryCast && S.Trading() && S.Backstage && !S.Fitting && S.Panel() &&
+               S.Desk==EPlace::Nest && !S.Approaching() && Set.Worktops[3] && Set.Nursery[2].Guard;
+    }
+    void NurseryLens()
+    {
+        // Keep the same camera and profile. The recipe card takes the left
+        // third of the display. Locate the bowl in the *placed* worktop.
+        const V2 Ext=Size();
+        const double Ratio=Ext.X/(1600.*Scale(Ext));
+        const FVector Bowl=Set.Worktops[3]->GetComponentTransform().TransformPosition({322.,334.,56.});
+        const FRotator Look(-23.,-45.,0.);
+        const double Width=165.;
+        Boom->SetWorldRotation(Look);
+        Boom->TargetArmLength=Width*Ratio/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
+        Boom->TargetOffset=Bowl+Look.RotateVector(FVector(0.,-Width*.155,-Width*.026))-Pawn->GetActorLocation();
     }
     void Camera()
     {
         const auto Ext=Size();
         if(!Boom.IsValid() || !Lens.IsValid() || Ext.X<1 || Ext.Y<1)return;
+        if(WatchingNest && !NestReady())WatchingNest=false;
+        if(WatchingNest){NurseryLens();return;}
+        if(Set.GelPlay.Active())
+        {
+            const double Ratio=Ext.X/(1600.*Scale(Ext));
+            Boom->SetWorldRotation(FRotator(-28.,-45.,0.));
+            Boom->TargetArmLength=765.*RoomZoom*Ratio/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
+            Boom->TargetOffset=Set.WorldPos(Vault::Centre(Set.GelPlay.Room),79.)-Pawn->GetActorLocation();
+            return;
+        }
+        if(S.RoomView>=0)
+        {
+            // Perspective and centre of the original B three-quarter camera, in cm.
+            const double Ratio=Ext.X/(1600.*Scale(Ext));
+            const int I=S.RoomView;
+            const bool Special=!Set.OldGallery && (I==Gate || I==Dais || !S.Data.Open(I));
+            const bool Crown=I==Dais || I==Gate;
+            const FRotator Face(Special?-40.:-40.60,Special?-32.5:-22.67,0);
+            Boom->SetWorldRotation(Face);
+            Boom->TargetArmLength=(Crown?2940.:Special?2665.:Set.OldGallery?2370.:2500.)*RoomZoom*Ratio;
+            const V2 Centre=Set.OldGallery?V2::ZeroVector:Vault::Centre(I);
+            Boom->TargetOffset=Set.WorldPos(Centre+(Special?V2(0,-8):V2(-7,3)),Crown?154:Special?133:Set.OldGallery?94:105)-Pawn->GetActorLocation();
+            return;
+        }
         const double Angle=FMath::DegreesToRadians(Yaw);
         const double Span=1200.*FMath::Abs(FMath::Cos(Angle))+1600.*FMath::Abs(FMath::Sin(Angle));
-        const double Base=(S.Inn()?2420.:2535.)+FMath::Max(0.,Span-1200.)*.84;
+        const bool HallView=Fusion() && S.Inn();
+        if(Fusion() && Set.WasInn!=HallView)Lens->SetFieldOfView(HallView?36.87f:29.f);
+        const double Base=HallView?Framing(Angle):(S.Inn()?2420.:2535.)+FMath::Max(0.,Span-1200.)*.84;
+        if(HallView){Lens->SetFieldOfView(S.Backstage && !Overview?29.7f:36.87f);AimThroughStairs(Ext.X/(1600.*Scale(Ext)),Base);return;}
+        if(!S.Inn() && !Set.OldGallery)
+        {
+            // Fit the *assembled* volume, rotating its rectangular extents.
+            // Leave the lower strip free for inventory and planning controls.
+            const double AbsSin=FMath::Abs(FMath::Sin(Angle)),AbsCos=FMath::Abs(FMath::Cos(Angle));
+            const double W=Cols*Vault::PitchX+155.,H=Rows*Vault::PitchY+150.;
+            const double Frame=FMath::Max((W*AbsCos+H*AbsSin)*1.111,((H*AbsCos+W*AbsSin)*.878+184.)*2.27);
+            const double Width=Frame*Zoom*Ext.X/(1600.*Scale(Ext));
+            Boom->SetWorldRotation(FRotator(-63.,Yaw-45.,0));
+            Boom->TargetArmLength=Width/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
+            const V2 Look=Vault::Site(Pan)+V2(0.,Frame*.067*Zoom).GetRotated(Yaw);
+            Boom->TargetOffset=Set.WorldPos(Look,57.)-Pawn->GetActorLocation();
+            return;
+        }
         const double Width=Base*Zoom*Ext.X/(1600.*Scale(Ext));
         Boom->SetWorldRotation(FRotator(S.Inn()?-48.:-50.,Yaw-45.,0));
         Boom->TargetArmLength=Width/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
@@ -192,7 +255,7 @@ struct FGame : TSharedFromThis<FGame>
         if(!PC.IsValid() || !Viewport.IsValid() || !PC->IsLocalController())return false;
         Pawn=Cast<ACharacter>(PC->GetPawn());if(!Pawn.IsValid())return false;
         Boom=Pawn->FindComponentByClass<USpringArmComponent>();Lens=Pawn->FindComponentByClass<UCameraComponent>();
-        if(!Boom.IsValid() || !Lens.IsValid() || !Set.Open(World) || !Artbook.Load() || (Fusion() && !ShopArt.Load()))
+        if(!Boom.IsValid() || !Lens.IsValid() || !Set.Open(World) || !Artbook.Load() || !ReadPortraits() || (Fusion() && !ShopArt.Load()))
         {Failed=true;UE_LOG(LogGuildTrial,Error,TEXT("GameFlow01 unavailable: check map, art and character assets"));return false;}
         PC->SetIgnoreMoveInput(true);
         Pawn->GetCharacterMovement()->DisableMovement();
@@ -200,14 +263,21 @@ struct FGame : TSharedFromThis<FGame>
         Lens->bOverrideAspectRatioAxisConstraint=true;
         Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
         Lens->SetConstraintAspectRatio(false);Lens->SetFieldOfView(29.f);
+        if(FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))S.OpenPractice();else OpenAtelier();
+        if(S.Testing && Set.StoryCast && !Set.OldGallery && FParse::Param(FCommandLine::Get(),TEXT("RavenGelPractice")))
+        {
+            S.InspectCell(OldTrap);
+            if(S.RoomView==OldTrap && Set.Tile[OldTrap].Guard)Set.StartGelPractice(OldTrap);
+        }
         Boom->bDoCollisionTest=false;Camera();Set.Update(S,Yaw);
+        if(Fusion())Set.FrameInn(S,Yaw,*Lens.Get());
         HUD=SNew(SStory,AsShared());
         Viewport->AddViewportWidgetContent(HUD.ToSharedRef(),85);
         PC->bShowMouseCursor=true;
         FInputModeGameAndUI Mode;
         Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         PC->SetInputMode(Mode);
-        bAwaitPlayer=FParse::Param(FCommandLine::Get(),TEXT("Guild01Wait"));
+        bAwaitPlayer=S.Beat==EBeat::Book && (Fusion() || FParse::Param(FCommandLine::Get(),TEXT("Guild01Wait")));
         S.CheckMorning();
         On=true;
         if(Fusion())UE_LOG(LogGuildTrial,Display,TEXT("GuildFusion ready | GameFlow01, InnB and InnC, 1/2/3x"));
@@ -221,14 +291,38 @@ struct FGame : TSharedFromThis<FGame>
     void Close()
     {
         if(On && PC.IsValid())PC->SetIgnoreMoveInput(false);
+        Set.ClearPreview();
         if(HUD && Viewport.IsValid())Viewport->RemoveViewportWidgetContent(HUD.ToSharedRef());
         HUD.Reset();On=false;
     }
     void Action(FHit Hit)
     {
         using E=EAct;
+        if(Lesson && Hit.Act!=E::Lesson)return;
         switch(Hit.Act)
         {
+        case E::Passage:Passage();break;
+        case E::Overview:WholeInn();break;
+        case E::Latch:S.Latch(!S.DoorOpen);break;
+        case E::Fitout:FitPage(Hit.Param,S.Fitting && S.FitDetail);break;
+        case E::InspectNest:
+            if(NestReady()){WatchingNest=!WatchingNest;ResetInput();}
+            break;
+        case E::WorkshopZoom:FitPage(S.FitBay,!S.FitDetail);break;
+        case E::WorkshopTake:S.TakeKit(Hit.Param);break;
+        case E::WorkshopPut:S.PutKit(S.FitBay,Hit.Param);break;
+        case E::WorkshopShell:S.ChangeShell(Hit.Param!=0);break;
+        case E::Commission:S.HireBuilder(Hit.Param==1);if(!S.Fitting)ResetCam();break;
+        case E::WorkshopView:AimAt(EPlace(Hit.Param));break;
+        case E::Wing:if(S.ChangeWing(Hit.Param))ResetCam();break;
+        case E::Lesson:TurnPage(Hit.Param==99?ContextLesson():Hit.Param);break;
+        case E::PreviewSeats:
+            if(S.Trading() && S.Building)
+            {
+                S.Preview=!S.Preview;S.Focus=-1;S.NoticeTime=0;ResetInput();
+                if(S.Preview)ResetCam();
+            }
+            break;
         case E::Next:
             if(bAwaitPlayer){bAwaitPlayer=false;S.Age=0;}
             else if(S.Beat==EBeat::Book)S.PageNext();
@@ -237,7 +331,9 @@ struct FGame : TSharedFromThis<FGame>
             break;
         case E::Back:if(S.Beat==EBeat::Book){S.Page=FMath::Max(0,S.Page-1);S.Age=0;}break;
         case E::Replay:S.Page=0;S.Age=0;break;
-        case E::Repair:S.Repair();break;
+        case E::Repair:
+            if(S.RoomView>=0)S.Focus=S.RoomView;
+            S.Repair();break;
         case E::Tab:S.ToggleBag(EBag(Hit.Param));break;
         case E::Prepare:
             if(S.Beat==EBeat::Warning){S.Bag=EBag::Shut;S.Spawn(false);S.SetBeat(EBeat::Arrive);S.Bell=3;}
@@ -251,18 +347,31 @@ struct FGame : TSharedFromThis<FGame>
             const auto Command=EDeal(Hit.Param);
             const EBeat Before=S.Beat;
             S.GuildAction(Command);
+            FollowRequest(Command);
             if(S.Beat!=Before && (S.Beat==EBeat::Crossing || Before==EBeat::Book))
             {ResetCam();bAwaitPlayer=false;ResetInput();}
             break;
         }
         case E::ProductSlot:
-            if(S.Workshop())break;
+            if(!S.MayPlan())break;
             if(Hit.Param>=100)S.BuyStock(Hit.Param-100);
             else S.Cook(Hit.Param);
             break;
-        case E::Attack:case E::Test:S.StartBattle();break;
+        case E::Attack:case E::Test:
+        {
+            const int Observed=S.Testing?S.RoomView:-1;
+            S.StartBattle();
+            if(S.Combat())S.WatchRoom=Observed;
+            break;
+        }
         case E::Ash:S.Cast();break;
-        case E::Done:S.Dismiss();break;
+        case E::Done:
+        {
+            const int Reopen=S.Beat==EBeat::TestEnd && Hit.Param==S.TrialRoom?S.TrialRoom:-1;
+            S.Dismiss();
+            if(Reopen>=0)S.InspectCell(Reopen);
+            break;
+        }
         case E::Portal:if(S.Seal() && (!S.Live || S.CanTransfer())){S.Travel();ResetCam();}break;
         case E::Take:
             if(Hit.Param>=0 && Hit.Param<3)
@@ -274,15 +383,30 @@ struct FGame : TSharedFromThis<FGame>
         case E::Anchor:
             if(S.Beat==EBeat::Memory){S.Data.Anchor=true;S.SetBeat(EBeat::Explain);S.Profile=A;S.Bell=1;}
             break;
-        case E::Build:S.ToggleBuild();break;
-        case E::Recover:S.Recover();break;
+        case E::Build:
+            if(S.Trading() && S.Panel() && !S.Workshop())S.CloseDesk();
+            S.ToggleBuild();
+            if(S.Trading() && S.Building)ResetCam();
+            break;
+        case E::InspectCell:S.InspectCell(Hit.Param);RoomZoom=1.;break;
+        case E::FitSlot:
+            if(S.RoomView>=0 && S.CanDress(S.RoomView))S.Place(EItem(Hit.Param),S.RoomView);
+            break;
+        case E::Recover:
+            if(S.RoomView>=0)S.Focus=S.RoomView;
+            S.Recover(EItem(Hit.Param));break;
         case E::Remove:S.RemoveFurniture();break;
         case E::Trade:S.OpenTrade();break;
         case E::Sell:if(Hit.Param>=0 && Hit.Param<Stock)S.Sell(EItem(Hit.Param));break;
         case E::Close:S.Deselect();break;
         case E::Restart:S.WantReset=true;break;
         case E::Confirm:
-            if(S.WantReset){S=FRun();S.CheckMorning();ResetInput();ResetCam();bAwaitPlayer=Fusion();Announced=-1;}break;
+            if(S.WantReset)
+            {
+                S=FRun();S.CheckMorning();ResetInput();ResetCam();RoomZoom=1.;bAwaitPlayer=Fusion();Announced=-1;
+                if(FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))S.OpenPractice();else OpenAtelier();
+            }
+            break;
         case E::Sandbox:S.ToggleBox();break;
         case E::Home:ResetCam();break;
         case E::Sound:Audio=!Audio;break;
@@ -294,15 +418,35 @@ struct FGame : TSharedFromThis<FGame>
     bool Down(V2 P,bool Right)
     {
         Hover(P);
+        if(Set.GelPlay.Active())
+        {
+            Set.GelPlay.Following=!Right;
+            Set.GelPlay.Seek(Plane(P,2.),Right);
+            return !Right;
+        }
+        if(Lesson)
+        {
+            if(Right)TurnPage(0);
+            else if(At(P).Act==EAct::Lesson)Action(At(P));
+            return false;
+        }
         if(Right)
         {
+            if(WatchingNest){WatchingNest=false;return false;}
+            if(S.Fitting && !S.Modal()){ExitFit();return false;}
+            if(S.RoomView>=0){ResetInput();S.InspectCell(-1);return false;}
             const bool TakeOrder=S.Trading() && !S.Modal() && !S.Panel() && !S.Workshop() && GuestUnder(P);
             ResetInput();
             if(TakeOrder)S.AskFor(EPlace::Guest);else S.Deselect();
             return false;
         }
         const auto Hit=At(P);
-        if(Drag!=EItem::None || DragMeal>=0)return false;
+        if(Drag!=EItem::None || DragMeal>=0 || DragKit>=0)return false;
+        if(Hit.Act==EAct::WorkshopStock && S.CanArrange() && S.Data.StoredKit(Hit.Param))
+        {
+            S.NoticeTime=0.;DragKit=S.SelectedKit=Hit.Param;DownAt=P;return true;
+        }
+        if(S.Fitting && !S.Modal() && Hit.Act==EAct::Nothing){RoomClick(P);return false;}
         if(Hit.Act==EAct::Meal && S.Trading() && S.Desk==EPlace::Guest && !S.Workshop())
         {
             if(Hit.Param<0 || Hit.Param>InnB::Coat || !S.Pub.Qty[Hit.Param])return false;
@@ -315,13 +459,22 @@ struct FGame : TSharedFromThis<FGame>
             Drag=EItem(Hit.Param);DownAt=P;S.Focus=S.Profile=-1;return true;
         }
         if(Hit.Act!=EAct::Nothing){Action(Hit);return false;}
+        if(WatchingNest){WatchingNest=false;return false;}
+        if(S.RoomView>=0)return false;
         if(S.Modal() || S.Held() || S.Beat==EBeat::Crossing)return false;
         if(S.Beat==EBeat::Book)
         {
             if(bAwaitPlayer || S.Page<5)Action({EAct::Next});
             return false;
         }
-        if(S.Live && S.Panel()){S.Deselect();return false;}
+        if(Fusion() && RoomClick(P))return false;
+        if(S.Live && S.Panel())
+        {
+            const EPlace Spot=UnderDesk(P);
+            if(Spot!=EPlace::None)S.AskFor(Spot);
+            else S.Deselect();
+            return false;
+        }
         if(S.RaidActive() && S.Combat() && !S.Speed)
         {
             const int Who=Hero(P);
@@ -334,6 +487,7 @@ struct FGame : TSharedFromThis<FGame>
         {
             if(S.Building)
             {
+                if(S.FullHouse())return false;
                 const int I=SeatSlot(P);
                 S.Focus=I>=0 && S.Data.Placed[I]?I:-1;return false;
             }
@@ -346,6 +500,7 @@ struct FGame : TSharedFromThis<FGame>
             }
             if(Fusion() && S.NeededStation()>=0)
             {
+                if(!S.Backstage)return false;
                 const int I=S.NeededStation();
                 if(Station(P)==I || (Plane(P)-AtStation(I)).Size()<76.)
                 {S.Walk(AtStation(I));return false;}
@@ -376,6 +531,16 @@ struct FGame : TSharedFromThis<FGame>
     }
     void Drop(V2 P)
     {
+        if(Set.GelPlay.Active()){Set.GelPlay.Following=false;return;}
+        if(DragKit>=0)
+        {
+            const int Id=DragKit;DragKit=-1;Hover(P);
+            if(!S.CanArrange() || Lesson || (P-DownAt).Size()<7.)return;
+            const int Bay=BayUnder(P);
+            if(Bay>=0)S.PutKit(Bay,Id);
+            else S.Note(TEXT("拖到房间里才能放置，物品仍在储藏间。"));
+            return;
+        }
         if(Pad.IsSet()){TrackPad(P);Pad.Reset();return;}
         if(DragMeal>=0)
         {
@@ -394,6 +559,13 @@ struct FGame : TSharedFromThis<FGame>
             return;
         }
         if(Hit.Act!=EAct::Nothing && Hit.Act!=EAct::Go)return;
+        if(S.RoomView>=0)
+        {
+            const auto Coords=Plane(P);
+            if(FMath::Abs(Coords.X)<412.5 && FMath::Abs(Coords.Y)<212.5 &&
+                (Item==EItem::Fire || Item==EItem::Slime))S.Place(Item,S.RoomView);
+            return;
+        }
         if(!S.Inn()){S.Place(Item,CellAt(Plane(P)));return;}
         if(S.Building){S.PutFurniture(Item,SeatSlot(P));return;}
         const int Who=Hit.Act==EAct::Go?Hit.Param:Hero(P);
@@ -402,11 +574,44 @@ struct FGame : TSharedFromThis<FGame>
     void Keys(double Dt)
     {
         auto Key=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
+        if(Set.GelPlay.Active())
+        {
+            auto& Play=Set.GelPlay;
+            if(Key(EKeys::Escape)){Set.StopGelPractice();RoomZoom=1.;ResetInput();return;}
+            if(Key(EKeys::H))Play.HUD=!Play.HUD;
+            if(Key(EKeys::P))Play.Paused=!Play.Paused;
+            if(Key(EKeys::SpaceBar))Play.ChargeAt(Plane(Mouse,2.));
+            Set.MoveGel(Dt,PC->IsInputKeyDown(EKeys::SpaceBar));
+            return;
+        }
+        if(Lesson)
+        {
+            if(Key(EKeys::Escape) || Key(EKeys::F1) || Key(EKeys::Enter) || Key(EKeys::SpaceBar))TurnPage(0);
+            return;
+        }
+        if(WatchingNest && !S.Modal() && Key(EKeys::Escape)){WatchingNest=false;return;}
+        if(Key(EKeys::F1) && !S.Modal() && S.Beat!=EBeat::Book && S.Beat!=EBeat::Crossing && S.RoomView<0)
+        {TurnPage(ContextLesson());return;}
+        if(S.Fitting && !S.Modal()){FitKeys();return;}
+        if(S.RoomView>=0)
+        {
+            if(Key(EKeys::Escape)){if(Drag!=EItem::None)ResetInput();else S.InspectCell(-1);}
+            if(S.Combat() && Key(EKeys::SpaceBar))S.SetTime(S.Speed==0?1:0);
+            if(!S.Combat() && Drag==EItem::None && (Key(EKeys::Left) || Key(EKeys::Right)))
+            {
+                const int I=S.Neighbour(Key(EKeys::Left)?-1:1);
+                if(I>=0)S.InspectCell(I);
+            }
+            if(Key(EKeys::Home))RoomZoom=1.;
+            return;
+        }
         if(Key(EKeys::Escape))
         {
             if(Drag!=EItem::None || DragMeal>=0 || Pad.IsSet()){ResetInput();return;}
             if(S.Live && !S.Menu && !S.WantReset && (S.Panel() || S.WalkingTo!=EPlace::None))
             {if(S.WorkLeft<=0)S.CloseDesk();else S.Menu=true;return;}
+            if(!S.Menu && !S.WantReset && S.Fitting){S.Equip(-1);return;}
+            if(!S.Menu && !S.WantReset && S.Backstage){Passage();return;}
             if(S.WantReset){S.WantReset=false;return;}
             if(S.Shop || S.Menu || S.Profile>=0 || S.Focus>=0)S.Deselect();
             else S.Menu=true;
@@ -420,7 +625,7 @@ struct FGame : TSharedFromThis<FGame>
             return;
         }
         if(S.Beat==EBeat::Crossing)return;
-        CamKeys(Dt);
+        if(!WatchingNest)CamKeys(Dt);
         if(S.Shop || Drag!=EItem::None || DragMeal>=0 || Pad.IsSet())return;
         if(Fusion())
         {
@@ -428,6 +633,15 @@ struct FGame : TSharedFromThis<FGame>
             if(Key(EKeys::Two))S.SetTime(2);
             if(Key(EKeys::Three))S.SetTime(3);
             if(Key(EKeys::R) && S.CanCast())S.Cast();
+            if(Key(EKeys::H) && S.Trading()){WholeInn();return;}
+            if(Key(EKeys::J) && S.Trading() && S.Backstage){FitPage(S.FitBay,false);return;}
+            if(Key(EKeys::B) && S.MayPass()){Passage();return;}
+            if(Key(EKeys::L) && S.Trading() && (S.Backstage || S.CrewBusy()))S.Latch(!S.DoorOpen);
+            if(Key(EKeys::Four))AimAt(EPlace::Bench);
+            if(Key(EKeys::Five))AimAt(EPlace::Rack);
+            if(Key(EKeys::Six))AimAt(EPlace::Smithy);
+            if(Key(EKeys::Seven))AimAt(EPlace::Lab);
+            if(Key(EKeys::Eight) && S.Seller()>=0)AimAt(EPlace::Guest);
             if(Key(EKeys::G) && S.Trading())
             {if(S.Desk==EPlace::Board)S.CloseDesk();else S.AskFor(EPlace::Board);}
             if(Key(EKeys::Tab) && S.Live && (S.Trading() || S.Planning()) && S.CanTransfer())
@@ -459,18 +673,26 @@ struct FGame : TSharedFromThis<FGame>
             if(Loading->GetLoadingScreenDisplayStatus())return;
         const double Delta=FMath::Min(double(Dt),.18);
         RealTime+=Delta;
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+        if(Case==TEXT("RavenGel"))ReplayGelAim();
+#endif
         Keys(Delta);
-        if(!bAwaitPlayer)S.Tick(Delta);
+        if(!Set.GelPlay.Active() && !Lesson && !bAwaitPlayer)S.Tick(Delta);
+        CheckFloor();Introduce();
         if(S.Bell>=0)
         {
             if(Audio && World->AllowAudioPlayback())HarborTide::Broadcast(World,S.Bell);
             S.Bell=-1;
         }
+        S.TrackBattle();
         Camera();Set.Update(S,Yaw);
-        if(!S.Menu && S.Beat==EBeat::Inspect)S.Watch(Hero(Mouse));
+        if(Fusion())Set.FrameInn(S,Yaw,*Lens.Get());
+        if(WatchingNest)Set.Player.Person->SetActorHiddenInGame(true);
+        if(!Lesson && !S.Menu && S.Beat==EBeat::Inspect)S.Watch(Hero(Mouse));
         Announce();
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
         if(!Case.IsEmpty())Replay(Delta);
+        if(FittingPage>=0)FrameCast();
 #endif
     }
     int32 Draw(const FGeometry&,FSlateWindowElementList&,int32);
@@ -505,19 +727,47 @@ inline FReply SStory::OnMouseButtonUp(const FGeometry& G,const FPointerEvent& E)
 inline FReply SStory::OnMouseButtonDoubleClick(const FGeometry& G,const FPointerEvent& E)
 {
     if(auto P=Play.Pin())
-        if(P->S.Beat==EBeat::Book || P->At(ScreenPoint(G,E)).Act==EAct::Item)return OnMouseButtonDown(G,E);
+    {
+        const auto At=ScreenPoint(G,E);
+        if(P->Set.GelPlay.Active() || P->Lesson || P->S.Beat==EBeat::Book || P->At(At).Act==EAct::Item)return OnMouseButtonDown(G,E);
+        if(P->S.Fitting && !P->S.Modal())
+        {
+            const int Bay=P->BayUnder(At);
+            if(Bay>=0 && E.GetEffectingButton()==EKeys::LeftMouseButton)P->FitPage(Bay,true);
+            return FReply::Handled();
+        }
+        if(P->S.Trading() && !P->S.Modal() && !P->S.Building && E.GetEffectingButton()==EKeys::LeftMouseButton)
+        {
+            const auto H=P->At(At);
+            const auto Spot=H.Act==EAct::Guild?ShopPlace(EDeal(H.Param)):H.Act==EAct::Nothing?P->UnderDesk(At):EPlace::None;
+            if(Workroom(Spot))
+            {
+                if(P->S.Desk==Spot)P->FrameDesk(Spot);
+                else P->AimAt(Spot);
+                return FReply::Handled();
+            }
+        }
+        if(P->S.RoomView<0 && E.GetEffectingButton()==EKeys::LeftMouseButton && P->At(At).Act==EAct::Nothing)
+        {
+            const int I=CellAt(P->Plane(At));
+            if(P->S.CanView(I)){P->S.InspectCell(I);P->RoomZoom=1.;}
+        }
+    }
     return FReply::Handled();
 }
 inline FReply SStory::OnMouseMove(const FGeometry& G,const FPointerEvent& E)
 {
-    if(auto P=Play.Pin())P->Hover(ScreenPoint(G,E));
+    if(auto P=Play.Pin())
+    {
+        // Synthetic Slate repaints have zero travel. They must not replace
+        // the player's last true aim while a hold is in progress.
+        if(!P->Set.GelPlay.Active() || !E.GetCursorDelta().IsNearlyZero())P->Hover(ScreenPoint(G,E));
+    }
     return FReply::Handled();
 }
-inline FReply SStory::OnMouseWheel(const FGeometry&,const FPointerEvent& E)
+inline FReply SStory::OnMouseWheel(const FGeometry& G,const FPointerEvent& E)
 {
-    if(auto P=Play.Pin())
-        if(!P->S.Menu && !P->S.WantReset && !P->S.Shop && P->S.Beat!=EBeat::Book && P->S.Beat!=EBeat::Crossing)
-            P->Zoom=FMath::Clamp(P->Zoom-E.GetWheelDelta()*.08,.57,1.47);
+    if(auto P=Play.Pin())P->Scroll(ScreenPoint(G,E),E.GetWheelDelta());
     return FReply::Handled();
 }
 inline void SStory::OnMouseCaptureLost(const FCaptureLostEvent&)
@@ -526,10 +776,11 @@ inline FCursorReply SStory::OnCursorQuery(const FGeometry&,const FPointerEvent&)
 {
     if(auto P=Play.Pin())
     {
-        if(P->Drag!=EItem::None || P->DragMeal>=0 || P->Pad.IsSet())return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
+        if(P->Drag!=EItem::None || P->DragMeal>=0 || P->DragKit>=0 || P->Pad.IsSet())return FCursorReply::Cursor(EMouseCursor::GrabHandClosed);
         const auto Hit=P->At(P->Mouse);
         if(Hit.Act==EAct::Item || Hit.Act==EAct::Meal)return FCursorReply::Cursor(EMouseCursor::GrabHand);
         if((Hit.Act!=EAct::Nothing && Hit.Act!=EAct::Block) || P->OverPortal(P->Mouse) ||
+            (P->S.MayPass() && P->ThroughDoor(P->Mouse)) ||
             (P->S.Inn() && (P->Hero(P->Mouse)>=0 || P->Station(P->Mouse)>=0 || P->UnderDesk(P->Mouse)!=EPlace::None)) ||
             (!P->S.Inn() && CellAt(P->Plane(P->Mouse))>=0 && P->S.Beat!=EBeat::Book))
             return FCursorReply::Cursor(EMouseCursor::Hand);

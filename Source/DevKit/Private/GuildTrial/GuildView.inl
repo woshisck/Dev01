@@ -117,14 +117,21 @@ struct FPainter
         Btn(ECmd::Journal,TEXT("回看   F1"),1246,30,135,52,Paper);
         Btn(ECmd::Pause,TEXT("暂停   空格"),1393,30,161,52,Paper);
     }
-    void Chip(FVector2D At,const FString& Str,double W,uint32 Hue,ECmd Cmd=ECmd::None,bool Hot=false,double H=40)
+    void Face(int Role,double X,double Y,double D)
+    {
+        if(const FSlateBrush* Shot=P.Set.Faces.Get(P.Set.Figures[Role].Look))
+            FSlateDrawElement::MakeBox(Out,++Z,Area(X,Y,D,D),Shot,ESlateDrawEffect::None,FLinearColor::White);
+    }
+    void Chip(FVector2D At,const FString& Str,double W,uint32 Hue,ECmd Cmd=ECmd::None,bool Hot=false,double H=40,int Role=INDEX_NONE)
     {
         const double X=At.X-W*.5,Y=At.Y-H*.5;
         const bool Hover=AreaHit(Cmd,X-4,Y-5,W+8,H+10);
         const uint32 Edge=Hover?White:Hue;
         Box(X+2,Y+4,W,H,Deep,.52f,11);
         Tile(X,Y,W,H,Hot?Edge:Bg,Edge,11);
-        Mid(Str,X+8,At.Y-1,W-16,15,Hot?Deep:Edge);
+        const double Inset=Role!=INDEX_NONE?H-6.:0.;
+        if(Role!=INDEX_NONE)Face(Role,X+5,Y+4,H-8);
+        Mid(Str,X+8+Inset,At.Y-1,W-16-Inset,15,Hot?Deep:Edge);
     }
     void PointDown(FVector2D Pos,uint32 Hue)
     {
@@ -141,7 +148,7 @@ struct FPainter
     }
     void Card(const FString& Title,const FString& L1,const FString& L2,uint32 Color=Sun,double Width=805)
     {
-        Box(111,735,1378,145,0x080914,.6,21);
+        Box(111,735,1378,145,0x080914,.6f,21);
         Tile(109,728,1382,146,0x191926,Line,20,.99f);
         Box(109,759,5,81,Color,1,3);
         Label(Title,145,761,Width,21,Color,0,true);
@@ -180,7 +187,8 @@ struct FPainter
         const double L=Anchor.X-Wd*.5;
         Tile(L,Anchor.Y-25,Wd,49,Bg,Hue,10);
         const FString Name=FString(Who(H.Role))+(Trait.IsEmpty()?TEXT(""):TEXT("  ·  "))+Trait;
-        Label(Name,L+11,Anchor.Y-6,Wd-84,13.5,Hue,0,true);
+        Face(H.Role,L+6,Anchor.Y-21,29.);
+        Label(Name,L+39,Anchor.Y-6,Wd-112,13.5,Hue,0,true);
         Box(L+Wd-67,Anchor.Y-16,1,21,Line);
         Label(FString::Printf(TEXT("%d 血"),H.HP),L+Wd-62,Anchor.Y-6,52,14,White,2,true);
         Bar(L+11,Anchor.Y+11,Wd-22,double(H.HP)/H.MaxHP,Hue);
@@ -363,7 +371,7 @@ struct FPainter
             if (i==Local) Tag+=TEXT("  ·  点单");
             else if (i==Knight) Tag+=Guest.Spoke?TEXT("  ·  记得火房"):TEXT("  ·  复活");
             else Tag+=Guest.Spoke?TEXT("  ·  畏毒"):TEXT("  ·  搭话");
-            Chip(Feet+FVector2D(0,44),Tag,214,Hue,Cmd,Chosen || (S.Talking<0 && i==Local));
+            Chip(Feet+FVector2D(0,44),Tag,214,Hue,Cmd,Chosen || (S.Talking<0 && i==Local),40,i);
             if (!Chosen && S.Talking<0)PointDown(Feet+FVector2D(0,-154),Hue);
         }
         if (S.LocalTime-S.Paid<3.4f)

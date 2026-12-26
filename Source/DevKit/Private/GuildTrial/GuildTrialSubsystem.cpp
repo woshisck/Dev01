@@ -78,8 +78,6 @@ void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
     if (auto* Harbor=InWorld.GetSubsystem<UYogHarborSubsystem>())
         Harbor->SetTickableTickType(ETickableTickType::Never);
     const TCHAR* Args=FCommandLine::Get();
-    if (!FParse::Param(Args,TEXT("GuildTrial")) || FParse::Param(Args,TEXT("GuildFlow01")) ||
-        FParse::Param(Args,TEXT("GuildFusion")))
     {
         // The old combat vision plugin creates a radial post-process on its first tick.
         // Suppress it only in this story world, including PIE. Keep editor previews and
@@ -102,6 +100,10 @@ void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
             Style->Style.bEnabled=false;
             Style->RegisterComponent();
         }
+    }
+    if (!FParse::Param(Args,TEXT("GuildTrial")) || FParse::Param(Args,TEXT("GuildFlow01")) ||
+        FParse::Param(Args,TEXT("GuildFusion")))
+    {
         Story=MakeShared<GuildFlow01::FGame>();
         UE_LOG(LogGuildTrial,Display,TEXT("GameFlow01 active on %s"),*InWorld.GetMapName());
         return;

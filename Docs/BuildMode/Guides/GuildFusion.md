@@ -6,7 +6,7 @@
 
 在已经编译过合并版的 Dev01 中双击工程根目录的 `PlayGuildFusion.bat`。用「开始序章」体验完整教程。用「直接接手酒馆」从教学战之后的第一天开始，初始房间、精粹和旧装备都已备好。
 
-原版 01 仍从 [PlayGameFlow01.bat](../../../PlayGameFlow01.bat) 进入，两个入口各自保留操作和存档。合并版需要完整同步这一版 Dev01 以及 UGS 预编译编辑器包。只拉启动脚本或只拿到原版 01 的包都无法加载合并版。
+[PlayGameFlow01.bat](../../../PlayGameFlow01.bat) 与本入口默认共用 GuildFusion 的存档目录。无模式参数播放 TideLane 时也进入主线。Flow A、B、C 和原版 01 仅供独立验证，使用原来的存档目录。
 
 在工程根目录执行 `.\PlayGuildFusion.bat -CheckOnly` 可以先检查 15 张序章和地宫插画、4 张酒馆图集、地图和游戏模块。试玩优先使用本工程已匹配的模块，其次使用标记指向本工程的合并版独立构建。启动时会应用本机试玩的光照设置，只对本次进程生效。开发时需要直接传递玩法参数，也可以在已编译合并版模块的工程执行下面的 PowerShell 命令。
 
@@ -14,12 +14,20 @@
 & .\Engine\Binaries\Win64\UnrealEditor.exe "$PWD\DevKit.uproject" /Game/Building/TideLane -game -GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait -windowed -ResX=1600 -ResY=900 -NoLiveCoding -NoScreenMessages -NoDebugExecBindings -HarborPlayer "-UserDir=$env:LOCALAPPDATA\YogProject\GuildFusion\Player"
 ```
 
-GitHub 镜像包含受管的源码和文档，根目录的 `.bat`、`Scripts/GuildTrial/CheckFusion.py`、地图和插画保留在 P4。只有 GitHub 源码时，先补齐与当前版本匹配的 P4 资产、插件和引擎，编译 `DevKitEditor` 后再用上面的命令运行。直接在编辑器中播放 `TideLane` 会进入原版 01。要看合并后的酒馆与地宫，请用合并版入口。
+本机入口和素材需要配套模块。夜鸦酒馆、霜门棋盘与房间近景均在 TideLane 运行时搭建。角色使用 [RavenActors](../../../Content/Building/HarborKit/RavenActors) 里的骨骼网格和动画。追加 `-NaturalCast` 可关闭角色绘制光照，保留场景灯光以便对照。
+
+### 角色实机检查
+
+在开发版中运行 `PlayGuildFusion.bat -Guild01QA=NightRavenCast` 可通过标题页进入酒馆并拍摄柜台、六组角色近景。可用环境变量 `GUILDFUSION_USER` 指定单独的测试目录。截图位于该目录的 `Saved/Flow01QA/NightRavenCast`。近景会暂时隐藏楼梯、顾客和界面，普通玩游戏不走这段逻辑。
+
+常规流程按来客身份分配外观，同一名顾客夜袭时沿用白天的模型。当前希露暂用学院星术师，莱恩暂用农家新兵。满座预览轮换使用勇者和村民外观。其余备选角色可在近景检查中查看。
+
+[角色制作与回读](../../../Scripts/GuildTrial/Actors/RUN.md) 记录了 18 套人形的动作、头像、史莱姆和 14B 夜玫瑰的制作方法。伏击沿用小恶魔的卡牌、伤害和战利品。跨流程模型分配和回放见[游戏模型接入指南](FlowArt.md)。
 
 | 版本 | 本机脚本 | 地图后的模式参数 |
 | --- | --- | --- |
 | 合并版 | PlayGuildFusion.bat | `-GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait` |
-| 原版 01 | PlayGameFlow01.bat | `-GuildTrial -GuildFlow01` |
+| 原版 01 回归 | PlayGameFlow01.bat -Guild01Original | `-GuildTrial -GuildFlow01 -Guild01Original` |
 | A | PlayGuildTrial.bat | `-GuildTrial` |
 | B | PlayFlowB.bat | `-InnBTutorial` |
 | C | PlayFlowC.bat | `-InnCTutorial` |

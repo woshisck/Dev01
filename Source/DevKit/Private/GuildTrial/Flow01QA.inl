@@ -38,7 +38,7 @@
             K,Type,FPlatformTime::Cycles64()));
     }
     void Tap(FKey K){ToLift=K;KeyEvent(K,IE_Pressed);++KeysSent;Next=Elapsed+.29;}
-    bool Pointer(V2 Pos,bool Right=false,bool HoverOnly=false,const V2* Release=nullptr)
+    bool Pointer(V2 Pos,bool Right=false,bool HoverOnly=false,const V2* Release=nullptr,bool Double=false,float Wheel=0.f)
     {
         auto& Slate=FSlateApplication::Get();
         FWidgetPath Path;
@@ -55,9 +55,13 @@
         const TSet<FKey> Pressed={K},Empty;
         const auto Index=FSlateApplication::CursorPointerIndex;
         Slate.RoutePointerMoveEvent(Route,FPointerEvent(Index,Start,Start-FVector2f(2,0),Empty,EKeys::Invalid,0,FModifierKeysState()),false);
-        if(!HoverOnly)
+        if(Wheel!=0.f)
+            Slate.RouteMouseWheelOrGestureEvent(Route,FPointerEvent(Index,Start,Start,Empty,EKeys::Invalid,Wheel,FModifierKeysState()));
+        else if(!HoverOnly)
         {
-            Slate.RoutePointerDownEvent(Route,FPointerEvent(Index,Start,Start,Pressed,K,0,FModifierKeysState()));
+            const FPointerEvent Down(Index,Start,Start,Pressed,K,0,FModifierKeysState());
+            if(Double)Slate.RoutePointerDoubleClickEvent(Route,Down);
+            else Slate.RoutePointerDownEvent(Route,Down);
             if(Release)
             {
                 Slate.RoutePointerMoveEvent(Route,FPointerEvent(Index,Dest,Start,Pressed,EKeys::Invalid,0,FModifierKeysState()),false);
@@ -84,6 +88,10 @@
             }
             if(Which==EAct::Guild && S.Panel() && Param>=int(EDeal::Order) && Param<=int(EDeal::Palace))
                 Click(EAct::Guild,int(EDeal::Close));
+            else if(Which==EAct::Guild && S.Trading() && S.MayPass() &&
+                ((Param>=int(EDeal::Order) && Param<=int(EDeal::Dealer) && Downstairs(ShopPlace(EDeal(Param)))!=S.Backstage) ||
+                (S.Backstage && (Param==int(EDeal::Stock) || Param==int(EDeal::OpenCastle) || Param==int(EDeal::FinishDay)))))
+                Click(EAct::Passage);
             return false;
         }
         for(auto Hit:Hits)
@@ -244,13 +252,15 @@
             break;
         case Step::ToInn:
             if(!Require(S.Data.Gold==20 && S.Data.HP==50 && S.Have(It::Sword) && S.Data.Souls==1,TEXT("loot or recovery")))return;
-            if(!Shot(TEXT("16-seal")))Pointer(Screen(HallSeal,10));
+            if(!Shot(TEXT("16-seal")))Pointer(Screen(Set.PortalSite(),13));
             break;
         case Step::Crossing: Shot(TEXT("17-map"));break;
         case Step::Ale:case Step::Bread:case Step::Baby:
         {
             const int I=S.NeededStation();
             if(I==0 && Shot(TEXT("18-inn")))return;
+            if(Fusion() && S.OnStairs())return;
+            if(Fusion() && !S.Backstage){Click(EAct::Passage);return;}
             if(!S.Near(I))
             {
                 if(S.Way.IsEmpty())
@@ -264,7 +274,7 @@
             break;
         }
         case Step::Mix:
-            if(!Shot(TEXT("20-mix")))Mix();break;
+            if(!S.OnStairs() && !Shot(TEXT("20-mix")))Mix();break;
         case Step::ServeA:
             if(!Require(S.Have(It::Stretch) && !S.Have(It::Bread) && !S.Have(It::Baby),TEXT("mixing quantities")))return;
             if(S.Age<1.8)return;
@@ -415,11 +425,20 @@
         default:End(false,TEXT("unexpected free-play phase"));break;
         }
     }
+    #include "GuildTrial/RavenPlayback.inl"
+    #include "GuildTrial/CastQA.inl"
     #include "GuildTrial/FusionQA.inl"
+    #include "GuildTrial/FrostgateQA.inl"
+    #include "GuildTrial/FrostgateVisit.inl"
+    #include "GuildTrial/FrostgateNightQA.inl"
     void Replay(double Dt)
     {
         Elapsed+=Dt;
+        if(Case==TEXT("RavenGel") || Case==TEXT("RavenNest") || Case==TEXT("RavenGuard")){RecordGel();return;}
+        if(Case==TEXT("InnTour")){Walkthrough();return;}
+        if(Case==TEXT("FrostgateTour")){FrostTour();return;}
         if(ToLift.IsValid()){KeyEvent(ToLift,IE_Released);ToLift=FKey();}
+        if(Case==TEXT("WorkshopTour")){TourWorkrooms();return;}
         if(Elapsed<1.7 || Elapsed<Next || FScreenshotRequest::IsScreenshotRequested())return;
         if(Stop){FPlatformMisc::RequestExit(false);return;}
         if(StepMark!=int(S.Beat) || PhaseMark!=Phase)
@@ -432,5 +451,18 @@
                 S.Position.X,S.Position.Y,S.Way.Num(),S.Profile,S.Focus,S.Speed,int(At(Mouse).Act)));return;
         }
         Next=Elapsed+.09;
-        if(Fusion())FusionTest();else RunStory();
+        if(Lesson)
+        {
+            const FString Tag=FString::Printf(TEXT("guide-%d"),Lesson);
+            if(Shot(*Tag))return;
+            if(Case==TEXT("Counter") && Lesson==5)Tap(EKeys::Enter);
+            else Click(EAct::Lesson,0);
+            return;
+        }
+        if(Case==TEXT("RavenPortraits") || Case==TEXT("RavenGelPortrait") || Case==TEXT("RavenRosePortrait"))Photograph();
+        else if(Case==TEXT("NightRavenCast"))CheckCast();
+        else if(Case==TEXT("Frostgate"))FrostTest();
+        else if(Case==TEXT("FrostgateAssembly"))VisitFort();
+        else if(Case==TEXT("FrostgateNight") || Case==TEXT("FrostgateResume"))FrostNight();
+        else if(Fusion())FusionTest();else RunStory();
     }

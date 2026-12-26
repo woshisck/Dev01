@@ -43,8 +43,20 @@ struct FDraw
     {
         Box(-Origin.X/Scale-2,-Origin.Y/Scale-2,G.GetLocalSize().X/Scale+4,G.GetLocalSize().Y/Scale+4,Color,Opacity);
     }
+    bool Portrait(int Id,double X,double Y,double W,double H,double Opacity=1.)
+    {
+        if(Id<0 || Id>FGame::GelPortrait || !P.Portraits[Id].GetResourceObject())return false;
+        const double D=FMath::Min(W,H);
+        X+=(W-D)*.5;Y+=(H-D)*.5;
+        Box(X,Y,D,D,0xd6af72,Opacity,.5*D);
+        FSlateDrawElement::MakeBox(Out,++Layer,Rect(X+1.4,Y+1.4,D-2.8,D-2.8),&P.Portraits[Id],
+            ESlateDrawEffect::None,Tint(0xffffff,Opacity));
+        return true;
+    }
     void Pic(int Index,double X,double Y,double W,double H,double Opacity=1.,uint32 Shade=0xffffff)
     {
+        if((Index==int(It::Slime) || Index==int(It::Baby) || Index==Blob) &&
+            Portrait(FGame::GelPortrait,X,Y,W,H,Opacity))return;
         const auto& Art=P.Artbook.Icons[Index];
         if(!Art.GetResourceObject())return;
         FSlateDrawElement::MakeBox(Out,++Layer,Rect(X,Y,W,H),&Art,ESlateDrawEffect::None,Tint(Shade,Opacity));
@@ -79,34 +91,7 @@ struct FDraw
         FSlateDrawElement::MakeLines(Out,++Layer,G.ToPaintGeometry(),MoveTemp(Data),ESlateDrawEffect::None,
             Tint(Color,Opacity),true,Weight*Scale);
     }
-    void Line(double X,double Y,double W,uint32 Color=Bronze)
-    {
-        Box(X,Y,W,1.2,Color,.72);
-        Box(X+W/2.-2,Y-1.8,5,5,Color,.9,3);
-    }
-    void Frame(double X,double Y,double W,double H,uint32 Fill=Bark,uint32 Edge=Bronze,double Radius=8,double Opacity=.97)
-    {
-        Box(X-2,Y+3,W+4,H+2,Shadow,.52,Radius+2);
-        Box(X,Y,W,H,Edge,Opacity,Radius);
-        Box(X+1.5,Y+1.5,W-3,H-3,Fill,Opacity,Radius-1.5);
-    }
-    void Sheet(double X,double Y,double W,double H)
-    {
-        Box(X-6,Y-5,W+12,H+17,Shadow,.68,20);
-        Frame(X,Y,W,H,Sand,Umber,15,1);
-        Pic(Parchment,X+6,Y+6,W-12,H-12,.57);
-        for(double U:{-1.,1.})for(double V:{-1.,1.})
-        {
-            const double L=X+(U==1?12:W-12),T=Y+(V==1?12:H-12);
-            Path({{L,T+V*23},{L,T},{L+U*23,T}},Umber,1.4);
-            Path({{L-U*3,T+V*11},{L+U*11,T+V*11},{L+U*11,T-V*3}},Umber,1.1);
-        }
-    }
-    void Halo(double X,double Y,double W,double H,uint32 Color)
-    {
-        for(int I=4;I>0;--I)
-            Box(X-I*2.,Y-I*2.,W+I*4.,H+I*4.,Color,(.10+.11*Wave)/I,9.+I);
-    }
+    #include "GuildTrial/NightHUD.inl"
     bool Hit(E Act,double X,double Y,double W,double H,int Param=-1)
     {
         if(Act==E::Nothing)return false;
@@ -117,17 +102,14 @@ struct FDraw
              bool Enabled=true,int Param=-1,double Size=17)
     {
         const bool Hot=Hit(Enabled?Act:E::Block,X,Y,W,H,Param) && Enabled;
-        if(Lead && Enabled)Halo(X,Y,W,H,Sun);
-        const uint32 Border=!Enabled?0x65564b:Hot?Light:Lead?Sun:Bronze;
-        const uint32 Fill=!Enabled?0x2c2527:Lead?(Hot?0xffe4a0:0xf0b95b):Hot?0x65462d:Chestnut;
-        Frame(X,Y,W,H,Fill,Border,8,1);
-        Box(X+7,Y+3,W-14,1.25,Lead?Light:Bronze,.62);
-        Box(X+7,Y+H-5,W-14,2,Shadow,.29);
-        Text(Name,X+7,Y+H*.5-1,W-14,Size,!Enabled?0x968981:Lead?Ink:Ivory,1,true);
+        KeyFace(X,Y,W,H,Lead,Hot,Enabled);
+        const double Inset=Lead && Enabled && W>=138?21:7;
+        Text(Name,X+Inset,Y+H*.5-1,W-Inset*2,Size,!Enabled?0xb4b3be:Lead?Ink:Ivory,1,true);
     }
     #include "GuildTrial/FusionUI.inl"
     #include "GuildTrial/FusionShopUI.inl"
     #include "GuildTrial/FusionBookUI.inl"
+    #include "GuildTrial/FrostgateUI.inl"
     void Title()
     {
         Veil(0x100e12,1);
@@ -185,6 +167,8 @@ struct FDraw
     FString Guide()const
     {
         if(S.Live && !S.Testing)return BusinessGuide();
+        if(Fusion() && S.Inn() && S.OnStairs())return S.Backstage?TEXT("穿过吧台后门，沿红毯下楼。"):TEXT("带上货物，沿楼梯回到吧台。");
+        if(Fusion() && S.Inn() && !S.Backstage && S.NeededStation()>=0)return TEXT("点吧台后面的钥匙门，或按 B 下楼取货。");
         switch(S.Beat)
         {
         case Step::Repair:return S.Focus==OldTrap?TEXT("点击「修复 10G」打通通往王座的路。   右键取消选中"):TEXT("你需要花费金币来修复破损房间。点击金色边框内的废墟。");
@@ -193,7 +177,7 @@ struct FDraw
         case Step::LayTrap:return TEXT("按住鼠标左键，把喷火陷阱拖到新修复的空房间，松开左键。");
         case Step::Warning:return TEXT("点击任意房间查看详情，准备好后点击「准备接敌」。");
         case Step::Arrive:return TEXT("两名勇者正在穿过大门。");
-        case Step::Pause:return TEXT("点击右上角「暂停」，再把鼠标悬停在勇者身上查看信息。");
+        case Step::Pause:return TEXT("点击右下角「暂停」，再把鼠标悬停在勇者身上查看信息。");
         case Step::Inspect:return S.Seen?TEXT("移开鼠标，收起勇者的属性。"):TEXT("时间已暂停。请把鼠标移到入口处任意一名勇者身上。");
         case Step::Play:return TEXT("点击「播放」按钮恢复时间流速。");
         case Step::Ready:return TEXT("勇者正在入口等候。点击「进入战斗」，他们会自动前进。");
@@ -213,7 +197,7 @@ struct FDraw
         case Step::ServeA:return TEXT("把麦酒拖给吧台前的盔甲战士。");
         case Step::ServeC:return TEXT("把紫色边框的拉丝面包拖给法师。");
         case Step::Memory:return TEXT("战士记住了什么？点击他头上闪烁的紫色气泡。");
-        case Step::ToCastle:return TEXT("准备好后点击后厨法阵，回到城堡迎接下一波讨伐。");
+        case Step::ToCastle:return TEXT("准备好后点击发光的法阵，回到城堡迎接下一波讨伐。");
         case Step::Return:return TEXT("盔甲战士和法师来到了城门前。");
         case Step::Build:return TEXT("他记得上次的陷阱。点击「建造模式」，给他换个惊喜。");
         case Step::Recover:return S.Focus==OldTrap?TEXT("点击「收回 20G」，把喷火陷阱放回物品栏。"):TEXT("点击原来的喷火陷阱房，并将陷阱收回。");
@@ -228,7 +212,7 @@ struct FDraw
         case Step::Free:return S.Building?TEXT("点击桌子或吧台收回，再把家具拖回亮起的固定位置。"):
             (S.Age<8.?TEXT("点击游商出售战利品，或在后厨继续备货。法阵随时可以使用。"):TEXT(""));
         case Step::Castle:return TEXT("点击沙盒模式自由布防，或使用王座厅的法阵返回酒馆。");
-        case Step::Sandbox:return TEXT("点击房间修复或收回，拖放道具布防。退出沙盒将恢复原有布置。");
+        case Step::Sandbox:return TEXT("每间可布置一个陷阱和一只怪物。拖入道具，或选中房间分别收回。双击查看房间。");
         case Step::March:
             if(S.Speed==0)return TEXT("已暂停。悬停查看勇者，点击播放继续。");
             if(S.Clash==OldTrap && S.Second && !S.Testing)return TEXT("史莱姆优先攻击金属护甲，对战士造成双倍伤害。");
@@ -238,65 +222,7 @@ struct FDraw
         default:return TEXT("");
         }
     }
-    void Top()
-    {
-        const bool Town=S.Inn();
-        const TCHAR* StepName=(S.Beat==Step::Gather || S.Beat==Step::Rest)?TEXT("战后休整"):
-            S.Endless?S.Testing?TEXT("沙盒模式"):TEXT("测试流程结束"):Town?TEXT("酒馆初遇"):
-            S.Second?TEXT("再度来袭"):S.Beat<Step::Arrive?TEXT("首次布防"):TEXT("初次遇袭");
-        Frame(20,19,289,56,Dark,Bronze,9);
-        Text(Town?TEXT("村庄酒馆"):TEXT("魔王城"),33,46,98,18,Pale,1,true);
-        Box(141,32,1,30,Umber);
-        Text(S.Live && !S.Testing?FString::Printf(TEXT("第 %d 天 · %s"),S.Pub.Day,S.Pub.Occasion(S.Pub.Day)):FString(StepName),151,46,148,16,S.Testing?Lilac:Ivory);
-        Text(TEXT("WASD 移动   Q / E 旋转   滚轮缩放"),20,94,289,13,Tawny,1,false,1,true);
-        if(P.Pan.SizeSquared()>2. || FMath::Abs(P.Yaw)>.1 || FMath::Abs(P.Zoom-1.)>.01)
-            Btn(E::Home,TEXT("复位镜头   Home"),62,116,192,37,false,true,-1,14);
-        const double W=S.Endless?339:S.HasChest?226:120;
-        Frame(1518-W,19,W,55,Dark,Bronze,8);
-        const double X=1532-W;
-        Box(X+1,35,23,23,Sun,1,14);Box(X+5,39,15,15,Copper,1,12);
-        Text(TEXT("G"),X,46,25,12,Light,1,true);
-        Text(S.Testing?TEXT("无限"):FString::FromInt(S.Data.Gold),X+33,45,55,18,Sun,0,true);
-        if(S.HasChest)
-        {
-            Box(X+89,33,1,27,Umber);
-            Text(Fusion()?TEXT("精粹"):TEXT("魂魄"),X+101,45,54,15,Lilac);
-            Text(FString::FromInt(S.Data.Souls),X+162,45,35,18,Lilac,0,true);
-        }
-        if(S.Endless)
-        {
-            Box(X+196,33,1,27,Umber);
-            Text(TEXT("威胁"),X+206,45,53,15,Red);
-            Text(FString::FromInt(S.Data.Threat),X+265,45,43,18,Red,0,true);
-        }
-        Btn(E::Menu,TEXT("菜单"),1526,19,58,55,false,true,-1,14);
-        if(Fusion() && (S.Timed() || S.CanTime()))RateControls();
-        else if(S.Timed())
-        {
-            const E Acts[]={E::Pause,E::Normal,E::Fast};
-            const TCHAR* Labels[]={TEXT("暂停"),TEXT("播放"),TEXT("倍速 ×2")};
-            for(int J=0;J<3;++J)
-            {
-                const bool Lead=(S.Beat==Step::Pause && J==0) || (S.Beat==Step::Play && J==1);
-                Btn(Acts[J],Labels[J],1293+J*96,89,89,43,Lead,Lead || S.CanTime(),-1,15);
-                if(S.Speed==J)Box(1310+J*96,136,55,3,Sun,1,1);
-            }
-        }
-        const auto Tip=Guide();
-        if(!Tip.IsEmpty())
-        {
-            const double Width=FMath::Clamp(Tip.Len()*22.+74.,366.,S.Endless?775.:856.);
-            const double Left=S.Endless?739.-Width/2.:800.-Width/2.;
-            Frame(Left,20,Width,55,0x271c1a,0xb88c5c,7);
-            Text(Tip,Left+19,46,Width-38,17.5,S.Beat==Step::Ash?Sun:Ivory);
-        }
-        if(S.Beat==Step::Warning)
-        {
-            const double Fade=.52+.48*FMath::Cos(PI*S.Age/3.);
-            Box(539,248,522,63,Shadow,Fade*.84,14);
-            Text(TEXT("小股勇者即将抵达！"),542,278,516,29,Pale,1,true,Fade,true);
-        }
-    }
+    #include "GuildTrial/FolioUI.inl"
     #include "GuildTrial/Flow01Labels.inl"
     #include "GuildTrial/Flow01Bag.inl"
     void BattleEnd()
@@ -305,6 +231,18 @@ struct FDraw
         if(S.Beat==Step::TestEnd)
         {
             Sheet(515,241,570,418);
+            if(S.TrialRoom>=0)
+            {
+                const int Across=3-S.Result.Kills-S.Result.Escaped;
+                Text(FString::Printf(TEXT("本房试战  ·  %s"),RoomName(S.Data.Rooms[S.TrialRoom])),541,310,518,23,Ink,1,true);
+                Line(558,358,484);
+                Text(FString::Printf(TEXT("击败 %d 人     撤退 %d 人     通过 %d 人"),S.Result.Kills,S.Result.Escaped,Across),540,405,520,18,Ink);
+                Text(TEXT("只测试所选房间，其他房间不参与。"),540,471,520,17,Umber);
+                Text(TEXT("布置与生命值已恢复，库存未消耗。"),540,508,520,16,Umber);
+                Btn(E::Done,TEXT("返回总览"),560,561,223,58);
+                Btn(E::Done,TEXT("调整本房"),817,561,223,58,true,true,S.TrialRoom);
+                return;
+            }
             Text(S.Result.Won?TEXT("测试结束 · 成功守住王座"):TEXT("测试结束 · 王座失守"),541,310,518,23,Ink,1,true);
             Line(558,358,484);
             Text(FString::Printf(TEXT("击败 %d 人     逃脱 %d 人     致盲格挡 %d 次"),S.Result.Kills,S.Result.Escaped,S.Result.Blocks),540,405,520,17,Ink);
@@ -410,15 +348,61 @@ struct FDraw
     int Paint()
     {
         P.Hits.Reset();
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+        if(P.FittingPage>=0)return Layer;
+#endif
+        if(P.Set.GelPlay.Active())
+        {
+            const auto& View=P.Set.GelPlay;
+            if(View.HUD)
+            {
+                if(View.WindUp || View.Jumping)
+                {
+                    // Project both arcs onto the floor. The peach arc shows
+                    // the loaded fraction even when the camera is zoomed.
+                    for(int Pass=0;Pass<2;++Pass)
+                    {
+                        TArray<V2> Arc;
+                        const double Fraction=Pass==0 || View.Jumping?1.:View.Charge;
+                        for(int K=0;K<=48;++K)
+                        {
+                            const double Angle=360.*Fraction*K/48.;
+                            Arc.Add(P.Screen(View.Goal+V2(0.,-29.).GetRotated(Angle),3.));
+                        }
+                        Path(MoveTemp(Arc),Pass?0xffdfa4:0x251f35,Pass?3.:6.,Pass?.96:.73);
+                    }
+                    const V2 At=P.Screen(View.Goal,3.);
+                    Box(At.X-3,At.Y-3,6,6,0xffdfa4,.96,3);
+                }
+                Box(32,31,236,54,0x161723,.91,13);
+                Box(46,48,20,20,View.WindUp || View.Jumping?0xe098ff:View.Food?0x6df7ed:0x9be790,1.,10);
+                Text(TEXT("翠玉史莱姆"),77,58,117,15,0xffedc7,0,true);
+                Text(View.Label(),186,58,69,14,0xe5e3fb,1,true);
+                Box(230,810,1140,60,0x161723,.91,15);
+                Text(TEXT("左键  滑行       右键  投喂       按住空格蓄力，松开扑向鼠标       P  暂停       H  隐藏提示       Esc  返回房间"),
+                     245,840,1110,16,0xffefd3,1,true);
+            }
+            return Layer;
+        }
+        if(S.RoomView>=0){ChamberHUD();return Layer;}
+        if(S.Fitting && S.Trading()){WorkshopHUD();Overlay();LessonPage();return Layer;}
         if(S.Beat==Step::Book || S.Beat==Step::Crossing)Title();
         else
         {
-            Labels();Top();
-            if(!S.Live || S.Testing || S.Planning() || S.Building)Ribbon();
-            Actions();Message();LootTrails();
-            if(S.Live && !S.Testing)TradePanel();
+            // Fade only the edges, behind projected labels and all hit targets.
+            const double ExtraY=Origin.Y/Scale, ExtraX=Origin.X/Scale;
+            Wash(-ExtraX,769,1600+2*ExtraX,131+ExtraY,Shadow,Shadow,0,0,.77);
+            if(!P.WatchingNest)Labels();
+            if(CastlePractice())FortDesk();else Treasury();
+            Dock();
+            if(!S.Live || S.Testing || S.Planning() || (S.Building && !S.FullHouse()))Ribbon();
+            Actions();
+            if(!CastlePractice())LowerGuide();
+            Message();LootTrails();
+            if(S.Live && !S.Testing){TradePanel();CellarNotes();}
         }
         Overlay();
+        LessonPage();
         return Layer;
     }
 };
