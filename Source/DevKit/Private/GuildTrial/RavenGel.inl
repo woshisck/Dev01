@@ -13,7 +13,9 @@ void NewGuardian(FTile& T,double Size,bool Cellar=false)
 void GuardianBeat(FTile& T,int I,const FRun& S)
 {
     if(GelPlay.Room==I)return;
-    const bool Engage=S.Combat() && S.Clash==I;
+    const bool Waves=!S.Invaders.IsEmpty();
+    const int Choice=Waves?S.WaveTarget(I):INDEX_NONE;
+    const bool Engage=S.Combat() && (Waves?Choice!=INDEX_NONE:S.Clash==I);
     const bool Active=S.Combat() && S.Bounce[I]>0.;
     V2 Dir=V2(0.,1.).GetRotated(23.);
     // Keep the aim that actually landed the hit, including the lethal hit.
@@ -21,20 +23,21 @@ void GuardianBeat(FTile& T,int I,const FRun& S)
     if(Active && T.Gel.HasPose)Dir=V2(0.,1.).GetRotated(T.Gel.Heading);
     else if(Engage)
     {
-        for(const auto& H:S.Heroes)if(H.Forward())
+        const FHero* Target=Waves?&S.Invaders[Choice].H:nullptr;
+        if(!Waves)for(const auto& H:S.Heroes)if(H.Forward()){Target=&H;break;}
+        if(Target)
         {
-            const V2 Gap=Plan(H.At-Cell(I))-Vault::Guard();
+            const V2 Gap=Plan(Target->At-Cell(I))-Vault::Guard();
             Dir=Gap.GetSafeNormal();
             // Allow for the projected nose, the armour and the extra WPO stretch.
             T.Gel.Reach=FMath::Clamp(Gap.Size()-117.,16.,52.);
-            break;
         }
     }
     const double Aim=FRun::Angle(Dir)-90.;
     // Before the next hit, build tension on the actual defender cooldown.
     // On hit, follow the same .42s timer that was armed by Fight. Motion of
     // the actor only supplies the trajectory, never the deformation.
-    const double Hold=Engage?FGelResponse::Smooth(.46,.88,S.DefenderClock):0.;
+    const double Hold=Engage?FGelResponse::Smooth(.46,.88,Waves?S.GuardClock[I]:S.DefenderClock):0.;
     const double Attack=Active?1.-FMath::Clamp(S.Bounce[I]/.42,0.,1.):1.;
     const double Flight=Active?FMath::Sin(PI*FMath::Pow(Attack,.72)):0.;
     const double Land=Active?FGelResponse::Smooth(.44,.72,Attack)*(1.-FGelResponse::Smooth(.75,.98,Attack)):0.;
@@ -72,7 +75,7 @@ void CareForGel(const FRun& S)
     PreviousLevel=Pub.SlimeLevel;CollectedOnce=Pub.EarnedGoo;
     const bool Luring=S.Trading() && S.Desk==EPlace::Nest && S.Job>=0 &&
         S.Job<int(UE_ARRAY_COUNT(MenuBook)) && MenuBook[S.Job].Output==InnB::Slime && S.WorkLeft>0.;
-    const double Done=Luring?1.-S.WorkLeft/FMath::Max(.01,S.WorkDuration):0.;
+    const double Done=S.Chapter()?S.BatchProgress(2):Luring?1.-S.WorkLeft/FMath::Max(.01,S.WorkDuration):0.;
     for(int I=0;I<3;++I)
     {
         auto& T=Nursery[I];

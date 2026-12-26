@@ -84,24 +84,25 @@
             R.Mixed()?TEXT("喷火陷阱先触发，大史莱姆再迎战。"):R.Fire()?TEXT("首次进入时受到 10 点火焰伤害。"):
             R.Slime()?TEXT("优先攻击金属护甲，伤害翻倍。"):R==ERoom::Treasure?TEXT("首名取宝的勇者会带宝撤退。"):TEXT("勇者可以从相邻的门口通过。");
         Text(Info,X+20,Y+86,291,15,Ink);
-        Text(R.Slime()?FString::Printf(TEXT("生命 %d / 40     攻击 %d     每秒 1 次"),S.Monster[I],S.SlimePower()):
+        Text(R.Slime()?FString::Printf(TEXT("生命 %g / 40     攻击 %d     每秒 1 次"),S.Monster[I],S.SlimePower()):
             R==ERoom::Throne?FString::Printf(TEXT("魔王生命 %d / 50     攻击 5"),S.Data.HP):
-            FString(P.Set.OldGallery?TEXT("房间大小     4 米 × 4 米"):TEXT("内室    8.25 米 × 4.25 米")),X+19,Y+119,293,14,Umber);
+            FString(P.Set.OldGallery || S.Chapter()?TEXT("房间大小     4 米 × 4 米"):TEXT("内室    8.25 米 × 4.25 米")),X+19,Y+119,293,14,Umber);
         Text(TEXT("右键收起"),X+32,Y+155,267,13,Umber);
     }
-    void HeroStats(int Who,bool Pinned=false)
+    void HeroStats(int Who,bool Pinned=false,const FRun::FScout* Scout=nullptr)
     {
         if(Who<0 || Who>Host)return;
         const bool IsC=Who==C,IsHero=Who<3;
+        const FHero* Person=Scout?&Scout->H:IsHero?&S.Heroes[Who]:nullptr;
         const bool Anchor=Who==A && S.Data.Anchor && !S.Testing && !S.Live;
         const bool FromShop=IsHero && S.RaidActive() && S.RaidGuest[Who].Slot>=0;
-        const double W=309,H=FromShop?355:Anchor?318:276;
-        const V2 Target=IsHero?P.Screen(S.Heroes[Who].At,110):P.Screen(Who==King?V2(663,-27):S.Position);
+        const double W=309,H=FromShop?355:Anchor || Scout?318:276;
+        const V2 Target=Person?P.Screen(Person->At,110):P.Screen(Who==King?V2(663,-27):S.Position);
         const double X=Target.X>800?22.:1269.;
-        const double Y=Pinned?181.:FMath::Clamp(Target.Y-H*.29,128.,727.-H);
+        const double Y=Pinned?181.:FMath::Clamp(Target.Y-H*.29,Scout?176.:128.,727.-H);
         Sheet(X,Y,W,H);
         if(Pinned)Hit(E::Block,X,Y,W,H);
-        const int Look=IsHero?P.Set.Figures[Who].Look:Who==King?P.Set.King.Look:P.Set.Player.Look;
+        const int Look=IsHero?P.Set.Figures[Who].Look:Who==King?(S.Data.Disguised?FGame::GelPortrait:P.Set.King.Look):P.Set.Player.Look;
         if(FromShop)Badge(InnB::VisitorFace+S.RaidGuest[Who].Role,X+20,Y+18,72,72);
         else if(!P.Set.StoryCast || !Portrait(Look,X+20,Y+18,72,72))
         {
@@ -120,8 +121,10 @@
         }
         else
         {
-            Text(HeroName(Who),X+101,Y+38,180,20,Ink,0,true);
-            Text(IsHero?FString::Printf(TEXT("勇者 %c"),TCHAR('A'+Who)):TEXT("你的分身"),X+103,Y+68,169,14,Umber,0);
+            Text(S.TableGuest(Who)?(Who==A?TEXT("米娅"):TEXT("面包师")):HeroName(Who),X+101,Y+38,180,20,Ink,0,true);
+            const FString Description=Scout?FString::Printf(TEXT("第 %d 队    %c%d"),Scout->Team+1,TCHAR('A'+Who),Scout->Team+1):
+                S.TableGuest(Who)?TEXT("酒馆客人"):IsHero?FString::Printf(TEXT("勇者 %c"),TCHAR('A'+Who)):TEXT("你的分身");
+            Text(Description,X+103,Y+68,169,14,Umber,0);
         }
         Line(X+20,Y+99,W-40);
         auto Row=[&](int Idx,const FString& Name,const FString& Value)
@@ -130,9 +133,9 @@
             Text(Name,X+27,L,100,15,Umber,0);
             Text(Value,X+119,L,159,16,Ink,2,true);
         };
-        Row(0,TEXT("生命值"),FString::Printf(TEXT("%d / %d"),IsHero?S.Heroes[Who].HP:S.Data.HP,S.FullLife(Who)));
-        Row(1,TEXT("理智值"),IsC?FString::FromInt(S.Heroes[C].Sanity):TEXT("—"));
-        Row(2,TEXT("攻击力"),FString::FromInt(S.Power(Who)));
+        Row(0,TEXT("生命值"),FString::Printf(TEXT("%d / %d"),Person?Person->HP:S.Data.HP,S.FullLife(Who)));
+        Row(1,TEXT("理智值"),IsC?FString::FromInt(Person->Sanity):TEXT("—"));
+        Row(2,TEXT("攻击力"),S.Chapter() && Person?FString::Printf(TEXT("%g"),Person->Power(Who)):FString::FromInt(S.Power(Who)));
         if(FromShop)
         {
             const auto& T=S.RaidGuest[Who];
@@ -148,7 +151,12 @@
             Row(5,TEXT("状态"),Trait);
             return;
         }
-        Row(3,TEXT("特性"),Who==A?TEXT("贪财"):IsC?TEXT("胆小"):Who==B?TEXT("皮甲"):Who==King?TEXT("撒灰"):TEXT("卧底"));
+        FString Traits=S.TableGuest(Who)?TEXT("休息中"):Who==A?TEXT("贪财"):IsC?TEXT("胆小"):Who==B?TEXT("皮甲"):Who==King?TEXT("撒灰"):TEXT("卧底");
+        if(Person && Person->Weak)Traits+=TEXT(" · 虚弱");
+        if(Person && Person->Stiff)Traits+=TEXT(" · 僵硬");
+        Row(3,TEXT("特性"),Traits);
+        if(Scout)Row(4,TEXT("状态"),Person->Flee?FString(TEXT("撤退中")):Person->Blind>0.?
+            FString::Printf(TEXT("致盲   %.1f 秒"),Person->Blind):Scout->Melee?TEXT("交战中"):TEXT("探索中"));
         if(Anchor)Text(TEXT("锚点 - 喷火陷阱   (1, 1)"),X+17,Y+273,W-34,16,0x772f84,1,true);
     }
     void Speech(int I,const FString& Content,double W,bool Anchor=false,double Shift=0.)
@@ -169,7 +177,12 @@
     }
     void CastleLabels()
     {
-        if(S.Beat==Step::Pack || S.Beat==Step::LayTrap || S.Beat==Step::Spark || S.Beat==Step::Warning ||
+        if(S.Chapter())
+        {
+            if(S.ShowPath && !S.Combat() && !S.Held())Preview();
+            ChapterCastle();
+        }
+        else if(S.Beat==Step::Pack || S.Beat==Step::LayTrap || S.Beat==Step::Spark || S.Beat==Step::Warning ||
             S.Planning() || S.Beat==Step::Sandbox || S.Building || S.Beat==Step::ReadyAgain)Preview();
         const int Under=CellAt(P.Plane(P.Mouse));
         for(int I=0;I<Count;++I)
@@ -189,7 +202,13 @@
         for(int I=0;I<3;++I)
         {
             const auto& H=S.Heroes[I];if(!H.Alive())continue;
-            const auto Q=P.Screen(H.At,I==C?270:239);
+            auto Q=P.Screen(H.At,I==C?270:239);
+            if(S.Chapter() && S.Beat==Step::Inspect && I<2)
+            {
+                const auto Peer=P.Screen(S.Heroes[1-I].At,239.);
+                const double Gap=FMath::Abs(Q.X-Peer.X);
+                if(Gap<73.)Q.X+=(Q.X>Peer.X || (Q.X==Peer.X && I==0)?1.:-1.)*(73.-Gap)*.5;
+            }
             if(S.Combat() || S.Held() || S.Beat==Step::Drink || S.Beat==Step::Inspect)
             {
                 Health(Q,H.HP/double(S.FullLife(I)),H.Flee?Blue:Red,63);
@@ -207,7 +226,8 @@
             Speech(C,TEXT("天哪，我要赶紧离开这里"),282,false,92.);
         if(S.Beat==Step::Defeated && !S.Second && S.PickupTravel()==0.)
         {
-            Callout(P.Screen(S.Heroes[B].At,125),TEXT("10 金币   ·   魂魄 ×1"),220,Sun);
+            if(S.Chapter())Callout(P.Screen(S.Heroes[B].At,125),TEXT("10 金币  ·  魂魄 ×1  ·  虚弱药水 ×1"),346,Sun);
+            else Callout(P.Screen(S.Heroes[B].At,125),TEXT("10 金币   ·   魂魄 ×1"),220,Sun);
             if(S.Age>.66)Callout(P.Screen(S.Heroes[A].At,127),TEXT("10 金币   ·   长剑 ×1"),219,Sun);
         }
         if(S.Beat==Step::Gather && S.PickupTravel()==0.)
@@ -217,7 +237,9 @@
         if(!S.Held() && !S.Modal() && S.Focus>=0)RoomInfo();
         if(S.Speed==0 && S.Timed() && !S.Held())
         {
-            if(S.RaidActive() && S.Profile>=0)HeroStats(S.Profile,true);
+            const int Unit=S.Invaders.IsEmpty()?INDEX_NONE:P.Hero(P.Mouse,true);
+            if(Unit!=INDEX_NONE)HeroStats(S.Invaders[Unit].Kind,false,&S.Invaders[Unit]);
+            else if(S.RaidActive() && S.Profile>=0)HeroStats(S.Profile,true);
             else {const int Who=P.Hero(P.Mouse);if(Who>=0)HeroStats(Who);}
         }
     }
@@ -240,7 +262,7 @@
     void TavernLabels()
     {
         if(S.FullHouse() || S.OnStairs())return;
-        if(Fusion() && !S.Backstage && S.NeededStation()>=0){KeyDoor(true);return;}
+        if(Fusion() && !S.Chapter() && !S.Backstage && S.NeededStation()>=0){KeyDoor(true);return;}
         if(S.Building)
         {
             for(int I=0;I<3;++I)
@@ -256,6 +278,7 @@
             }
             return;
         }
+        if(S.Chapter() && S.Backstage){JourneyKitchen();return;}
         if(!S.Way.IsEmpty())
         {
             const V2 Pt=P.Screen(S.Way.Last(),10.);
@@ -265,13 +288,14 @@
         {
             if((Fusion() && !S.Backstage) || !S.Available(I))continue;
             const bool Near=S.Near(I),Target=S.NeededStation()==I;
-            if(!Target && !Near && P.Station(P.Mouse)!=I)continue;
+            if(!S.Chapter() && !Target && !Near && P.Station(P.Mouse)!=I)continue;
             const V2 Pos=P.WorkSurface(I);
             const double H=Fusion()?(I==0?198.:I==1?128.:110.):(I==0?138.:I==1?112.:127.);
             const V2 Q=P.Screen(Pos,H);
             const double W=I==2?165.:144.;
             const bool Full=Near || S.Endless;
-            const double Y=FMath::Clamp(Q.Y-57.,134.,675.);
+            const bool SharedDesk=S.Chapter() && I==1 && S.Beat==Step::Free && !S.HasLetter();
+            const double Y=FMath::Clamp(Q.Y-57.+(SharedDesk?79.:0.),134.,675.);
             const double X=Q.X-W*.5;
             if(Target || Near)
             {
@@ -291,6 +315,12 @@
             }
             else Text(Full?Good(Product(I)).Name:Label,X+6,Y+20,W-12,16,Sun);
             Hit(E::Take,X,Y,W,41,I);
+        }
+        if(S.Chapter())
+        {
+            JourneyKitchen();
+            if(S.Profile>=0 && !S.Modal())HeroStats(S.Profile,true);
+            return;
         }
         if(S.Backstage)return;
         if(S.Beat>=Step::Ale && S.Beat<=Step::ServeA)Order(A,It::Ale);
@@ -331,26 +361,49 @@
             else
             {
                 Frame(Q.X-24,Q.Y-24,48,48,Dark,Sun,7);
-                Pic(int(Item),Q.X-22,Q.Y-22,44,44);
+                ItemPicture(Item,Q.X-22,Q.Y-22,44.);
             }
         };
         const V2 FromA=S.Heroes[A].At,FromB=S.Heroes[B].At;
-        const V2 Gold(48.,S.Bag!=EBag::Shut?692.:777.);
+        const V2 Gold=S.Chapter()?V2(1290.,48.):V2(48.,S.Bag!=EBag::Shut?692.:777.);
         Fly(FromA+V2(32,0),Gold,It::None,Sun);
         if(!S.Second)Fly(FromB+V2(32,0),Gold,It::None,Sun);
         Fly((S.Second?FromA:FromB)-V2(25,0),Gold+V2(136,0),It::None,Lilac);
         Fly(FromA+V2(-10,38),{S.Second?169.:77.,838.},S.Second?It::Mail:It::Sword,Sun);
         if(S.Second)Fly(S.StaffPoint+V2(40,41),{261.,838.},It::Staff,Sun);
+        else if(S.Chapter())Fly(FromB+V2(6.,25.),{169.,838.},It::SealedPotion,Jade);
     }
     void Labels()
     {
         if(S.Trading() && !S.Building)GuestLabels();else if(S.Inn())TavernLabels();else CastleLabels();
+        // Several people can hit one target on the same tick. Lay out their
+        // numbers in screen space so they remain readable in a paused frame.
+        struct FReadout {V2 At;double Width;};
+        TArray<FReadout,TInlineAllocator<12>> Marks;
         for(const auto& F:S.Floats)
         {
             const V2 Q=P.Screen(F.At,F.Height);
-            Text(F.Text,Q.X-95,Q.Y-17.-48*(1.-F.Remaining),190,23,F.Color,1,true,FMath::Min(1.,F.Remaining*6.),true);
+            V2 Spot(Q.X,Q.Y-17.-48*(1.-F.Remaining));
+            const double Opacity=FMath::Min(1.,F.Remaining*6.);
+            if(S.Chapter() && !S.Inn())
+            {
+                const double W=Measure->Measure(FStringView(F.Text),FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),18)).X+14.;
+                const bool Panic=S.Beat==Step::Panic || (S.Beat==Step::Escape && S.Age<1.2);
+                if(Panic && F.Color==0xff9879)Spot.X-=87.;
+                if(Panic && F.Color==0x74cfff)Spot.X+=10.;
+                const double Direction=Panic || Spot.Y<210.?1.:-1.;
+                for(int Pass=0;Pass<Marks.Num();++Pass)
+                {
+                    if(!Marks.ContainsByPredicate([&](const FReadout& Mark)
+                        {return FMath::Abs(Spot.X-Mark.At.X)<(W+Mark.Width)*.5+3. && FMath::Abs(Spot.Y-Mark.At.Y)<30.;}))break;
+                    Spot.Y+=31.*Direction;
+                }
+                Marks.Add({Spot,W});
+                Box(Spot.X-W*.5,Spot.Y-14.,W,28.,Shadow,.64*Opacity,7.);
+            }
+            Text(F.Text,Spot.X-95,Spot.Y,190,S.Chapter() && !S.Inn()?18:23,F.Color,1,true,Opacity,true);
         }
-        if(S.Seal() && (!S.Live || S.Testing) && !CastlePractice())
+        if(S.Seal() && (!S.Live || S.Testing) && !CastlePractice() && (!S.Chapter() || (!S.Backstage && !S.Testing && !S.OnStairs() && !S.Building && !S.Data.Summoned)))
         {
             const V2 Q=P.Screen(S.Inn()?Tavern().Portal:P.Set.PortalSite(),6.);
             const double X=FMath::Clamp(Q.X-76,14.,1434.),Y=FMath::Clamp(Q.Y+54.,125.,694.);

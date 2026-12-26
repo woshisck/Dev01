@@ -32,6 +32,7 @@
     {
         if(!Fusion())return (Combat()?Speed:1.);
         if(Held())return 0.;
+        if(Chapter())return CanTime()?Speed:1.;
         if(CanTime())return Speed*1.13;
         return 1.13;
     }

@@ -37,7 +37,7 @@ bool CastMain()
 {
     // Validate the everyday actors eagerly. The full-house guests are streamed
     // on first use by PreviewSeats instead of keeping every .uasset resident.
-    for(int Id:{Hostess,Regent,Rek,Mia,Apprentice,Cadet,Baker,Farmer,Brewer,Lulu,Overlord})
+    for(int Id:{Hostess,Regent,Rek,Mia,Apprentice,Cadet,Scout,Baker,Farmer,Brewer,Lulu,Overlord})
         if(!LoadLook(Id))return false;
     if(!LoadPaint(NaturalLight) || !LoadGel())return false;
     Player=NewLook(Hostess);King=NewLook(Regent,1.04);
@@ -65,7 +65,8 @@ void MatchParty(const FRun& S)
     for(int I=0;I<3;++I)
     {
         const int Role=S.Trading()?I:(S.RaidActive()?S.RaidGuest[I].Role:-1);
-        const int Id=Role>=0 && Role<4?GuestOutfit(S,Role):Prologue[I];
+        const int Id=Role>=0 && Role<4?GuestOutfit(S,Role):S.TableGuest(I)?(I==A?Mia:Baker):
+            S.Chapter() && I==B?Scout:Prologue[I];
         Dress(Figures[I],Id,&Acting[I]);
     }
     // The fourth daytime customer and the tutorial villager share a scene slot.
@@ -74,7 +75,13 @@ void MatchParty(const FRun& S)
     Dress(Dealer,S.Trading()?Traders[FMath::Max(0,int(S.Pub.Day)-1)%3]:Farmer);
     // The player stays on the dais. The supervisor visits only during a
     // supply negotiation, and does not take part in raids.
-    if(S.Planning() && S.Desk==EPlace::Palace && (S.RoomView<0 || S.RoomView==Dais))
+    if(S.PatronHere() && (S.RoomView<0 || S.RoomView==Dais))
+    {
+        const double Entry=S.Beat==EBeat::Audience && S.AudienceStep==0?Vault::Smooth(S.Age/1.15):1.;
+        const V2 At=Plan(FRun::VisitorSpot())+V2(-61.,69.)*(1.-Entry);
+        Pose(Supervisor,WorldPos(At,4.),29.,Entry<1.,S.TimeStopped()?0.f:1.f,false,S.AudienceStep==2 || S.Data.Summoned);
+    }
+    else if(S.Planning() && S.Desk==EPlace::Palace && (S.RoomView<0 || S.RoomView==Dais))
         Pose(Supervisor,WorldPos(Plan(Vault::Altar())+V2(153.,108.),8.),147.,false,S.TimeStopped()?0.f:1.f,false,true);
     else Supervisor.Person->SetActorHiddenInGame(true);
 }

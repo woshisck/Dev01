@@ -153,7 +153,7 @@
         if(S.Inn()!=InSunlight)
         {
             InSunlight=S.Inn();
-            Seal->SetHiddenInGame(InSunlight,true);
+            Seal->SetHiddenInGame(InSunlight && !S.Chapter(),true);
             auto& Grade=Lens.PostProcessSettings;
             if(InSunlight)
             {
@@ -237,7 +237,7 @@
             auto* Outer=I?EastWall:WestWall;
             Outer->SetRelativeLocation({Open?(I?560.:-560.):0.,0,0});
         }
-        // The copper inlay replaces the castle's pink seal on this side.
+        // The copper inlay stays in the floor even when the gate is inactive.
         SealLight->SetIntensity(S.Seal()?float(1.1+.48*FMath::Sin(S.Time*3.)):.4f);
     }
     void BuildInn()

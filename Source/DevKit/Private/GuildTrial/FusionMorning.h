@@ -80,7 +80,8 @@ class FMorning
             if((I==Gate)!=(Room==int(ERoom::Entry)) || (I==Dais)!=(Room==int(ERoom::Throne)))return false;
             if(Keep.Rooms[I]==ERoom::Treasure)++Chests;
         }
-        for(int I=0;I<Stock;++I)Number(FString::Printf(TEXT("hold_%d"),I),Keep.Goods[I]);
+        // Only the original twelve slots belong to the separate practice save.
+        for(int I=0;I<=int(EItem::Coffer);++I)Number(FString::Printf(TEXT("hold_%d"),I),Keep.Goods[I]);
         if(!Valid || Chests+Keep.Qty(EItem::Coffer)>1 || Keep.Route().Num()<2)return false;
         for(int I=0;I<InnB::Count;++I)Number(FString::Printf(TEXT("stock_%d"),I),Bar.Qty[I]);
         Number(TEXT("fame"),Bar.Fame);

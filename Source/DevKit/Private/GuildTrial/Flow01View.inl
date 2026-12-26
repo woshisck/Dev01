@@ -110,6 +110,8 @@ struct FDraw
     #include "GuildTrial/FusionShopUI.inl"
     #include "GuildTrial/FusionBookUI.inl"
     #include "GuildTrial/FrostgateUI.inl"
+    #include "GuildTrial/ChapterHUD.inl"
+    #include "GuildTrial/ChapterPages.inl"
     void Title()
     {
         Veil(0x100e12,1);
@@ -127,7 +129,7 @@ struct FDraw
         }
         if(!Book)
         {
-            const bool ToCastle=S.Destination==Step::Return || S.Destination==Step::Castle;
+            const bool ToCastle=S.Destination==Step::Return || S.Destination==Step::Castle || S.Destination==Step::Audience;
             Text(ToCastle?TEXT("前往魔王城"):TEXT("前往人类村庄 · 酒馆"),460,793,680,22,Pale,1,true);
             Text(TEXT("每次战斗结束后魔王都会恢复10%的最大生命值"),350,846,900,17,Tawny);
             Box(515,872,570,3,Umber);Box(515,872,570.*FMath::Min(S.Age/2.8,1.),3,Sun);
@@ -167,6 +169,7 @@ struct FDraw
     FString Guide()const
     {
         if(S.Live && !S.Testing)return BusinessGuide();
+        if(S.Chapter()){const auto Content=ChapterTip();if(!Content.IsEmpty())return Content;}
         if(Fusion() && S.Inn() && S.OnStairs())return S.Backstage?TEXT("穿过吧台后门，沿红毯下楼。"):TEXT("带上货物，沿楼梯回到吧台。");
         if(Fusion() && S.Inn() && !S.Backstage && S.NeededStation()>=0)return TEXT("点吧台后面的钥匙门，或按 B 下楼取货。");
         switch(S.Beat)
@@ -245,7 +248,12 @@ struct FDraw
             }
             Text(S.Result.Won?TEXT("测试结束 · 成功守住王座"):TEXT("测试结束 · 王座失守"),541,310,518,23,Ink,1,true);
             Line(558,358,484);
-            Text(FString::Printf(TEXT("击败 %d 人     逃脱 %d 人     致盲格挡 %d 次"),S.Result.Kills,S.Result.Escaped,S.Result.Blocks),540,405,520,17,Ink);
+            if(S.Chapter())
+            {
+                Text(FString::Printf(TEXT("5 队共 15 人     击败 %d     逃脱 %d     突破 %d"),S.Result.Kills,S.Result.Escaped,S.Breaches),540,393,520,17,Ink);
+                Text(FString::Printf(TEXT("撒灰挡下 %d 次攻击"),S.Result.Blocks),540,432,520,15,Umber);
+            }
+            else Text(FString::Printf(TEXT("击败 %d 人     逃脱 %d 人     致盲格挡 %d 次"),S.Result.Kills,S.Result.Escaped,S.Result.Blocks),540,405,520,17,Ink);
             Text(TEXT("已恢复本次开战前的布置。"),540,471,520,17,Umber);
             Text(TEXT("测试收益与威胁不计入正式记录。"),540,508,520,16,Umber);
             Btn(E::Done,TEXT("继续布置"),689,561,222,58,true);return;
@@ -266,7 +274,7 @@ struct FDraw
         if(Again)Row(TEXT("逃脱勇者数"),FString::FromInt(S.Result.Escaped));
         Row(TEXT("获得金币"),FString::FromInt(S.Result.Coin));
         Row(TEXT("灵魂"),FString::FromInt(S.Result.Souls));
-        Row(TEXT("物资"),Again?TEXT("盔甲 ×1    橡木法杖 ×1"):TEXT("长剑 ×1"));
+        Row(TEXT("物资"),Again?TEXT("盔甲 ×1    橡木法杖 ×1"):S.Chapter()?TEXT("长剑 ×1    虚弱药水 ×1"):TEXT("长剑 ×1"));
         if(Again)Row(TEXT("威胁值"),TEXT("+10"),Wine);
         else Text(TEXT("盔甲战士已被圣光牧师救走。"),536,Y+327,528,16,Umber);
         Btn(E::Done,TEXT("结束战斗"),686,Y+H-97,228,57,true);
@@ -275,6 +283,7 @@ struct FDraw
     {
         if(!S.Modal() && S.Beat!=Step::TestEnd)return;
         P.Hits.Reset();Hit(E::Block,-2000,-2000,6000,5000);
+        if(S.Chapter() && !S.Menu && !S.WantReset && ChapterOverlay())return;
         if(S.Shop)
         {
             Veil(Shadow,.54);
@@ -298,10 +307,10 @@ struct FDraw
         else if(S.WantReset)
         {
             Veil(Shadow,.59);Sheet(506,287,588,326);
-            Text(Fusion()?TEXT("回到序章选单？"):TEXT("从序章重新测试？"),539,354,522,24,Ink,1,true);
-            Text(Fusion()?TEXT("当天进度会丢失，清晨存档保留。"):TEXT("本次试玩的进度、库存和布置会清空。"),536,422,528,17,Umber);
+            Text(Fusion() && !S.Chapter()?TEXT("回到序章选单？"):TEXT("从序章重新测试？"),539,354,522,24,Ink,1,true);
+            Text(Fusion() && !S.Chapter()?TEXT("当天进度会丢失，清晨存档保留。"):TEXT("本次试玩的进度、库存和布置会清空。"),536,422,528,17,Umber);
             Btn(E::Close,TEXT("取消"),579,500,197,57);
-            Btn(E::Confirm,Fusion()?TEXT("返回选单"):TEXT("从头开始"),817,500,206,57,true);
+            Btn(E::Confirm,Fusion() && !S.Chapter()?TEXT("返回选单"):TEXT("从头开始"),817,500,206,57,true);
         }
         else if(S.Menu)
         {
@@ -309,14 +318,14 @@ struct FDraw
             Text(TEXT("暂停"),556,198,488,27,Ink,1,true);
             Line(552,240,496);
             Text(TEXT("WASD 移动镜头      Q / E 旋转      滚轮缩放"),545,282,510,16,Ink);
-            Text(S.Live?TEXT("右键接单    左键选择或拖放    Tab 切换场景"):TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
-            Text(Fusion()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    G 布告板"):TEXT("战斗中空格暂停 / 恢复    1 撒灰"),545,356,510,16,Ink);
+            Text(S.Chapter()?TEXT("B 切换镜头    左右键点工位制作    拖给客人"):S.Live?TEXT("右键接单    左键选择或拖放    Tab 切换场景"):TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
+            Text(S.Chapter()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    B 后厨    N 笔记"):Fusion()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    G 布告板"):TEXT("战斗中空格暂停 / 恢复    1 撒灰"),545,356,510,16,Ink);
             Btn(E::Resume,TEXT("继续游戏"),589,399,422,58,true);
             Btn(E::Home,TEXT("复位镜头"),589,477,200,54);
             Btn(E::Sound,P.Audio?TEXT("提示音  开"):TEXT("提示音  关"),811,477,200,54);
-            Btn(E::Restart,Fusion()?TEXT("回到序章选单"):TEXT("重新测试"),589,553,422,54);
+            Btn(E::Restart,Fusion() && !S.Chapter()?TEXT("回到序章选单"):TEXT("重新测试"),589,553,422,54);
             Btn(E::Quit,TEXT("退出试玩"),589,628,422,54);
-            Text(Fusion()?(S.SaveFailed?TEXT("今天存档失败。上一份清晨存档仍可继续。"):
+            Text(S.Chapter()?FString(TEXT("本次测试从序章到自由活动。旧的经营存档单独保留。")):Fusion()?(S.SaveFailed?TEXT("今天存档失败。上一份清晨存档仍可继续。"):
                 S.SavedDay>0?FString::Printf(TEXT("独立存档  ·  第 %d 天清晨    当天进度将在明早保存。"),S.SavedDay):
                 FString(TEXT("进入营业第 2 天起，每天清晨自动存档。"))):FString(TEXT("本次试玩单独运行，不写入方舟存档。")),542,718,516,14,Umber);
         }
@@ -392,13 +401,23 @@ struct FDraw
             // Fade only the edges, behind projected labels and all hit targets.
             const double ExtraY=Origin.Y/Scale, ExtraX=Origin.X/Scale;
             Wash(-ExtraX,769,1600+2*ExtraX,131+ExtraY,Shadow,Shadow,0,0,.77);
+            if(S.Chapter() && S.Beat==Step::Audience)
+            {
+                // Only the newly received guardian belongs over this close-up.
+                // The normal clock, buttons and inventory obscure the speaker.
+                if(S.AudienceStep==2)Ribbon();
+                Overlay();
+                return Layer;
+            }
             if(!P.WatchingNest)Labels();
-            if(CastlePractice())FortDesk();else Treasury();
-            Dock();
-            if(!S.Live || S.Testing || S.Planning() || (S.Building && !S.FullHouse()))Ribbon();
+            if(S.Chapter()){JourneyTotals();JourneyControls();}
+            else {if(CastlePractice())FortDesk();else Treasury();Dock();}
+            const bool InPot=S.Sheet==Kitchen::EPage::Cauldron;
+            if(!InPot && (!S.Live || S.Testing || S.Planning() || (S.Building && !S.FullHouse())))Ribbon();
             Actions();
             if(!CastlePractice())LowerGuide();
-            Message();LootTrails();
+            if(!InPot)Message();
+            LootTrails();
             if(S.Live && !S.Testing){TradePanel();CellarNotes();}
         }
         Overlay();

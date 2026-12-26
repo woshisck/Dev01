@@ -126,7 +126,7 @@
         case Step::Book:
             if(bAwaitPlayer){if(!Shot(TEXT("00-ready")))Click(E::Next);break;}
             if(S.Page==0 && Shot(TEXT("00-book")))return;
-            if(Case==TEXT("Book") || Case==TEXT("Natural"))
+            if(Case==TEXT("Book") || Case==TEXT("Natural") || Case==TEXT("JourneyNatural"))
             {
                 if(S.Page>0 && S.Page<5 && S.Age>.4)Shot(*FString::Printf(TEXT("page-%d"),S.Page+1));
                 if(S.Page<5 || S.Age<1.6)return;
@@ -186,7 +186,11 @@
             }
             else if(!Require(S.Have(It::Fire) && S.Data.Rooms[NewTrap]==ERoom::Floor,TEXT("invalid drop spent the trap")))return;
             else if(Phase==6){if(Click(E::Item,int(It::Fire),nullptr,true))++Phase;}
-            else if(!Shot(TEXT("06-bag")))DragOver(It::Fire,Screen(Cell(OldTrap)));
+            else if(!Photos.Contains(TEXT("06-bag")))
+            {
+                if(Click(E::Item,int(It::Fire),nullptr,true))Shot(TEXT("06-bag"));
+            }
+            else DragOver(It::Fire,Screen(Cell(OldTrap)));
             break;
         case Step::Warning:
             if(S.Age<.55)return;
@@ -426,6 +430,8 @@
         }
     }
     #include "GuildTrial/RavenPlayback.inl"
+    #include "GuildTrial/JourneyQA.inl"
+    #include "GuildTrial/FlowChecks.inl"
     #include "GuildTrial/CastQA.inl"
     #include "GuildTrial/FusionQA.inl"
     #include "GuildTrial/FrostgateQA.inl"
@@ -455,11 +461,14 @@
         {
             const FString Tag=FString::Printf(TEXT("guide-%d"),Lesson);
             if(Shot(*Tag))return;
+            if(Case==TEXT("JourneyNatural") && Lesson<8){Click(EAct::Lesson,Lesson+1);return;}
             if(Case==TEXT("Counter") && Lesson==5)Tap(EKeys::Enter);
             else Click(EAct::Lesson,0);
             return;
         }
-        if(Case==TEXT("RavenPortraits") || Case==TEXT("RavenGelPortrait") || Case==TEXT("RavenRosePortrait"))Photograph();
+        if(Case==TEXT("Journey") || Case==TEXT("JourneyNatural"))Journey();
+        else if(Case==TEXT("JourneyRules"))JourneyRules();
+        else if(Case==TEXT("RavenPortraits") || Case==TEXT("RavenGelPortrait") || Case==TEXT("RavenRosePortrait"))Photograph();
         else if(Case==TEXT("NightRavenCast"))CheckCast();
         else if(Case==TEXT("Frostgate"))FrostTest();
         else if(Case==TEXT("FrostgateAssembly"))VisitFort();

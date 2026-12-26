@@ -15,7 +15,11 @@
     double FloorHeight()const{return Backstage?CellarZ:0.;}
     double Progress()const{return OnStairs()?FMath::Clamp(1.-RemainingWalk/FMath::Max(1.,PassageLength),0.,1.):1.;}
     bool AtDoor()const{return OnStairs() && FMath::Abs(Foot.Y-618.)<104.;}
-    FVector StandingPoint()const{return OnStairs()?Foot:FVector(Position+RoomOrigin(),FloorHeight());}
+    FVector StandingPoint()const
+    {
+        if(Chapter())return FVector(Position,0.);
+        return OnStairs()?Foot:FVector(Position+RoomOrigin(),FloorHeight());
+    }
     void WalkPassage(double Dt)
     {
         double Budget=Dt*465.;
@@ -33,7 +37,7 @@
     bool MayPass()const
     {
         if(!Fusion() || !Inn() || OnStairs() || Building || Modal() || WorkLeft>0. || QueueOrder>=0)return false;
-        return Trading() || (!Live && NeededStation()>=0);
+        return Trading() || StationOpen() || (!Live && NeededStation()>=0);
     }
     void ResetCellar()
     {
@@ -44,11 +48,19 @@
     void ChangeFloor(bool Into)
     {
         if(Backstage==Into || !MayPass())return;
+        if(Chapter())
+        {
+            Backstage=Into;Focus=Profile=-1;
+            UE_LOG(LogGuildTrial,Display,TEXT("Kitchen camera | %s host=%.0f,%.0f"),Into?TEXT("kitchen"):TEXT("hall"),Position.X,Position.Y);
+            return;
+        }
         const V2 Exit=Into?BarLanding:Landing;
         const auto Approach=FWalk(Data,Endless,Backstage).Find(Position,Exit);
         if(Approach.IsEmpty() || (Approach.Last()-Exit).Size()>2.)
         {Note(TEXT("门边的通道被挡住了。"));return;}
-        CloseDesk();Equip(-1);Bag=EBag::Shut;
+        CloseDesk();Equip(-1);
+        Bag=Chapter() && HasPantry?EBag::Inn:EBag::Shut;
+        RibbonStart=0;
         Foot=StandingPoint();
         for(auto At:Approach)PassageRoute.Add(FVector(At+RoomOrigin(),FloorHeight()));
         const FVector Steps[]={{225,574,0},{225,619,-7},{225,686,-29},{225,990,CellarZ}};

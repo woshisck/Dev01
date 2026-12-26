@@ -1,45 +1,22 @@
 # 夜鸦工会试玩指南
 
-开一家村庄酒馆，守住地宫王座。来买装备的人，晚上可能就会拿着那件装备来攻城。把他们打倒可以回收旧装备和精粹，放一位勇者带宝回村，会让工会更有名气，明天也多一位客人。
+## 从序章开始
 
-## 第一次启动
+双击工程根目录的 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat)，也可以沿用 [01](../../../PlayGameFlow01.bat)、[A](../../../PlayGuildTrial.bat)、[B](../../../PlayFlowB.bat) 或 [C](../../../PlayFlowC.bat) 的快捷方式。五个入口默认都加载夜鸦工会主线。序章每 3 秒翻页，最后一幅停下来等你点「继续」。
 
-在已经编译过合并版的 Dev01 中双击工程根目录的 `PlayGuildFusion.bat`。用「开始序章」体验完整教程。用「直接接手酒馆」从教学战之后的第一天开始，初始房间、精粹和旧装备都已备好。
+[按五阶段试玩](GameFlow01.md) 记录了每步操作、物资去向和验证方法。关卡采用 [TideLane](../../../Content/Building/TideLane.umap)，装配夜鸦前厅、后厨四工坊和霜门十二室。日常试玩不写入旧版清晨存档。初次启动可用 `PlayGuildFusion.bat -CheckOnly` 检查模块与场景资源。开发版加 `-Guild01QA=Journey` 会回放完整主线。
 
-[PlayGameFlow01.bat](../../../PlayGameFlow01.bat) 与本入口默认共用 GuildFusion 的存档目录。无模式参数播放 TideLane 时也进入主线。Flow A、B、C 和原版 01 仅供独立验证，使用原来的存档目录。
-
-在工程根目录执行 `.\PlayGuildFusion.bat -CheckOnly` 可以先检查 15 张序章和地宫插画、4 张酒馆图集、地图和游戏模块。试玩优先使用本工程已匹配的模块，其次使用标记指向本工程的合并版独立构建。启动时会应用本机试玩的光照设置，只对本次进程生效。开发时需要直接传递玩法参数，也可以在已编译合并版模块的工程执行下面的 PowerShell 命令。
-
-```powershell
-& .\Engine\Binaries\Win64\UnrealEditor.exe "$PWD\DevKit.uproject" /Game/Building/TideLane -game -GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait -windowed -ResX=1600 -ResY=900 -NoLiveCoding -NoScreenMessages -NoDebugExecBindings -HarborPlayer "-UserDir=$env:LOCALAPPDATA\YogProject\GuildFusion\Player"
-```
-
-本机入口和素材需要配套模块。夜鸦酒馆、霜门棋盘与房间近景均在 TideLane 运行时搭建。角色使用 [RavenActors](../../../Content/Building/HarborKit/RavenActors) 里的骨骼网格和动画。追加 `-NaturalCast` 可关闭角色绘制光照，保留场景灯光以便对照。
+WASD 将镜头移到后厨，或按 B 直接切换。左键或右键点酒桶酿两杯麦酒，点烤炉烤一份面包。成品自动进酒馆背包，切回前厅也能继续做。两位客人分别想喝更带劲的酒和吃特别的食物。把调好的虚弱麦酒和做好的拉丝面包直接拖到对应的客人头像上，或回前厅交给本人。按 N 查看笔记。回到城堡时先见大大魔王，再换防。第二场战斗结束以后可以回酒馆试配方，也能随时回城调整沙盒。
 
 ### 角色实机检查
 
 在开发版中运行 `PlayGuildFusion.bat -Guild01QA=NightRavenCast` 可通过标题页进入酒馆并拍摄柜台、六组角色近景。可用环境变量 `GUILDFUSION_USER` 指定单独的测试目录。截图位于该目录的 `Saved/Flow01QA/NightRavenCast`。近景会暂时隐藏楼梯、顾客和界面，普通玩游戏不走这段逻辑。
 
-常规流程按来客身份分配外观，同一名顾客夜袭时沿用白天的模型。当前希露暂用学院星术师，莱恩暂用农家新兵。满座预览轮换使用勇者和村民外观。其余备选角色可在近景检查中查看。
+主线使用 01A 看板娘、01C 代理魔王、02B 盔甲战士、05B 皮甲潜行者、08A 布甲法师和 11AC 大大魔王。角色和头像沿用 [RavenActors](../../../Content/Building/HarborKit/RavenActors)。[角色工序](../../../Scripts/GuildTrial/Actors/RUN.md) 和[模型接入指南](FlowArt.md) 记录了其余造型、动画和各回放的检查方法。追加 `-NaturalCast` 可使用场景灯光对照。
 
-[角色制作与回读](../../../Scripts/GuildTrial/Actors/RUN.md) 记录了 18 套人形的动作、头像、史莱姆和 14B 夜玫瑰的制作方法。伏击沿用小恶魔的卡牌、伤害和战利品。跨流程模型分配和回放见[游戏模型接入指南](FlowArt.md)。
+## 旧版经营练习
 
-| 版本 | 本机脚本 | 地图后的模式参数 |
-| --- | --- | --- |
-| 合并版 | PlayGuildFusion.bat | `-GuildTrial -GuildFlow01 -GuildFusion -Guild01Wait` |
-| 原版 01 回归 | PlayGameFlow01.bat -Guild01Original | `-GuildTrial -GuildFlow01 -Guild01Original` |
-| A | PlayGuildTrial.bat | `-GuildTrial` |
-| B | PlayFlowB.bat | `-InnBTutorial` |
-| C | PlayFlowC.bat | `-InnCTutorial` |
-
-原版 01 自动翻阅前五幅序章画面，在第六幅等你点「继续」。手动追加 `-Guild01Wait` 可先停在「开始序章」。合并版默认提供「开始序章」和「直接接手酒馆」两个选择。
-
-## 顺着序章玩
-
-1. 修复破损房间，在修好的地方拖入喷火陷阱。暂停观察第一批勇者，留意谁踩中了陷阱。到王座前试一次撒灰。
-2. 回到酒馆，用 F 拿取材料。把小史莱姆和面包拖到一起，再把麦酒和拉丝面包分别交给对应的客人。点击对话里的锚点，看勇者记下了什么。
-3. 在下一次讨伐前，收回原位置的火焰，换上史莱姆，把火焰放到后一间。看骑士如何使用抗火药、法师为什么撤退。
-4. 两场教学战结束，带着回收的装备接手酒馆。画面始终只有一个正在操作的场景。
+以下内容仅供原先的多日经营练习、存档和回归验证。开发者运行 `PlayGuildFusion.bat -Guild01Wait`，在选单点「直接接手酒馆」或读取原有清晨存档。日常快捷方式和普通 PIE 都使用上面的五阶段主线。
 
 ## 第一笔生意
 

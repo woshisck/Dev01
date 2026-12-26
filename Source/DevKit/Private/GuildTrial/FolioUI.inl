@@ -83,10 +83,10 @@
     void LowerGuide()
     {
         if(S.Modal() || P.Lesson)return;
-        const auto Tip=S.Beat==Step::Warning?FString(TEXT("小股勇者即将抵达！点击「准备接敌」。")):Guide();
+        const auto Tip=!S.Chapter() && S.Beat==Step::Warning?FString(TEXT("小股勇者即将抵达！点击「准备接敌」。")):Guide();
         if(Tip.IsEmpty())return;
         const double W=FMath::Clamp(Tip.Len()*22.+105.,366.,544.);
-        const double Center=P.Overview && S.Trading()?767.:739.;
+        const double Center=S.Chapter() && S.Bag!=EBag::Shut?738.:P.Overview && S.Trading()?767.:739.;
         const double X=800.-W*.5,H=Tip.Len()<=23?64.:79.,Y=Center-H*.5;
         Notelet(X,Y,W,H);
         // A small enamel bookmark and brass rule identify the current task.
@@ -112,8 +112,22 @@
             {TEXT("炼金与调制"),TEXT("消耗草药和井水可调制红药水，供客人购买。"),TEXT("切换药剂后，把搅拌光点拖到金圈中再炼制。"),TEXT("配成精制药剂后可按配方复做。"),InnB::Cauldron},
             {TEXT("吧台后的秘密工坊"),TEXT("按 B 过门，按 J 布置。双击进房，左右键切房。"),TEXT("收回工位和设备，拖进同一空房。两件可分开放。"),TEXT("开门施工更快。被看见 5 秒威胁加 1，按 L 关门。"),InnB::Hammer}
         };
-        const int Index=FMath::Clamp(P.Lesson-1,0,int(UE_ARRAY_COUNT(Cards))-1);
-        const auto& Page=Cards[Index];
+        static const FString Food=Kitchen::BreadOrder.DragHint()+TEXT("再酿一杯，仓库的药水拖入酒馆。");
+        static const FString Drink=Kitchen::DrinkOrder.DragHint()+TEXT("拖到战士头像，拉丝面包给法师。");
+        static const FChapter Journey[]={
+            {TEXT("修好进城的路"),TEXT("点中间一排的第二间废墟，花 10 金币修复。"),TEXT("点物品栏，把喷火陷阱拖到修好的空房。"),TEXT("点「路线预览」查看通路，右键取消选中。"),InnB::Fortress},
+            {TEXT("看清来敌"),TEXT("点暂停，悬停在勇者身上。移开，再点播放。"),TEXT("点「进入战斗」。喷火陷阱对每人只生效一次。"),TEXT("勇者打进王座厅后，按 R 撒灰，致盲 3 秒。"),InnB::Guard},
+            {TEXT("让他们记住这顿饭"),TEXT("按 B 看后厨。左键或右键点酒桶、烤炉，成品自动入包。"),*Food,*Drink,InnB::Cloche},
+            {TEXT("换掉战士记住的陷阱"),TEXT("在建造模式选中喷火陷阱，花 20 金币收回。"),TEXT("旧位置放大史莱姆，靠王座那间放喷火陷阱。"),TEXT("退出建造，再点「进入战斗」。留意战士的火抗药水。"),InnB::Guard},
+            {TEXT("打烊之前"),TEXT("把饮食拖给桌边客人，调制过的也能卖。"),TEXT("找商人卖战利品，买点苹果和吉利丁片。"),TEXT("建造时点桌子或吧台收回，拖到亮起的位置放回。"),InnB::TavernArt},
+            {TEXT("前任的坩埚"),TEXT("收起后厨桌上的信，按 N 翻看配方笔记。"),TEXT("左键或右键点坩埚，拖入两种原料各 1 份，点「炼药」。"),TEXT("把苹果和不同原料配对试试。失败会返还所有原料。"),InnB::Cauldron},
+            {TEXT("王座旁的水晶球"),TEXT("每两次讨伐充满一次。进入沙盒，立即充满。"),TEXT("点水晶球召唤大大魔王，点他查看进贡界面。"),TEXT("空手送客会变成小史莱姆，下一场战斗后复原。"),InnB::Soul},
+            {TEXT("试试另一条路"),TEXT("先试原路，再修通上排，看看勇者们怎么分流。"),TEXT("每 5 秒进来一队，共 5 队。按空格暂停，1 至 3 调速。"),TEXT("战后恢复开战时的布置，退出沙盒恢复原有家当。"),InnB::Hammer}
+        };
+        const bool Chapter=S.Chapter();
+        const int Total=Chapter?int(UE_ARRAY_COUNT(Journey)):int(UE_ARRAY_COUNT(Cards));
+        const int Index=FMath::Clamp(P.Lesson-1,0,Total-1);
+        const auto& Page=Chapter?Journey[Index]:Cards[Index];
         constexpr double X=456,Y=319,W=688,H=418;
         Sheet(X,Y,W,H);
         if(Fusion())Badge(Page.Icon,X+36,Y+15,82,82);
@@ -130,6 +144,14 @@
         }
         Line(X+39,Y+278,W-78);
         Text(TEXT("WASD 移动    Q / E 旋转    滚轮缩放    Home 复位    F1 重看"),X+42,Y+305,W-84,13,Umber);
+        if(Chapter)
+        {
+            Text(FString::Printf(TEXT("%d / %d"),Index+1,Total),X+W-115,Y+50,79,14,Umber,1,true);
+            Btn(E::Lesson,TEXT("上一页"),X+51,Y+334,148,54,false,Index>0,Index,15);
+            Btn(E::Lesson,TEXT("合上    Enter"),X+216,Y+334,256,54,true,true,0,16);
+            Btn(E::Lesson,TEXT("下一页"),X+489,Y+334,148,54,false,Index+1<Total,Index+2,15);
+            return;
+        }
         if(!P.SkipLessons && Fusion())Btn(E::Lesson,TEXT("本次跳过教程"),X+83,Y+334,218,54,false,true,-1,15);
         Btn(E::Lesson,TEXT("知道了    Enter"),X+(P.SkipLessons || !Fusion()?216.:348.),Y+334,256,54,true,true,0,16);
     }

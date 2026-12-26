@@ -1,4 +1,5 @@
 #include "GuildTrial/GuildTrialSubsystem.h"
+#include "GuildTrial/GuildLaunch.h"
 
 #include "Harbor/YogHarborGameMode.h"
 #include "Harbor/YogHarborSubsystem.h"
@@ -57,9 +58,8 @@ bool UGuildTrialSubsystem::ShouldCreateSubsystem(UObject* Outer) const
         IsRunningCommandlet() || !Super::ShouldCreateSubsystem(Outer)) return false;
 
     const TCHAR* Args=FCommandLine::Get();
-    if (FParse::Param(Args,TEXT("InnBTutorial")) || FParse::Param(Args,TEXT("InnCTutorial"))) return false;
-    if (FParse::Param(Args,TEXT("GuildTrial")) || FParse::Param(Args,TEXT("GuildFlow01")) ||
-        FParse::Param(Args,TEXT("GuildFusion"))) return true;
+    const auto& Entry=GuildLaunch::Entry();
+    if (Entry.Requested) return !Entry.ReplayInn;
 
     // Unflagged TideLane play (including PIE) uses the same story as PlayGameFlow01.
     // Keep the legacy QA tools and other maps isolated from the new default.
@@ -77,7 +77,6 @@ void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
     // The ordinary Harbor session must not start or load a wake save in this world.
     if (auto* Harbor=InWorld.GetSubsystem<UYogHarborSubsystem>())
         Harbor->SetTickableTickType(ETickableTickType::Never);
-    const TCHAR* Args=FCommandLine::Get();
     {
         // The old combat vision plugin creates a radial post-process on its first tick.
         // Suppress it only in this story world, including PIE. Keep editor previews and
@@ -101,8 +100,7 @@ void UGuildTrialSubsystem::OnWorldBeginPlay(UWorld& InWorld)
             Style->RegisterComponent();
         }
     }
-    if (!FParse::Param(Args,TEXT("GuildTrial")) || FParse::Param(Args,TEXT("GuildFlow01")) ||
-        FParse::Param(Args,TEXT("GuildFusion")))
+    if (!GuildLaunch::Entry().ReplayA)
     {
         Story=MakeShared<GuildFlow01::FGame>();
         UE_LOG(LogGuildTrial,Display,TEXT("GameFlow01 active on %s"),*InWorld.GetMapName());

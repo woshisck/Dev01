@@ -138,6 +138,11 @@
         const bool Visible=Site>=0;
         bool Done=S.Live && S.Pub.Ripe;
         bool Working=S.Live && !Done && S.Pub.Baking;
+        if(S.Chapter())
+        {
+            Working=S.Batches[1].Pending>0;
+            Done=!Working && S.Time-S.Batches[1].FinishedAt<2.4;
+        }
 #if WITH_EDITOR
         // Optional art review in the non-saving fit-out view. Never override a live order.
         static const bool Practice=FParse::Param(FCommandLine::Get(),TEXT("NightRavenPractice"));

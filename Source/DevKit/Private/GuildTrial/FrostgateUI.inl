@@ -126,7 +126,7 @@
                 Box(X+16,Y+63,W-32,6,EdgeBlue,.67,2);
                 if(Health>0)Box(X+16,Y+63,(W-32)*FMath::Min(double(Health)/Maximum,1.),6,Color,1.,2);
             };
-            if(R.Slime())Vital(476,TEXT("大史莱姆"),S.Monster[I],40,Glass,FString::Printf(TEXT("%d / 40"),S.Monster[I]));
+            if(R.Slime())Vital(476,TEXT("大史莱姆"),S.Monster[I],40,Glass,FString::Printf(TEXT("%g / 40"),S.Monster[I]));
             const bool Burst=S.Jets[I]>.001;
             const TCHAR* Status=S.TrialHold>0.?S.CountAlive(true)>0?TEXT("突破房间"):TEXT("成功拦截"):
                 Burst?TEXT("喷火陷阱触发"):S.Clash==I?TEXT("史莱姆迎战"):
@@ -182,6 +182,6 @@
                 X+311,Y+24,103,47,TintColor,Active || Can,!Active && Can);
         };
         Slot(It::Fire,R.Fire(),476,FireTint);Slot(It::Slime,R.Slime(),923,Glass);
-        Key(S.Testing?E::Test:E::InspectCell,-1,S.Testing?TEXT("本房试战"):TEXT("完成布防"),1371,Y,195,95,OldGold,true,true);
+        Key(S.Testing?E::Test:E::InspectCell,-1,S.Testing?(S.Chapter()?TEXT("开始测试战斗"):TEXT("本房试战")):TEXT("完成布防"),1371,Y,195,95,OldGold,true,true);
         if(S.NoticeTime>0)Text(S.Notice,330,Y-28,940,17,Frost,1,true,1,true);
     }

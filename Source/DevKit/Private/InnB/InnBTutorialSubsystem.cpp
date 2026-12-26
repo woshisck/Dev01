@@ -1,4 +1,5 @@
 #include "InnB/InnBTutorialSubsystem.h"
+#include "GuildTrial/GuildLaunch.h"
 
 #include "Harbor/YogHarborGameMode.h"
 #include "Harbor/YogHarborSubsystem.h"
@@ -52,8 +53,7 @@ bool UInnBTutorialSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
     auto* World=Cast<UWorld>(Outer);
     return World && World->IsGameWorld() && !World->IsNetMode(NM_DedicatedServer)
-        && (FParse::Param(FCommandLine::Get(),TEXT("InnBTutorial")) ||
-            FParse::Param(FCommandLine::Get(),TEXT("InnCTutorial"))) && Super::ShouldCreateSubsystem(Outer);
+        && GuildLaunch::Entry().ReplayInn && Super::ShouldCreateSubsystem(Outer);
 }
 
 void UInnBTutorialSubsystem::OnWorldBeginPlay(UWorld& InWorld)

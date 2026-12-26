@@ -142,17 +142,21 @@
     }
     void Sections(const FRun& S,double Yaw)
     {
-        const bool Focused=S.RoomView>=0;
-        const double Turn=FMath::DegreesToRadians(Focused?22.33:Yaw);
+        // Cut away the near wall for the visitor shot without entering build
+        // mode, which owns its own camera, hit testing and room HUD.
+        const bool Audience=S.Beat==EBeat::Audience;
+        const int DetailRoom=Audience?Dais:S.RoomView;
+        const bool Focused=DetailRoom>=0;
+        const double Turn=FMath::DegreesToRadians(Audience?Yaw+21.:Focused?22.33:Yaw);
         const bool Face=FMath::Cos(Turn)>-.24;
         const bool Right=FMath::Sin(Turn)>=-.07;
         Show(Crossings,!Focused);Show(OverviewEdge,!Focused);
         Show(FocusBack,Focused);
-        LensRoom=S.RoomView;
+        LensRoom=DetailRoom;
         for(int I=0;I<Count;++I)
         {
             auto& M=Chambers[I];
-            const bool Here=!Focused || S.RoomView==I;
+            const bool Here=!Focused || DetailRoom==I;
             Show(M.Node,Here);
             if(!Here)continue;
             const bool Whole=S.Data.Open(I);
@@ -219,5 +223,5 @@
                 Show(Grill,!Lift);
             }
         }
-        if(Focused)FocusBack->SetRelativeLocation(XYZ(Vault::Centre(S.RoomView)));
+        if(Focused)FocusBack->SetRelativeLocation(XYZ(Vault::Centre(DetailRoom)));
     }

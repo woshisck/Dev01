@@ -2,6 +2,7 @@
     // suspends the exact current attack clocks, including any leftover cooldown.
     void ResetRaid()
     {
+        ResetWaves();
         TrialRoom=WatchRoom=-1;TrialHold=0.;
         for(auto& H:Heroes)H=FHero{};
         for(int I=0;I<Count;++I)
@@ -22,6 +23,7 @@
             if(!Testing && I!=A && I!=(Inn() || Again?C:B))continue;
             auto& H=Heroes[I];H.Present=true;H.HP=Life(I);H.Sanity=I==C?5:-1;
             H.Potion=Again && !Testing && Data.Anchor && I==A;
+            H.Weak=Again && Chapter() && !Testing && I==A && Accepted(A,EItem::WeakAle);
             H.At=Inn()?(Fusion()?V2(I==A?-49:49,-523):V2(I==A?-80:80,623)):Cell(Gate)+V2(Lane(I),-161);
         }
     }
@@ -56,6 +58,9 @@
     void StartBattle()
     {
         if(!(Beat==EBeat::Ready || Beat==EBeat::ReadyAgain || Beat==EBeat::Sandbox))return;
+        if(Chapter() && (Modal() || Data.Summoned)){Note(TEXT("请先恭送大大魔王。"));return;}
+        ShowPath=false;
+        if(Chapter() && Testing){StartWaves();return;}
         const int Selected=Testing && CanDress(RoomView)?RoomView:-1;
         auto Path=Data.Route();
         if(Selected>=0 && !Path.Contains(Selected))Path=Data.Route(Gate,Selected);
@@ -63,30 +68,41 @@
         Road=MoveTemp(Path);
         if(Testing){BeforeTest=Data;Spawn(false);EntryTime=1.3;}
         for(int I=0;I<3;++I)if(Heroes[I].Present)Heroes[I].At=Cell(Gate)+V2(Lane(I),0);
+        if(Chapter())
+        {
+            // Both authored boards have exactly one corridor. Draw separately
+            // even here, and reserve the shared spline for that forced path.
+            for(auto& H:Heroes)if(H.Present)
+            {
+                H.Itinerary=Explore(Data,PathRoll);
+                UE_LOG(LogGuildTrial,Verbose,TEXT("Flow journey | personal route of %d rooms"),H.Itinerary.Num());
+            }
+        }
         if(Selected>=0)BeginTrial(Selected);
         Bag=EBag::Shut;Speed=FMath::Max(Speed,1);Bell=3;
         SetBeat(EBeat::March);
     }
     V2 AlongRoad(double Distance,int I)const
     {
-        if(Road.Num()<2)return Cell(Gate);
-        const double T=FMath::Clamp(Distance/Side,0.,double(Road.Num()-1));
-        const int K=FMath::Min(FMath::FloorToInt(T),Road.Num()-2);
-        const V2 D=Cell(Road[K+1])-Cell(Road[K]);
+        const auto& Trail=I>=0 && I<3 && Heroes[I].Itinerary.Num()?Heroes[I].Itinerary:Road;
+        if(Trail.Num()<2)return Cell(Gate);
+        const double T=FMath::Clamp(Distance/Side,0.,double(Trail.Num()-1));
+        const int K=FMath::Min(FMath::FloorToInt(T),Trail.Num()-2);
+        const V2 D=Cell(Trail[K+1])-Cell(Trail[K]);
         if(Vault::Enabled())
         {
             const double F=T-K,L=Lane(I);
-            V2 P=Vault::Walk(Road[K],Road[K+1],F,L);
+            V2 P=Vault::Walk(Trail[K],Trail[K+1],F,L);
             // Come out of the gateway in the same order we entered it, then
             // gently turn the formation only in the middle of a clear room.
-            const V2 In=K?Vault::Walk(Road[K-1],Road[K],1.,L):Cell(Gate)+V2(L*.73*Side/Vault::PitchX,0.);
-            const V2 Joint=Vault::Walk(Road[K],Road[K+1],0.,L);
+            const V2 In=K?Vault::Walk(Trail[K-1],Trail[K],1.,L):Cell(Gate)+V2(L*.73*Side/Vault::PitchX,0.);
+            const V2 Joint=Vault::Walk(Trail[K],Trail[K+1],0.,L);
             P+=(In-Joint)*(1.-Vault::Smooth(F/.27));
             // Clear the jambs before spreading out in front of the defender.
-            const int To=Road[K+1];
+            const int To=Trail[K+1];
             if(F>.578 && (To==Dais || Data.Rooms[To].Slime()))
             {
-                const V2 Back=(Cell(Road[K])-Cell(To)).GetSafeNormal();
+                const V2 Back=(Cell(Trail[K])-Cell(To)).GetSafeNormal();
                 const V2 Tangent(Back.Y,-Back.X);
                 const V2 Enemy=To==Dais?-Back*74.:Vault::Guard();
                 const V2 FaceOff=Enemy+Back*137.+Tangent*L*.88;
@@ -98,16 +114,16 @@
         // Rotate lanes around a corner over the last metre. The three silhouettes
         // remain separated even when viewed from directly above the entry.
         V2 N(D.Y/Side,-D.X/Side);
-        if(K+2<Road.Num() && T-K>.70)
+        if(K+2<Trail.Num() && T-K>.70)
         {
-            const V2 Next=Cell(Road[K+2])-Cell(Road[K+1]);
+            const V2 Next=Cell(Trail[K+2])-Cell(Trail[K+1]);
             N=FMath::Lerp(N,V2(Next.Y/Side,-Next.X/Side),((T-K)-.7)/.3).GetSafeNormal();
         }
         if(K==0 && D.X>0 && T<.30)N=FMath::Lerp(V2(1,0),N,T/.30).GetSafeNormal();
         // Stagger along the eastbound corridor. A helmet, the mage's hat
         // and their damage numbers would otherwise occupy the same pixels.
         const V2 Formation(N.X-N.Y*.93,-N.Y);
-        return Cell(Road[K])+D*(T-K)+Formation*Lane(I);
+        return Cell(Trail[K])+D*(T-K)+Formation*Lane(I);
     }
     static double Angle(V2 D){return FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));}
     void MoveParty()
@@ -127,6 +143,7 @@
         if(RaidActive()){TakeSalvage(I);return;}
         if(I==C || !Heroes[C].Forward())return;
         auto& Mage=Heroes[C];
+        if(Chapter() && CellAt(H.At)!=CellAt(Mage.At))return;
         Mage.Sanity=0;Mage.Flee=true;Mage.Shield=false;
         RunBack=Along;StaffPoint=Mage.At;HasStaff=true;Mage.Turn+=180.;
         Pop(Mage.At,TEXT("−5  理智"),0x74cfff,245);
@@ -168,7 +185,8 @@
     void Cast()
     {
         if(!CanCast())return;
-        for(auto& H:Heroes)if(H.Forward())H.Blind=3.;
+        for(auto& H:Heroes)if(H.Forward() && (!Chapter() || CellAt(H.At)==Dais))H.Blind=3.;
+        for(auto& Unit:Invaders)if(Unit.H.Forward() && Unit.Room==Dais)Unit.H.Blind=3.;
         Cooldown=10.;Dust=1.12;Bell=6;
         if(Beat==EBeat::Ash){SetBeat(EBeat::March);Speed=1;}
         Note(TEXT("撒灰命中    致盲 3 秒"),1.6);
@@ -200,9 +218,9 @@
             auto& H=Heroes[I];if(!H.Forward())continue;
             H.Swing=.39;
             if(H.Blind>1.e-6){++Result.Blocks;Pop(H.At,TEXT("未命中"),0xefe2ff,340.);continue;}
-            int& HP=IsKing?Data.HP:Monster[Clash];
-            const int Hit=Power(I);
-            HP=FMath::Max(0,HP-Hit);
+            const double Hit=Chapter()?H.Power(I):Power(I);
+            if(IsKing)Data.HP=FMath::Max(0,Data.HP-FMath::RoundToInt(Hit));
+            else Monster[Clash]=FMath::Max(0.,Monster[Clash]-Hit);
             if(RaidActive())
             {
                 auto& T=RaidGuest[I];
@@ -215,7 +233,7 @@
                 }
             }
             const V2 Point=Cell(Clash)+V2(IsKing?68.:48.,I*31.-20.);
-            Pop(Point,FString::Printf(TEXT("−%d"),Hit),0xff9a7b,158.+(I*32));
+            Pop(Point,FString::Printf(TEXT("−%g"),Hit),0xff9a7b,158.+(I*32));
             if(IsKing)
             {
                 KingHit=.36;
@@ -224,7 +242,7 @@
                     ShowHP=true;Speed=0;Bell=6;SetBeat(EBeat::Ash);return;
                 }
             }
-            if(HP<=0){Clash=-1;break;}
+            if(IsKing?Data.HP<=0:Monster[Clash]<=0.){Clash=-1;break;}
         }
     }
     void EndRaid()
@@ -236,16 +254,18 @@
             if(TrialRoom>=0)
             {
                 UE_LOG(LogGuildTrial,Display,TEXT("Frostgate drill room=%d preset=%d defeated=%d withdrew=%d passed=%d defenderHP=%d"),
-                    TrialRoom,int(Data.Rooms[TrialRoom].Preset()),Result.Kills,Result.Escaped,3-Result.Kills-Result.Escaped,Monster[TrialRoom]);
+                    TrialRoom,int(Data.Rooms[TrialRoom].Preset()),Result.Kills,Result.Escaped,3-Result.Kills-Result.Escaped,int(Monster[TrialRoom]));
                 Road=BeforeTest.Route();
             }
             Data=BeforeTest;
+            if(Chapter()){RaidCharge();Invaders.Reset();Road=Data.Route();}
             for(int I=0;I<Count;++I){Monster[I]=Data.Rooms[I].Slime()?40:0;Jets[I]=Bounce[I]=0.;}
             for(auto& H:Heroes)H=FHero{};
             Floats.Reset();Clash=-1;HasStaff=false;Dust=Cooldown=KingHit=KingStrike=0;
             Speed=1;SetBeat(EBeat::TestEnd);Bell=Result.Won?1:5;
             return;
         }
+        if(Chapter())RaidCharge();
         Result.Coin=Second?15:20;Result.Souls=1;Result.Threat=Second && Result.Escaped?10:0;
         Speed=1;SetBeat(EBeat::Defeated);
     }
@@ -263,7 +283,7 @@
     {
         Data.Gold+=Result.Coin;Data.Souls+=Result.Souls;Data.Threat+=Result.Threat;
         if(Second){++Data.Qty(EItem::Mail);++Data.Qty(EItem::Staff);HasStaff=false;}
-        else ++Data.Qty(EItem::Sword);
+        else {++Data.Qty(EItem::Sword);if(Chapter())++Data.Qty(EItem::SealedPotion);}
         HasChest=true;Bag=EBag::Chest;Bell=1;
         for(auto& H:Heroes)H.Gone=true;
     }
@@ -281,6 +301,7 @@
     }
     void AdvanceRaid(double Dt)
     {
+        if(Chapter() && Testing){AdvanceWaves(Dt);return;}
         if(TrialFinished(Dt))return;
         if(RaidActive())
         {
@@ -366,7 +387,10 @@
     void TickStep(double Dt)
     {
         Time+=Dt; Age+=Dt;
+        for(auto& Remaining:AnswerLeft)Remaining=FMath::Max(0.,Remaining-Dt);
+        Farewell=FMath::Max(0.,Farewell-Dt);
         Glow=FMath::Max(0.,Glow-Dt);NoticeTime-=Dt;PickTime-=Dt;
+        AdvanceKitchen(Dt);
         if(OnStairs())WalkPassage(Dt);
         else if(Inn() && !Building && Way.Num()>0)
         {
@@ -427,14 +451,14 @@
     }
     void Tick(double Dt)
     {
-        if(Menu || WantReset || Shop)return;
+        if(Menu || WantReset || Shop || Sheet!=EPage::None){NoticeTime-=Dt;return;}
         if(Fitting){NoticeTime-=Dt;return;} // Like castle placement, editing does not spend service time.
         if(Fusion() && ((CanTime() && Speed==0) || (Live && Desk==EPlace::Board)))return;
         // Speed changes simulation time only. Keep book pages, hover and camera
         // movement in wall time. Combat clocks already apply Speed internally.
         double Factor=1.;
         if(Fusion() && Beat!=EBeat::Book && Beat!=EBeat::Crossing && !Held())
-            Factor=CanTime() && !Combat()?Rate():1.13;
+            Factor=CanTime() && !Combat()?Rate():(Chapter()?1.:1.13);
         for(double T=FMath::Min(Dt,.25)*Factor;T>1.e-7;)
         {
             const double D=FMath::Min(T,1./120.);

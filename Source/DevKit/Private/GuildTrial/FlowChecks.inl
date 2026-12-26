@@ -1,0 +1,176 @@
+    // These fixtures are private to a developer replay. They never mutate the
+    // real player, skip a journey step, access the save directory or award loot.
+    bool CheckJourneyMap()
+    {
+        FState Map;
+        for(auto& R:Map.Rooms)if(R==ERoom::Broken)R=ERoom::Floor;
+        FRandomStream Roll(82413);
+        int East=0,North=0,South=0,Forward=0;
+        constexpr int Runs=6000;
+        for(int I=0;I<Runs;++I)
+        {
+            const auto Path=FRun::Explore(Map,Roll);
+            if(!Require(Path.Num()>=5 && Path.Num()<2*Count && Path[0]==Gate && Path.Last()==Dais,TEXT("incomplete route")))return false;
+            East+=Path[1]==1;
+            uint16 Visited=1;
+            for(int J=1;J<Path.Num();++J)
+            {
+                const int Here=Path[J-1],NextCell=Path[J];
+                const auto Neighbour=[&](int K)
+                {return Map.Open(K) && FMath::Abs(K%Cols-Here%Cols)+FMath::Abs(K/Cols-Here/Cols)==1;};
+                if(!Require(Neighbour(NextCell),TEXT("crossed a wall")))return false;
+                if(Visited&(1<<NextCell))
+                {
+                    for(int K=0;K<Count;++K)if(Neighbour(K) && !(Visited&(1<<K)))
+                        return Require(false,TEXT("backtracked before exhausting new doors"));
+                }
+                Visited|=uint16(1<<NextCell);
+            }
+            if(Path[1]==4 && Path[2]==5)
+            {
+                North+=Path[3]==1;South+=Path[3]==9;Forward+=Path[3]==6;
+            }
+        }
+        const int Three=North+South+Forward;
+        UE_LOG(LogGuildTrial,Display,TEXT("Journey map | rolls=%d east=%d south=%d three-way=%d/%d/%d"),Runs,East,Runs-East,North,South,Forward);
+        if(!Require(FMath::Abs(East-Runs/2)<Runs*.035 && Three>900,TEXT("two-way branch distribution")))return false;
+        for(const int N:{North,South,Forward})if(!Require(FMath::Abs(3*N-Three)<Three*.17,TEXT("three-way branch distribution")))return false;
+        FState Fork;
+        Fork.Rooms[8]=ERoom::Fire;Fork.Rooms[OldTrap]=ERoom::Floor;
+        bool Found=false;
+        for(int I=0;I<64;++I)Found|=FRun::Explore(Fork,Roll)==TArray<int>{0,4,8,4,5,6,7};
+        return Require(Found,TEXT("one-door detour must return to the junction"));
+    }
+    bool CheckKitchenJobs()
+    {
+        using It=EItem;
+        auto Local=MakeUnique<FRun>();
+        auto& J=*Local;
+        J.SetBeat(EBeat::Ale);J.Position=HostSpot;J.SetTime(1);
+        J.StartBatch(0);
+        if(!Require(!J.InProgress(),TEXT("station usable outside kitchen")))return false;
+        J.ChangeFloor(true);J.StartBatch(0);J.StartBatch(0);J.StartBatch(1);
+        J.SetTime(0);J.Tick(.2);
+        if(!Require(J.InProgress()==3 && J.Batches[0].Left==J.Duration(0) && !J.Have(It::Ale) &&
+            !J.Have(It::Bread),TEXT("paused batches or instant stock")))return false;
+        J.SetTime(1);J.ChangeFloor(false);
+        for(int I=0;I<10;++I)J.Tick(.2);
+        if(!Require(!J.Backstage && J.Way.IsEmpty() && !J.OnStairs() && J.Position==HostSpot &&
+            J.Data.Qty(It::Ale)==1 && !J.Have(It::Bread) && J.InProgress()==2 && J.Bag==EBag::Inn,
+            TEXT("background brewing or host movement")))return false;
+        J.Bag=EBag::Chest;J.SetTime(3);
+        for(int I=0;I<6;++I)J.Tick(.2);
+        if(!Require(J.Bag==EBag::Chest && J.Data.Qty(It::Ale)==2 && J.Data.Qty(It::Bread)==1 &&
+            !J.InProgress(),TEXT("parallel cooking, duplicate delivery or stolen focus")))return false;
+        J.Data.Qty(It::SealedPotion)=1;J.TakeBottle();
+        J.Blend(It::Bread,It::Ale);J.Blend(It::WeakPotion,It::Ale);
+        J.ChangeFloor(true);J.Serve(It::WeakAle,A);J.Serve(It::Stretch,C);
+        return Require(J.Beat==EBeat::Thank && !J.Backstage && !J.Have(It::Baby) && J.Position==HostSpot,
+            TEXT("serving from kitchen or unwanted slime requirement"));
+    }
+    bool CheckJourneyKitchen()
+    {
+        using It=EItem;using Ep=FRun::EPage;
+        auto Local=MakeUnique<FRun>();
+        auto& J=*Local;
+        J.SetBeat(EBeat::Mix);J.Data.Gold=20;J.Data.Qty(It::SealedPotion)=1;
+        for(It I:{It::Ale,It::Bread,It::Baby})J.Data.Qty(I)=1;
+        if(!Require(J.CanMix(It::Stretch) && J.CanMix(It::WeakAle) && !J.CanMix(It::WeakBread) &&
+            !J.CanMix(It::None) && Kitchen::TwoMugs && Kitchen::BreadOrder.DragHint().Contains(TEXT("麦酒")),
+            TEXT("intro hint and valid drop targets")))return false;
+        J.Blend(It::Bread,It::Baby);
+        if(!Require(!J.Have(It::Stretch) && J.Have(It::Bread) && J.Have(It::Baby),TEXT("invalid mixture consumed stock")))return false;
+        ++J.Data.Qty(It::Ale);
+        J.TakeBottle();J.TakeBottle();J.Blend(It::WeakPotion,It::Bread);
+        if(!Require(J.Data.Qty(It::WeakPotion)==1 && J.Have(It::Bread),TEXT("only bottle protected")))return false;
+        J.Blend(It::WeakPotion,It::Ale);J.Serve(It::WeakAle,A);
+        J.Blend(It::Bread,It::Ale);J.Serve(It::Stretch,C);
+        if(!Require(!J.Have(It::Ale) && !J.Have(It::Bread) && J.Data.Qty(It::Baby)==1,TEXT("recipe ingredient count")))return false;
+        if(!Require(J.Beat==EBeat::Thank && J.Data.Gold==27 && J.Heroes[A].Power(A)==2.5,TEXT("direct two-order path")))return false;
+        J.SetBeat(EBeat::Free);J.Endless=true;J.Backstage=true;J.Position=HostSpot;
+        if(!Require(J.CanMix(It::WeakBread) && !J.CanMix(It::None),TEXT("free mixing unlock")))return false;
+        J.ReadLetter();J.CloseSheet();J.CloseSheet();J.ReadLetter();J.CloseSheet();
+        if(!Require(J.Sheet==Ep::None && J.Data.Qty(It::Letter)==1 && J.Knows(It::WeakPotion),TEXT("read letter twice")))return false;
+        J.Data.Qty(It::Baby)=9;J.Data.Qty(It::Gelatin)=2;J.Data.Qty(It::Apple)=4;
+        J.OpenPot();const FState Full=J.Data;
+        for(int I=0;I<6;++I)J.AddMeasure(It::Baby,I%3);
+        if(!Require(J.Measures[0].Total==5 && J.Measures[1].Total==0 && J.Data.Qty(It::Baby)==4,TEXT("five unit cap")))return false;
+        J.AddMeasure(It::Apple,1);J.AddMeasure(It::Gelatin,2);J.Brew();
+        if(!Require(J.Data==Full && J.LastBrew==It::None,TEXT("excess count or third item accepted")))return false;
+        J.AddMeasure(It::Baby,0);J.AddMeasure(It::Gelatin,1);J.AddMeasure(It::Gelatin,2);J.Brew();
+        if(!Require(J.Data==Full,TEXT("accepted a recipe with the wrong ratio")))return false;
+        J.AddMeasure(It::Apple,0);J.AddMeasure(It::Baby,2);J.CloseSheet();
+        if(!Require(J.Data==Full,TEXT("abandoned batch lost materials")))return false;
+        J.OpenPot();
+        J.AddMeasure(It::Apple,1);J.AddMeasure(It::Baby,0);J.Brew();
+        if(!Require(J.Sheet==Ep::Discovery && J.Discovery==It::StickyPotion,TEXT("missing hidden discovery")))return false;
+        J.CloseSheet();J.Marked=false;
+        J.AddMeasure(It::Baby,2);J.AddMeasure(It::Apple,0);J.Brew();
+        if(!Require(J.Sheet==Ep::Cauldron && J.Marked && J.Data.Qty(It::StickyPotion)==2,TEXT("repeat brew or discovery")))return false;
+        J.CloseSheet();J.Backstage=false;J.Data.Qty(It::Stretch)=1;
+        J.Blend(It::Stretch,It::StickyPotion);
+        if(!Require(Kitchen::Border(It::StickyStretch)==Kitchen::EBorder::Curse && J.Have(It::StickyStretch),TEXT("debuff border precedence")))return false;
+        J.Serve(It::StickyStretch,C);J.OpenTrade();J.Sell(It::Letter);J.Data.Gold=1;J.BuyIngredient(It::Apple);
+        if(!Require(J.Heroes[C].Pace()==.75 && J.Data.Qty(It::Letter)==1 && J.Data.Gold==1 && J.Data.Qty(It::Apple)==2,TEXT("stiff guest, locked letter or overdraft")))return false;
+        for(const auto& F:Kitchen::Formulas)
+        {
+            if(!Require(Kitchen::Combine(F.Right,F.Left,F.Method)==F.Output && Kitchen::Formula(F.Output)==&F,TEXT("ambiguous formula")))return false;
+        }
+        return true;
+    }
+    bool CheckJourneyBattle()
+    {
+        auto Local=MakeUnique<FRun>();
+        auto& J=*Local;
+        J.ShowHP=J.Endless=J.Second=J.Data.Anchor=J.Data.HasCrystal=true;
+        J.Data.CrystalRaids=1;J.SetBeat(EBeat::Castle);
+        J.Data.Rooms[OldTrap]=ERoom::Floor;
+        const auto Original=J.Data;
+        J.ToggleBox();J.StartBattle();
+        if(!Require(J.Invaders.Num()==3 && !J.Invaders[A].H.Potion && !J.Invaders[A].H.Weak,TEXT("test inherited memory")))return false;
+        J.SetTime(0);J.Tick(.2);
+        if(!Require(J.WaveTime==0.,TEXT("pause advanced spawn timer")))return false;
+        J.SetTime(1);
+        for(int N=1;N<=400;++N)
+        {
+            J.Tick(.05);
+            if(!Require(J.Teams==1+N/100 && J.Invaders.Num()==3*J.Teams,TEXT("wave clock drift")))return false;
+        }
+        for(int I=0;I<600 && J.Combat();++I)J.Tick(.1);
+        if(!Require(J.Beat==EBeat::TestEnd && !J.Result.Won && J.Breaches>0 &&
+            J.Breaches+J.Result.Kills+J.Result.Escaped==15 && J.Data==J.BeforeTest,TEXT("breach or defeat rollback")))return false;
+        J.Dismiss();J.ToggleBox();
+        if(!Require(J.Data==Original,TEXT("sandbox corrupted the original after defeat")))return false;
+        J.ToggleBox();J.StartBattle();
+        auto& Knight=J.Invaders[A];auto& Rogue=J.Invaders[B];auto& Mage=J.Invaders[C];
+        Knight.Room=Rogue.Room=J.Clash=Dais;Mage.Room=OldTrap;
+        Knight.Melee=Rogue.Melee=true;
+        J.Cast();J.Cooldown=9.;J.Cast();
+        if(!Require(J.Cooldown==9. && Knight.H.Blind==3. && Rogue.H.Blind==3. && Mage.H.Blind==0.,TEXT("ash range or cooldown")))return false;
+        Knight.AttackTime=Rogue.AttackTime=1.49;J.WaveMelee(.02);
+        if(!Require(J.Result.Blocks==2 && J.Data.HP==HpMax,TEXT("blinded scout inflicted damage")))return false;
+        J.HitScout(Rogue,10);
+        if(!Require(Mage.H.Sanity==5 && !Mage.H.Flee,TEXT("witness through a wall")))return false;
+        Mage.Room=Dais;Mage.Team=1;J.HitScout(Knight,20);
+        if(!Require(Mage.H.Sanity==5 && !Mage.H.Flee,TEXT("witness from another party")))return false;
+        J.ResetRaid();J.AddWave();
+        auto& Slow=J.Invaders[A];Slow.H.Stiff=Slow.H.Weak=true;Slow.Travel=0.;
+        J.StepScout(Slow,.1);
+        if(!Require(FMath::IsNearlyEqual(Slow.Travel,7.5),TEXT("movement slow")))return false;
+        Slow.Room=OldTrap;Slow.Melee=true;J.Monster[OldTrap]=40.;
+        // Offset the defender by one tenth so the second hit cannot kill the
+        // warrior before his slowed attack lands at exactly two seconds.
+        J.GuardClock[OldTrap]=-.1;
+        for(int I=0;I<199;++I)J.WaveMelee(.01);
+        if(!Require(J.Monster[OldTrap]==40.,TEXT("stiff attack landed too early")))return false;
+        J.WaveMelee(.01);
+        if(!Require(J.Monster[OldTrap]==37.5,TEXT("stiff attack interval or weak damage")))return false;
+        J.Invaders[C].Room=OldTrap;J.HitScout(Slow,20);
+        return Require(J.Invaders[C].H.Flee && J.Invaders[C].H.Sanity==0,TEXT("witness did not flee"));
+    }
+    void JourneyRules()
+    {
+        if(!Require(S.Chapter(),TEXT("rules must run in the merged flow")))return;
+        if(CheckJourneyMap() && CheckKitchenJobs() && CheckJourneyKitchen() && CheckJourneyBattle())
+            End(true,TEXT("6000 routes, orders, potion limits, discovery, slow, blind, witnesses, defeat and rollback"));
+    }

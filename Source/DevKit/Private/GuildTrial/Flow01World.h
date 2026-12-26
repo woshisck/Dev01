@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "GuildTrial/GuildLaunch.h"
 
 // Gameflow01. All world coordinates below are in centimetres in the local XY
 // plane of a single Harbor diorama. The four neighbours used by the renderer,
@@ -11,7 +12,14 @@ constexpr int Rows=3, Cols=4, Count=Rows*Cols, Gate=0, OldTrap=5, NewTrap=6, Dai
 constexpr double Side=400., MarchSpeed=100., AttackInterval=1.5;
 constexpr int RepairCost=10, ReclaimCost=20;
 enum class ERoom : uint8 { Broken, Floor, Entry, Throne, Fire, Slime, Treasure, Mixed };
-enum class EItem : int8 { None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer, Num };
+// The first twelve ids are in existing morning saves. Append new items only.
+enum class EItem : int8
+{
+    None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer,
+    SealedPotion, WeakPotion, WeakAle, Gelatin, Apple, Letter, FruitBread, FruitBeer, StickyPotion,
+    WeakBread, WeakStretch, WeakFruitBread, WeakFruitBeer, StickyAle, StickyBread, StickyStretch,
+    StickyFruitBread, StickyFruitBeer, Num
+};
 enum class EBag : int8 { Shut=-1, Castle, Inn, Chest };
 enum class EBeat : uint8
 {
@@ -19,7 +27,9 @@ enum class EBeat : uint8
     March, Ash, Defeated, Priest, Results, ToInn, Crossing, Sit, Ale, Bread, Baby, Mix,
     ServeA, ServeC, Thank, Memory, Explain, PotionLine, MageLine, ToCastle,
     Return, Build, Recover, PutSlime, PutFire, CloseBuild, ReadyAgain,
-    Drink, Panic, Escape, Gather, Rest, Free, Castle, Sandbox, TestEnd
+    Drink, Panic, Escape, Gather, Rest, Free, Castle, Sandbox, TestEnd,
+    // Append new beats after the 47 ids used in existing playtest logs.
+    Audience
 };
 enum class EAct : uint8
 {
@@ -27,7 +37,9 @@ enum class EAct : uint8
     Attack, Ash, Done, Portal, Take, Anchor, Build, Recover, Remove, Trade, Sell, Close,
     Restart, Confirm, Sandbox, Test, Home, Sound, Menu, Resume, Quit, Replay, Triple, Guild, Meal, ProductSlot, BrewPad,
     InspectCell, FitSlot, Wing, Lesson, PreviewSeats, WorkshopView, Passage, Latch, Fitout, Commission, Overview,
-    WorkshopStock, WorkshopTake, WorkshopPut, WorkshopShell, WorkshopZoom, InspectNest
+    WorkshopStock, WorkshopTake, WorkshopPut, WorkshopShell, WorkshopZoom, InspectNest,
+    Recipes, RecipeTab, RecipeRow, ReadLetter, OpenPot, PotSlot, Distill, Buy, ScrollBag,
+    AudienceNext, Crystal, Patron, SendAway, DismissPage, ComingSoon, Practice, Paths
 };
 constexpr int A=0, B=1, C=2, King=3, Host=4, Merchant=5, HpMax=50;
 constexpr int Stock=int(EItem::Num);
@@ -47,7 +59,7 @@ inline const TCHAR* RoomName(FChamber R)
 }
 inline const TCHAR* HeroName(int I)
 {
-    static const TCHAR* const Names[]={TEXT("盔甲战士"),TEXT("皮甲战士"),TEXT("布甲法师"),TEXT("魔王"),TEXT("酒馆看板娘"),TEXT("游商")};
+    static const TCHAR* const Names[]={TEXT("盔甲战士"),TEXT("皮甲潜行者"),TEXT("布甲法师"),TEXT("魔王"),TEXT("酒馆看板娘"),TEXT("杂物商人")};
     return Names[I];
 }
 inline int Life(int I) {return I==King || I==Host ? HpMax : I==A?20:10;}
@@ -74,12 +86,31 @@ inline const FGood& Good(EItem Item)
         {TEXT("长剑"),T::Chest,TEXT("初次讨伐时，盔甲战士遗落的长剑。\n可出售给酒馆里的游商。"),8},
         {TEXT("盔甲"),T::Chest,TEXT("大史莱姆啃过的金属甲。\n可出售给酒馆里的游商。"),12},
         {TEXT("橡木法杖"),T::Chest,TEXT("法师仓皇逃跑时丢下的法杖。\n可出售给酒馆里的游商。"),10},
-        {TEXT("工会宝箱"),T::Castle,TEXT("第一个带宝撤退的勇者会为工会扬名。\n名望 +2，明日多一位顾客。"),0}
+        {TEXT("工会宝箱"),T::Castle,TEXT("第一个带宝撤退的勇者会为工会扬名。\n名望 +2，明日多一位顾客。"),0},
+        {TEXT("虚弱药水"),T::Chest,TEXT("拖到「酒馆」栏，和饮食混合。\n虚弱  ·  伤害减半，直到驱散或死亡。"),0},
+        {TEXT("虚弱药水"),T::Inn,TEXT("可与饮食混合。饮用或被施加后\n造成的伤害减半，直到驱散或死亡。"),0},
+        {TEXT("虚弱麦酒"),T::Inn,TEXT("比普通麦酒更容易让人上头。\n虚弱  ·  造成的伤害降至一半。"),2},
+        {TEXT("吉利丁片"),T::Inn,TEXT("甜品师的好帮手。"),2},
+        {TEXT("苹果"),T::Inn,TEXT("一天一个果。"),2},
+        {TEXT("来自大大魔王的信01"),T::Inn,TEXT("点击再次阅读。\n无法售出或丢弃。"),0},
+        {TEXT("果馅面包"),T::Inn,TEXT("让人吃完心情愉悦的甜品。"),5},
+        {TEXT("果味啤酒"),T::Inn,TEXT("让人不留神就会喝多的果味饮料。"),5},
+        {TEXT("粘滞药水"),T::Inn,TEXT("可与饮食混合。僵硬  ·  移动和攻击\n速度降低 25%，直到驱散或死亡。"),0},
+        {TEXT("虚弱面包"),T::Inn,TEXT("虚弱  ·  造成的伤害降至一半。"),2},
+        {TEXT("虚弱拉丝面包"),T::Inn,TEXT("虚弱  ·  造成的伤害降至一半。"),5},
+        {TEXT("虚弱果馅面包"),T::Inn,TEXT("虚弱  ·  造成的伤害降至一半。"),5},
+        {TEXT("虚弱果味啤酒"),T::Inn,TEXT("虚弱  ·  造成的伤害降至一半。"),5},
+        {TEXT("粘滞麦酒"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),2},
+        {TEXT("粘滞面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),2},
+        {TEXT("粘滞拉丝面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
+        {TEXT("粘滞果馅面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
+        {TEXT("粘滞果味啤酒"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5}
     };
     static_assert(UE_ARRAY_COUNT(Goods)==Stock);
     return Goods[int(Item)];
 }
 
+#include "GuildTrial/FlowRecipes.inl"
 #include "GuildTrial/WorkroomLayout.inl"
 
 struct FState
@@ -98,6 +129,9 @@ struct FState
     bool HasWing(int I)const{return (WingMask&(1<<I))!=0;}
     double Edge(int I)const{return HasWing(I)?1360.:800.;}
     bool Anchor=false, Placed[3]={true,true,true};
+    int CrystalRaids=0;
+    bool HasCrystal=false,Disguised=false,Summoned=false;
+    uint32 Recipes=0;
     int& Qty(EItem Item){return Goods[int(Item)];}
     int Qty(EItem Item)const{return Goods[int(Item)];}
     bool Open(int I) const {return I>=0 && I<Count && Rooms[I]!=ERoom::Broken;}
@@ -106,7 +140,8 @@ struct FState
         for(int I=0;I<Count;++I)if(Rooms[I]!=R.Rooms[I])return false;
         for(int I=0;I<Stock;++I)if(Goods[I]!=R.Goods[I])return false;
         for(int I=0;I<3;++I)if(Placed[I]!=R.Placed[I])return false;
-        return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor && WingMask==R.WingMask && DeviceMask==R.DeviceMask && Shops==R.Shops;
+        return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor && WingMask==R.WingMask && DeviceMask==R.DeviceMask && Shops==R.Shops
+            && CrystalRaids==R.CrystalRaids && HasCrystal==R.HasCrystal && Disguised==R.Disguised && Summoned==R.Summoned && Recipes==R.Recipes;
     }
     TArray<int> Route(int From=Gate,int To=Dais,int Avoid=-1)const
     {
@@ -135,12 +170,7 @@ inline bool Fusion()
 {
     // Unflagged TideLane (including PIE) and the normal launcher use the merged world.
     // Explicit test routes can still replay the original authored story in isolation.
-    const TCHAR* Args=FCommandLine::Get();
-    static const bool Active=FParse::Param(Args,TEXT("GuildFusion")) ||
-        (!FParse::Param(Args,TEXT("Guild01Original")) && !FParse::Param(Args,TEXT("FrostgatePractice")) &&
-         !FParse::Param(Args,TEXT("MoonGallery")) && !FParse::Param(Args,TEXT("GuildTrial")) &&
-         !FCString::Stristr(Args,TEXT("-Guild01QA=")));
-    return Active;
+    return GuildLaunch::Entry().Merged;
 }
 struct FInnLayout
 {
@@ -283,6 +313,10 @@ struct FWalk
 struct FHero
 {
     bool Present=false, Flee=false, Gone=false, Shield=false, Potion=false;
+    bool Weak=false,Stiff=false;
+    TArray<int> Itinerary;
+    double Power(int I)const{return Attack(I)*(Weak?.5:1.);}
+    double Pace()const{return Stiff?.75:1.;}
     int HP=0, Sanity=-1;
     double Blind=0, Swing=0, Hurt=0, Fall=0, Turn=90;
     V2 At=V2::ZeroVector;

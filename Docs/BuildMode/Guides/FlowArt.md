@@ -1,6 +1,8 @@
 # 夜鸦酒馆、霜门与角色模型
 
-在 Dev01 运行下表的启动脚本。五条流程在 TideLane 运行时装配场景。保留各自的镜头、可用工位、战斗规则和存档目录。默认主线可以看到完整前厅、侧厅、四工坊和霜门十二室。
+[PlayGuildFusion.bat](../../../PlayGuildFusion.bat)、[PlayGameFlow01.bat](../../../PlayGameFlow01.bat)、[A](../../../PlayGuildTrial.bat)、[B](../../../PlayFlowB.bat)、[C](../../../PlayFlowC.bat) 默认都在 TideLane 上装配[同一条主线](GameFlow01.md)。验收从序章进入夜鸦前厅、下层四工坊、R03 烘焙间和霜门十二室。检查换装、交易、物资栏、记忆锚点、水晶球、临时变形及五队勇者依次进场时的骨骼姿态。角色和头像按实际出场身份选择。A 用 02B，B 用 05B，C 用 08A，代理魔王用 01C，大大魔王用 11AC。
+
+旧流程保留作独立回归，使用对应回放参数，避免改动原有存档。下表记录各自的历史检查范围。
 
 | 入口 | 实机内容 | 主要检查点 |
 | --- | --- | --- |
@@ -8,7 +10,7 @@
 | [Flow B](FlowB.md) · [PlayFlowB.bat](../../../PlayFlowB.bat) | 见习酒馆和操作工位，短路径城堡与分岔桥 | 来客点单、落座和夜袭。查订单气泡、宝箱、伏击和修复 |
 | [Flow C](FlowC.md) · [PlayFlowC.bat](../../../PlayFlowC.bat) | 复用 B 的场景。独立勇者次序、双路布防与喷火兽首 | 同一交易条件下换火房、读清晨存档、检查来客身份 |
 | [原版 01](GameFlow01.md) · `PlayGameFlow01.bat -Guild01Original` | 单屏夜鸦酒馆、分阶段解锁的工位和霜门十二室 | 序章至第五阶段、旧存档路径、重试和沙盒恢复 |
-| [主线](GuildFusion.md) · [PlayGameFlow01.bat](../../../PlayGameFlow01.bat) 或 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat) | 扩建前厅、侧厅、下层工坊、R03 烘焙间、霜门十二室 | 订单、工坊收纳与换位、配方、布防、伏击、夜袭与清晨读档 |
+| [经营练习](GuildFusion.md) · `PlayGuildFusion.bat -Guild01Wait` 后选择「直接接手酒馆」 | 扩建前厅、侧厅、下层工坊、R03 烘焙间、霜门十二室 | 订单、工坊收纳与换位、配方、布防、伏击、夜袭与清晨读档 |
 
 用 [PlayNightRaven.bat](../../../PlayNightRaven.bat) 练习布置，[PlayNightRavenBakery.bat](../../../PlayNightRavenBakery.bat) 看烘焙间，[PlayFrostgate.bat](../../../PlayFrostgate.bat) 看各房间，[PlaySlime.bat](../../../PlaySlime.bat) 检查史莱姆。给任一入口追加 `-CheckOnly` 可检查模块和资源，不打开游戏。A、B、C 优先使用本工程的实际 DLL。已开启的编辑器仍持有先前加载的代码，保存工作并重开后再用 PIE 比较。
 
@@ -18,7 +20,7 @@
 
 - [酒馆源文件](../../../SourceArt/NightRaven) 包括 `NightRaven.blend`、`Workshops.blend`、`Bakery.blend` 和 `Bakery_Library.blend`。配套[夜鸦指南](NightRaven.md)。在 `Content/Building/HarborKit` 下沿用 `NightRaven`、`NightRavenWings` 和 `NightRavenBakery`。吧台与部分设备使用整屋原点，圆桌自带侧凳。换件时保留交互锚点，对照烤炉开口、凳子数量、门洞和前墙遮挡。
 - [霜门指南](Frostgate.md) 包含 Blender 导出、图集烘焙、导入及回读操作。`Frostgate-Rooms.blend` 提供 24 个房间和结构网格，`Frostgate-B.blend` 提供共用墙基、门洞和连接件。沿用 `Frostgate` 目录和 `M_FG_Tessera`、`T_FG_Tessera`。核对修复前后地面、近景切墙、火焰、门轴、桥面与行走路径。城堡立面试件单独评审。
-- [角色制作与回读](../../../Scripts/GuildTrial/Actors/RUN.md) 记录人形、史莱姆、夜玫瑰及实拍头像的工序。模型在 [RavenActors](../../../Content/Building/HarborKit/RavenActors)，头像在 [Slate/RavenActors](../../../Content/Slate/RavenActors)。当前库含 18 种人形外观、86 段动画和 20 幅头像。每条流程按需选人。01A 店主和 01C 代理魔王是同一身份，11AC 大大魔王单独分配。B 首客 03A，C 首客 02B。14B 夜玫瑰用于 B、C 和主线已有的小恶魔伏击，沿用卡牌和结算。工坊工匠使用工坊专用模型。
+- [角色制作与回读](../../../Scripts/GuildTrial/Actors/RUN.md) 记录人形、史莱姆、夜玫瑰及实拍头像的工序。模型在 [RavenActors](../../../Content/Building/HarborKit/RavenActors)，头像在 [Slate/RavenActors](../../../Content/Slate/RavenActors)。当前库含 18 种人形外观、86 段动画和 20 幅头像。每条流程按需选人。01A 店主和 01C 代理魔王是同一身份，11AC 大大魔王单独分配。旧版 B 首客 03A，旧版 C 首客 02B。14B 夜玫瑰用于旧版 B、C 和经营练习中的小恶魔伏击，沿用卡牌和结算。工坊工匠使用工坊专用模型。
 
 ## 代码位置
 

@@ -11,7 +11,7 @@ bool ReadPortraits()
     // Allow the portrait source job to run when regenerating from scratch.
     if(FParse::Param(FCommandLine::Get(),TEXT("RavenPortraitSource")))return true;
 #endif
-    return Portraits.Load(Fusion());
+    return Portraits.Load(Fusion()) && (!Fusion() || (Portraits.LoadLook(RavenStage::Scout) && Portraits.LoadLook(RavenStage::Overlord)));
 }
 int BadgeLook(int I)const
 {

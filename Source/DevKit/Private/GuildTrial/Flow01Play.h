@@ -86,7 +86,9 @@ struct FGame : TSharedFromThis<FGame>
         for(int I=Hits.Num()-1;I>=0;--I)if(Hits[I].Inside(P))return Hits[I];
         return {};
     }
-    int Hero(V2 P)const
+    bool HeroInCircle(V2 P,V2 Origin,double Height,double Radius)const
+    {return (Screen(Origin,Height)-P).Size()<Radius;}
+    int Hero(V2 P,bool PatrolOnly=false)const
     {
         if(S.Beat==EBeat::Book || S.Beat==EBeat::Crossing)return -1;
         double Best=1.e9;int Chosen=-1;
@@ -98,13 +100,22 @@ struct FGame : TSharedFromThis<FGame>
             const double D=(P-FMath::Lerp(Base,Top,F)).Size()+.10*(P-(Base+Top)*.5).Size();
             if(D<W && D<Best){Best=D;Chosen=I;}
         };
+        if(PatrolOnly)
+        {
+            for(int I=0;I<S.Invaders.Num();++I)
+            {
+                const auto& Scout=S.Invaders[I];
+                if(Scout.H.Alive())Try(I,Scout.H.At,Scout.Kind==C?237.:193.,44.);
+            }
+            return Chosen;
+        }
         for(int I=0;I<3;++I)
         {
             const auto& H=S.Heroes[I];if(H.Alive() && !S.Backstage)Try(I,H.At,I==C?237.:193.,44.);
         }
         if(S.Inn())
         {
-            if(Drag==EItem::None)Try(Host,S.Position,197.,33.);
+            if(Drag==EItem::None && (!S.Chapter() || !S.Backstage))Try(Host,S.Position,197.,33.);
             if(S.Endless && !S.Backstage)Try(Merchant,Tavern().Trader,211,53);
         }
         else Try(King,{663,-27},279,57);
@@ -124,6 +135,20 @@ struct FGame : TSharedFromThis<FGame>
     int Station(V2 P)const
     {
         if(Fusion() && !S.Backstage)return -1;
+        if(S.Chapter())
+        {
+            if(!S.StationOpen() || S.Building)return -1;
+            // Both the workstation itself and its front worktop are targets.
+            const auto Body=[&](V2 At,double Z,V2 Radius)
+            {
+                const V2 Offset=Plane(P,Z)-At;
+                return FMath::Abs(Offset.X)<Radius.X && FMath::Abs(Offset.Y)<Radius.Y;
+            };
+            if(Body({-804.,453.},143.,{160.,137.}) || Body(WorkSurface(0),111.,{214.,127.}))return 0;
+            if(Body({-812.,-454.},140.,{155.,140.}) || Body(WorkSurface(1),104.,{244.,130.}))return 1;
+            if(Body(WorkSurface(2),85.,{122.,130.}) || Body({481.,344.},113.,{146.,95.}))return 2;
+            return -1;
+        }
         for(int I=0;I<3;++I)
         {
             const auto Q=Screen(WorkSurface(I),68);
@@ -165,6 +190,12 @@ struct FGame : TSharedFromThis<FGame>
     }
     void TrackPad(V2 P)
     {
+        if(Pad.IsSet() && Pad->Act==EAct::ScrollBag)
+        {
+            const double T=FMath::Clamp((P.X-Pad->Min.X)/(Pad->Max.X-Pad->Min.X),0.,1.);
+            S.RibbonStart=FMath::RoundToInt(T*S.LastStack());
+            return;
+        }
         if(!Pad.IsSet() || S.Desk!=EPlace::Lab || S.Workshop())return;
         const V2 Q=(P-Pad->Min)/(Pad->Max-Pad->Min);
         S.Pub.Powder=FMath::Clamp(Q.X,.05,.99);
@@ -225,6 +256,17 @@ struct FGame : TSharedFromThis<FGame>
             return;
         }
         const double Angle=FMath::DegreesToRadians(Yaw);
+        if(S.Chapter() && S.Beat==EBeat::Audience)
+        {
+            // The map transition hides the cut. Show both visitors above the
+            // dialogue strip. Pan, rotate, zoom and Home remain available.
+            const double Ratio=Ext.X/(1600.*Scale(Ext));
+            Lens->SetFieldOfView(29.f);
+            Boom->SetWorldRotation(FRotator(-37.,-24.+Yaw,0.));
+            Boom->TargetArmLength=2015.*Ratio*Zoom;
+            Boom->TargetOffset=Set.WorldPos(Vault::Centre(Dais)+Pan+V2(0.,34.),62.)-Pawn->GetActorLocation();
+            return;
+        }
         const double Span=1200.*FMath::Abs(FMath::Cos(Angle))+1600.*FMath::Abs(FMath::Sin(Angle));
         const bool HallView=Fusion() && S.Inn();
         if(Fusion() && Set.WasInn!=HallView)Lens->SetFieldOfView(HallView?36.87f:29.f);
@@ -277,10 +319,11 @@ struct FGame : TSharedFromThis<FGame>
         FInputModeGameAndUI Mode;
         Mode.SetHideCursorDuringCapture(false).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         PC->SetInputMode(Mode);
-        bAwaitPlayer=S.Beat==EBeat::Book && (Fusion() || FParse::Param(FCommandLine::Get(),TEXT("Guild01Wait")));
-        S.CheckMorning();
+        bAwaitPlayer=S.Beat==EBeat::Book && ((Fusion() && !S.Chapter()) || FParse::Param(FCommandLine::Get(),TEXT("Guild01Wait")));
+        if(bAwaitPlayer)S.CheckMorning();
         On=true;
         if(Fusion())UE_LOG(LogGuildTrial,Display,TEXT("GuildFusion ready | GameFlow01, InnB and InnC, 1/2/3x"));
+        if(S.Chapter())UE_LOG(LogGuildTrial,Display,TEXT("Flow journey ready | prologue to free play | kitchen, audience and waves"));
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
         FParse::Value(FCommandLine::Get(),TEXT("Guild01QA="),Case);
 #endif
@@ -291,7 +334,7 @@ struct FGame : TSharedFromThis<FGame>
     void Close()
     {
         if(On && PC.IsValid())PC->SetIgnoreMoveInput(false);
-        Set.ClearPreview();
+        Set.ClearPreview();Set.ClearPatrol();
         if(HUD && Viewport.IsValid())Viewport->RemoveViewportWidgetContent(HUD.ToSharedRef());
         HUD.Reset();On=false;
     }
@@ -301,6 +344,28 @@ struct FGame : TSharedFromThis<FGame>
         if(Lesson && Hit.Act!=E::Lesson)return;
         switch(Hit.Act)
         {
+        case E::Recipes:S.OpenNotes();break;
+        case E::Go:
+            if(S.Inn() && (Hit.Param==A || Hit.Param==C))
+            {
+                if(S.Chapter() && S.Backstage)Passage();
+                S.Profile=S.Profile==Hit.Param?-1:Hit.Param;
+            }
+            break;
+        case E::RecipeTab:S.SelectSection(Hit.Param);break;
+        case E::RecipeRow:if(S.Knows(EItem(Hit.Param)))S.RecipeFocus=EItem(Hit.Param);break;
+        case E::ReadLetter:S.ReadLetter();break;
+        case E::OpenPot:S.OpenPot();break;
+        case E::PotSlot:if(S.Sheet==FRun::EPage::Cauldron)S.Refund(Hit.Param);break;
+        case E::Distill:S.Brew();break;
+        case E::Buy:S.BuyIngredient(EItem(Hit.Param));break;
+        case E::AudienceNext:S.NextAudience();if(S.Beat==EBeat::Return)ResetCam();break;
+        case E::Crystal:S.Summon();break;
+        case E::Patron:if(S.Data.Summoned)S.Sheet=FRun::EPage::Offering;break;
+        case E::SendAway:S.DismissPatron();break;
+        case E::DismissPage:S.CloseSheet();break;
+        case E::ComingSoon:if(S.Finished())S.Sheet=FRun::EPage::Soon;break;
+        case E::Paths:S.ShowPath=!S.ShowPath;break;
         case E::Passage:Passage();break;
         case E::Overview:WholeInn();break;
         case E::Latch:S.Latch(!S.DoorOpen);break;
@@ -361,7 +426,7 @@ struct FGame : TSharedFromThis<FGame>
         {
             const int Observed=S.Testing?S.RoomView:-1;
             S.StartBattle();
-            if(S.Combat())S.WatchRoom=Observed;
+            if(S.Combat() && !S.Chapter())S.WatchRoom=Observed;
             break;
         }
         case E::Ash:S.Cast();break;
@@ -376,7 +441,7 @@ struct FGame : TSharedFromThis<FGame>
         case E::Take:
             if(Hit.Param>=0 && Hit.Param<3)
             {
-                if(S.Near(Hit.Param))S.Collect(Hit.Param);
+                if(S.Chapter() || S.Near(Hit.Param))S.Collect(Hit.Param);
                 else S.Walk(AtStation(Hit.Param));
             }
             break;
@@ -403,7 +468,9 @@ struct FGame : TSharedFromThis<FGame>
         case E::Confirm:
             if(S.WantReset)
             {
-                S=FRun();S.CheckMorning();ResetInput();ResetCam();RoomZoom=1.;bAwaitPlayer=Fusion();Announced=-1;
+                S=FRun();ResetInput();ResetCam();RoomZoom=1.;bAwaitPlayer=Fusion() && !S.Chapter();Announced=-1;
+                if(bAwaitPlayer)S.CheckMorning();
+                CameraDownstairs=false;Lesson=0;ReadLessons=0;SkipLessons=false;
                 if(FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))S.OpenPractice();else OpenAtelier();
             }
             break;
@@ -414,6 +481,23 @@ struct FGame : TSharedFromThis<FGame>
         case E::Quit:FPlatformMisc::RequestExit(false);break;
         default:break;
         }
+    }
+    bool KitchenClick(V2 Point)
+    {
+        if(!S.Chapter() || !S.Backstage || !S.StationOpen() || S.Modal() || S.Building ||
+            Drag!=EItem::None || DragMeal>=0 || Pad.IsSet() || Lesson || S.Menu || S.WantReset)return false;
+        const auto Button=At(Point);
+        if(Button.Act==EAct::Take || Button.Act==EAct::OpenPot || Button.Act==EAct::ReadLetter)
+        {Action(Button);return true;}
+        if(Button.Act!=EAct::Nothing)return false;
+        if(S.PotReady())
+        {
+            if(!S.HasLetter() && (Screen(FRun::LetterSpot(),116.)-Point).Size()<32.){S.ReadLetter();return true;}
+            if((Plane(Point,113.)-FRun::PotSpot()).Size()<133.){S.OpenPot();return true;}
+        }
+        const int I=Station(Point);
+        if(I<0)return false;
+        S.StartBatch(I);return true;
     }
     bool Down(V2 P,bool Right)
     {
@@ -430,8 +514,10 @@ struct FGame : TSharedFromThis<FGame>
             else if(At(P).Act==EAct::Lesson)Action(At(P));
             return false;
         }
+        if(KitchenClick(P))return false;
         if(Right)
         {
+            if(S.Sheet!=FRun::EPage::None){if(Drag==EItem::None)S.CloseSheet();ResetInput();return false;}
             if(WatchingNest){WatchingNest=false;return false;}
             if(S.Fitting && !S.Modal()){ExitFit();return false;}
             if(S.RoomView>=0){ResetInput();S.InspectCell(-1);return false;}
@@ -454,8 +540,10 @@ struct FGame : TSharedFromThis<FGame>
         }
         if(Hit.Act==EAct::BrewPad && S.Desk==EPlace::Lab)
         {Pad=Hit;TrackPad(P);return true;}
-        if(Hit.Act==EAct::Item && S.Have(EItem(Hit.Param)) && !S.Modal())
+        if(Hit.Act==EAct::ScrollBag){Pad=Hit;TrackPad(P);return true;}
+        if(Hit.Act==EAct::Item && S.Have(EItem(Hit.Param)) && (!S.Modal() || S.Sheet==FRun::EPage::Cauldron))
         {
+            if(Hit.Param==int(EItem::Letter)){S.ReadLetter();return false;}
             Drag=EItem(Hit.Param);DownAt=P;S.Focus=S.Profile=-1;return true;
         }
         if(Hit.Act!=EAct::Nothing){Action(Hit);return false;}
@@ -498,6 +586,14 @@ struct FGame : TSharedFromThis<FGame>
                 else{S.WalkingTo=EPlace::None;S.Walk(Plane(P));}
                 return false;
             }
+            if(S.Chapter())
+            {
+                if(S.OnStairs() || S.Backstage)return false;
+                const int Person=Hero(P);
+                if(Person==Merchant){S.OpenTrade();return false;}
+                if(Person>=0){S.Profile=S.Profile==Person?-1:Person;S.Focus=-1;return false;}
+                S.Walk(Plane(P));return false;
+            }
             if(Fusion() && S.NeededStation()>=0)
             {
                 if(!S.Backstage)return false;
@@ -523,6 +619,11 @@ struct FGame : TSharedFromThis<FGame>
         }
         else
         {
+            if(S.Chapter() && S.CrystalHere())
+            {
+                if(S.Data.Summoned && HeroInCircle(P,FRun::VisitorSpot(),115.,71.)){Action({EAct::Patron});return false;}
+                if(HeroInCircle(P,FRun::OrbSpot(),97.,42.)){S.Summon();return false;}
+            }
             const int I=CellAt(Plane(P));
             if(I==-1)S.Deselect();
             else S.ChooseRoom(I);
@@ -551,8 +652,15 @@ struct FGame : TSharedFromThis<FGame>
         }
         const auto Item=Drag;
         Drag=EItem::None;Hover(P);
-        if(Item==EItem::None || !S.Have(Item) || S.Modal() || (P-DownAt).Size()<7.)return;
+        if(Item==EItem::None || !S.Have(Item) || (P-DownAt).Size()<7.)return;
         const FHit Hit=At(P);
+        if(S.Sheet==FRun::EPage::Cauldron)
+        {
+            if(Hit.Act==EAct::PotSlot)S.AddMeasure(Item,Hit.Param);
+            return;
+        }
+        if(S.Modal())return;
+        if(Hit.Act==EAct::Tab && Hit.Param==int(EBag::Inn) && Item==EItem::SealedPotion){S.TakeBottle();return;}
         if(Hit.Act==EAct::Item)
         {
             if(S.Inn() && Item!=EItem(Hit.Param))S.Combine(Item,EItem(Hit.Param));
@@ -586,6 +694,8 @@ struct FGame : TSharedFromThis<FGame>
         }
         if(Lesson)
         {
+            if(S.Chapter() && Key(EKeys::Left) && Lesson>1){TurnPage(Lesson-1);return;}
+            if(S.Chapter() && Key(EKeys::Right) && Lesson<8){TurnPage(Lesson+1);return;}
             if(Key(EKeys::Escape) || Key(EKeys::F1) || Key(EKeys::Enter) || Key(EKeys::SpaceBar))TurnPage(0);
             return;
         }
@@ -608,6 +718,8 @@ struct FGame : TSharedFromThis<FGame>
         if(Key(EKeys::Escape))
         {
             if(Drag!=EItem::None || DragMeal>=0 || Pad.IsSet()){ResetInput();return;}
+            if(S.Sheet!=FRun::EPage::None){S.CloseSheet();return;}
+            if(S.Chapter() && (S.Shop || S.Profile>=0 || S.Focus>=0)){S.Deselect();return;}
             if(S.Live && !S.Menu && !S.WantReset && (S.Panel() || S.WalkingTo!=EPlace::None))
             {if(S.WorkLeft<=0)S.CloseDesk();else S.Menu=true;return;}
             if(!S.Menu && !S.WantReset && S.Fitting){S.Equip(-1);return;}
@@ -626,7 +738,15 @@ struct FGame : TSharedFromThis<FGame>
         }
         if(S.Beat==EBeat::Crossing)return;
         if(!WatchingNest)CamKeys(Dt);
+        if(S.Beat==EBeat::Audience){if(Key(EKeys::Enter) || Key(EKeys::SpaceBar))Action({EAct::AudienceNext});return;}
+        if(S.Sheet!=FRun::EPage::None)
+        {
+            if(Drag==EItem::None && ((S.Sheet==FRun::EPage::Notes && Key(EKeys::N)) ||
+                (S.Sheet!=FRun::EPage::Cauldron && Key(EKeys::Enter))))S.CloseSheet();
+            return;
+        }
         if(S.Shop || Drag!=EItem::None || DragMeal>=0 || Pad.IsSet())return;
+        if(S.Chapter() && Key(EKeys::N))S.OpenNotes();
         if(Fusion())
         {
             if(Key(EKeys::One))S.SetTime(1);
@@ -730,6 +850,9 @@ inline FReply SStory::OnMouseButtonDoubleClick(const FGeometry& G,const FPointer
     {
         const auto At=ScreenPoint(G,E);
         if(P->Set.GelPlay.Active() || P->Lesson || P->S.Beat==EBeat::Book || P->At(At).Act==EAct::Item)return OnMouseButtonDown(G,E);
+        // Slate routes the second press of a rapid pair here, not through Down.
+        if((E.GetEffectingButton()==EKeys::LeftMouseButton || E.GetEffectingButton()==EKeys::RightMouseButton)
+            && P->KitchenClick(At))return FReply::Handled();
         if(P->S.Fitting && !P->S.Modal())
         {
             const int Bay=P->BayUnder(At);

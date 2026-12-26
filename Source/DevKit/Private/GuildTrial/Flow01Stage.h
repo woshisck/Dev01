@@ -179,7 +179,7 @@ struct FDiorama : FStage
         OldGallery=FParse::Param(FCommandLine::Get(),TEXT("MoonGallery"));
         if(OldGallery){CastleSet();MakeChamber();}else FrostBoard();
         if(!TavernSet())return false;
-        MakeEffects();FinishPieces();
+        MakeEffects();ChapterProps();FinishPieces();
         if(!StoryCast)
         {
             auto* Model=Player.Person->GetSkeletalMeshComponent()->GetSkeletalMeshAsset();
@@ -193,10 +193,10 @@ struct FDiorama : FStage
     }
     void Rooms(const FRun& S)
     {
-        for(const auto& D:Doors)Show(D.Stop,S.RoomView<0 && !(S.Data.Open(D.L) && S.Data.Open(D.R)));
+        for(const auto& D:Doors)Show(D.Stop,S.RoomView<0 && S.Beat!=EBeat::Audience && !(S.Data.Open(D.L) && S.Data.Open(D.R)));
         for(int I=0;I<Count;++I)
         {
-            if(!OldGallery && S.RoomView>=0 && I!=S.RoomView)continue;
+            if(!OldGallery && ((S.RoomView>=0 && I!=S.RoomView) || (S.Beat==EBeat::Audience && I!=Dais)))continue;
             auto& T=Tile[I];const auto Type=S.Data.Rooms[I];
             if(T.Guard && (!Type.Slime() || S.Monster[I]<=0))T.Gel.Reset();
             Show(T.Debris,Type==ERoom::Broken);Show(T.Clear,Type!=ERoom::Broken);
@@ -230,13 +230,15 @@ struct FDiorama : FStage
         const double T=S.Time;
         for(int I=0;I<TorchTips.Num();++I)
             TorchTips[I]->SetRelativeScale3D({.24,.24,.46+.09*FMath::Sin(T*9.2+I)+.06*FMath::Cos(T*15+I*3.)});
-        const bool Active=(S.Seal() && !(S.Testing && !OldGallery && FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))) || S.Beat==EBeat::Sit;
+        const bool Active=(S.Seal() && !(S.Testing && !OldGallery && (S.Chapter() || FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice"))))) || S.Beat==EBeat::Sit;
         Show(Seal,Active);
         if(Active)
         {
-            Seal->SetRelativeLocation(Placed(S.Inn()?GuildFlow01::Tavern().Portal:PortalSite(),S.Inn()?6.:13.));
+            const bool Arrival=S.Chapter() && S.Beat==EBeat::Sit;
+            const V2 Mark=Arrival?HostSpot:S.Inn()?GuildFlow01::Tavern().Portal:PortalSite();
+            Seal->SetRelativeLocation(Placed(Mark,S.Inn()?(S.Chapter()?10.:6.):13.));
             Seal->SetRelativeRotation(FRotator(0,T*18.,0));
-            Seal->SetRelativeScale3D(FVector((S.Inn()?1.:.90)+.036*FMath::Sin(T*3.7)));
+            Seal->SetRelativeScale3D(FVector((Arrival?.67:S.Inn()?1.:.90)+.036*FMath::Sin(T*3.7)));
             for(int I=0;I<13;++I)
             {
                 const double Q=FMath::Fmod(T*.49+I*.286,1.);
@@ -286,6 +288,7 @@ struct FDiorama : FStage
         Show(Cup,S.Beat==EBeat::Drink);
     }
     #include "GuildTrial/DiningPreview.inl"
+    #include "GuildTrial/ChapterSet.inl"
     void BusinessPeople(const FRun& S,float Rate)
     {
         const auto& P=S.Pub;
@@ -325,14 +328,16 @@ struct FDiorama : FStage
             double Heading=OldGallery?119.:96.;
             if(S.Clash==Dais)
             {
-                const V2 Incoming=(Cell(S.Road[S.Road.Num()-2])-Cell(Dais)).GetSafeNormal();
-                Royal=Cell(Dais)-(OldGallery?Incoming*64.:Vault::Ledger(Incoming*74.));
+                const int Choice=S.WaveTarget(Dais);
+                const V2 Incoming=Choice!=INDEX_NONE?Plan(S.Invaders[Choice].H.At-Cell(Dais)).GetSafeNormal():
+                    (Cell(S.Road[S.Road.Num()-2])-Cell(Dais)).GetSafeNormal();
+                Royal=Cell(Dais)-(OldGallery?Incoming*64.:Vault::Ledger(Incoming*(S.Invaders.IsEmpty()?74.:22.)));
                 Heading=FRun::Angle(Incoming);
                 Royal+=(OldGallery?Incoming*64.:Vault::Ledger(Incoming*49.))*Lunge;
             }
             const double RoyalHeight=OldGallery?49.:Vault::DaisZ(Plan(Royal)-Vault::Centre(Dais))+3.;
             Pose(King,WorldPos(Plan(Royal),RoyalHeight+16.*Lunge),Heading,false,Rate,false,S.Planning() && S.Desk==EPlace::Palace);
-            if(S.RoomView>=0 && S.RoomView!=Dais)King.Person->SetActorHiddenInGame(true);
+            if((S.RoomView>=0 && S.RoomView!=Dais) || S.Data.Disguised)King.Person->SetActorHiddenInGame(true);
             Acting[3].Perform(false,true,0.,Lunge,FMath::Min(1.,S.Dust*2.5));
         }
         else King.Person->SetActorHiddenInGame(true);
@@ -379,7 +384,12 @@ struct FDiorama : FStage
             if(Fall>0 || SwingPhase>0 || H.Hurt>0)
                 F.Person->SetActorRotation(FRotator(0,H.Turn-45.,Fall*(StoryCast?-86.:88.)+SwingPhase*15.-H.Hurt*28.));
         }
-        if(S.Beat==EBeat::Free)
+        if(S.Beat==EBeat::Free && S.Chapter())
+        {
+            Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),148,false,Rate);
+            Visitor.Person->SetActorHiddenInGame(true);Figures[Local].Person->SetActorHiddenInGame(true);
+        }
+        else if(S.Beat==EBeat::Free)
         {
             Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),148,false,Rate);
             Pose(Visitor,WorldPos(S.Data.Placed[0]?V2(-646,197):V2(-664,256),S.Data.Placed[0]?-42.:2.),S.Data.Placed[0]?0.:-26.,false,Rate,S.Data.Placed[0]);
@@ -440,6 +450,7 @@ struct FDiorama : FStage
             Show(SeatBack,FMath::Sin(FMath::DegreesToRadians(Yaw))<.64);
         }
         if(Fusion())UpdateShop(S);
+        ChapterPose(S);
         if(WasDetail)
         {
             for(int J=0;J<3;++J)if(!S.Combat() || !S.Heroes[J].Present || S.Heroes[J].Gone)Show(Contact[J],false);

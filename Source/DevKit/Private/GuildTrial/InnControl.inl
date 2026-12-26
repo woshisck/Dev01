@@ -5,6 +5,15 @@
     bool SkipLessons=false;
     int ContextLesson()const
     {
+        if(S.Chapter())
+        {
+            if(S.Testing)return 8;
+            if(S.Beat==EBeat::Castle)return 7;
+            if(S.Beat==EBeat::Free)return S.Backstage?6:5;
+            if(S.Inn())return 3;
+            if(S.Second)return 4;
+            return S.Beat<EBeat::Arrive?1:2;
+        }
         if(!S.Inn())return S.Live?4:1;
         if(S.Building)return 5;
         if(S.Fitting || (S.Backstage && S.Live && S.Desk!=EPlace::Lab))return 7;
@@ -20,6 +29,7 @@
     }
     void Introduce()
     {
+        if(S.Chapter())return;
         if(!Fusion() || S.OnStairs() || Lesson || SkipLessons || S.Modal() || S.RoomView>=0 || S.Beat==EBeat::Book ||
             S.Beat==EBeat::Crossing || S.Age<.32 || Drag!=EItem::None || DragMeal>=0 || DragKit>=0 || Pad.IsSet())return;
         const int Page=S.Beat==EBeat::Repair?1:S.Beat==EBeat::Ale?2:
@@ -34,6 +44,8 @@
     double MidX()const{return S.Backstage?0.:(S.Data.Edge(1)-S.Data.Edge(0))*.5;}
     double ViewY()const{return S.Backstage?231.:147.;}
     bool CameraDownstairs=false,Overview=false;
+    double KitchenCut=-10.;
+    bool SlidingKitchen()const{return S.Chapter() && InHall() && RealTime-KitchenCut<.32;}
     FVector LastAim=FVector::ZeroVector,PassageStart=FVector::ZeroVector;
     double PriorWidth=0.,PassageWidth=0.,PriorYaw=0.,EntryYaw=0.,PriorTilt=49.1,EntryTilt=49.1;
     void WholeInn()
@@ -64,11 +76,10 @@
             Aim=FVector(S.RoomOrigin()+Centre,S.FloorHeight()+(Detail?148.:108.));
             Tilt=Detail?44.6:43.2;Heading=0.;
         }
-        if(S.OnStairs())
+        if(S.OnStairs() || SlidingKitchen())
         {
-            // Track the proprietor down to the lower landing without snapping
-            // between the upstairs and downstairs zoom levels.
-            const double U=S.Progress(),T=U*U*(3.-2.*U);
+            const double U=S.OnStairs()?S.Progress():FMath::Clamp((RealTime-KitchenCut)/.32,0.,1.);
+            const double T=U*U*(3.-2.*U);
             Aim=FMath::Lerp(PassageStart,Aim,T);
             Tilt=FMath::Lerp(EntryTilt,Tilt,T);
             Width=FMath::Lerp(PassageWidth,Width,T)+FMath::Sin(T*PI)*317.;
@@ -90,6 +101,12 @@
         if(CameraDownstairs==S.Backstage)return;
         const bool ExitingWide=Overview;
         CameraDownstairs=S.Backstage;PassageStart=LastAim;PassageWidth=PriorWidth;EntryYaw=PriorYaw;EntryTilt=PriorTilt;Overview=false;
+        if(S.Chapter())
+        {
+            KitchenCut=InHall() && PriorWidth>0.?RealTime:-10.;
+            ResetCam();
+            return;
+        }
         if(CameraDownstairs)
         {
             SavedPan=FollowDesk || ExitingWide?V2::ZeroVector:Pan;
@@ -106,6 +123,18 @@
     {
         if(!S.MayPass())return;
         ResetInput();S.ChangeFloor(!S.Backstage);CheckFloor();
+    }
+    // Maintain a continuous world-space camera target when panning across
+    // the stairwell. Do not move the host or issue a navigation request.
+    void KitchenPan()
+    {
+        if(!S.Chapter() || !S.MayPass() || SlidingKitchen() || Drag!=EItem::None)return;
+        const V2 Centre=Pan+S.RoomOrigin()+V2(MidX(),0.)+V2(0.,ViewY()).GetRotated(Yaw);
+        const double Y=Pan.Y+S.RoomOrigin().Y;
+        const bool Below=S.Backstage?Y>545.:Y>831.;
+        if(Below==S.Backstage)return;
+        S.ChangeFloor(Below);CameraDownstairs=S.Backstage;
+        Pan=Centre-S.RoomOrigin()-V2(MidX(),0.)-V2(0.,ViewY()).GetRotated(Yaw);
     }
     bool FollowDesk=false;
     void ResetCam(){Overview=false;FollowDesk=false;Pan={0,0};Yaw=0;Zoom=1.;}
@@ -163,10 +192,16 @@
         V2 Step=V2(Axis(EKeys::D)-Axis(EKeys::A),Axis(EKeys::S)-Axis(EKeys::W)).GetSafeNormal();
         if(!Step.IsNearlyZero() || Axis(EKeys::Q) || Axis(EKeys::E)){Overview=false;FollowDesk=false;}
         Pan+=Step.GetRotated(Yaw)*(Dt*(InHall()?InnWidth()*.32:665.)*Zoom);
+        if(!Step.IsNearlyZero())KitchenPan();
         LimitView();
     }
     void Scroll(V2 Cursor,double Delta)
     {
+        if(S.Chapter() && S.Bag!=EBag::Shut && S.LastStack()>0 &&
+           (S.Sheet==FRun::EPage::None || S.Sheet==FRun::EPage::Cauldron) &&
+           Cursor.X>=23 && Cursor.X<=694 && Cursor.Y>=776 && Cursor.Y<=900)
+        {S.RibbonStart=FMath::Clamp(S.RibbonStart+(Delta>0?-1:1),0,S.LastStack());return;}
+        if(S.Sheet!=FRun::EPage::None)return;
         if(WatchingNest || Lesson || S.Menu || S.WantReset || S.Shop || S.Beat==EBeat::Book || S.Beat==EBeat::Crossing)return;
         if(S.Fitting)
         {
@@ -182,7 +217,7 @@
         const auto Pivot=Pan+V2(MidX(),0)+V2(0,ViewY()).GetRotated(Yaw);
         if(At(Cursor).Act==EAct::Nothing && FMath::Abs(AtFloor.X)<2600. && FMath::Abs(AtFloor.Y)<2510.)
             Pan+=(AtFloor-Pivot)*(1.-Target/Zoom);
-        Zoom=Target;LimitView();
+        Zoom=Target;KitchenPan();LimitView();
     }
     double Framing(double Angle)const
     {
