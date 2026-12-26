@@ -10,6 +10,22 @@
             if(!M.Node || !M.Node->IsVisible() || T.Clear->IsVisible()!=S.Data.Open(I))return false;
             if(!M.Node->GetRelativeLocation().Equals(Art::FDiorama::XYZ(Vault::Centre(I)),.001))return false;
             if(T.Debris && T.Debris->IsVisible()==T.Clear->IsVisible())return false;
+            if(!M.Surface || M.Surface->IsVisible()!=S.Data.Open(I) ||
+               M.Surface->GetStaticMesh()->GetName()!=FString::Printf(TEXT("SM_FG_V%02dFloor"),I+1))return false;
+            if(M.BrokenFloor && M.BrokenFloor->IsVisible()==M.Surface->IsVisible())return false;
+            if(M.Winch && M.Winch->IsVisible()!=(S.Data.Open(I) && !S.Data.Open(I+Cols)))return false;
+            for(int D=0;D<4;++D)
+            {
+                const int J=Vault::Peer(I,D);
+                const bool Linked=J>=0;
+                if(!M.Wall[D] || !!M.Header[D]!=(Linked || (I==Gate && D==0)) || !!M.Leaf[D]!=Linked)return false;
+                if(!Linked)continue;
+                const auto Sill=Art::FDiorama::XYZ(Vault::Sill(I,D));
+                if(!M.Leaf[D]->GetRelativeLocation().Equals(Sill,.01))return false;
+                const bool Through=S.Data.Open(I) && S.Data.Open(J);
+                if(Through && (M.Leaf[D]->IsVisible() || M.Header[D]->IsVisible()))return false;
+                if((D==1 || D==2) && (!M.Return[D] || M.Return[D]->IsVisible()!=Through))return false;
+            }
             if(I==Gate || I==Dais || !S.Data.Open(I))continue;
             if(!T.Embers || !T.Moss || !T.Body || T.Embers->IsVisible()!=S.Data.Rooms[I].Fire() ||
                 T.Moss->IsVisible()!=S.Data.Rooms[I].Slime())return false;
@@ -26,6 +42,11 @@
             {
                 const int R=D.L+D.R-L;
                 const V2 Mid=Vault::Socket(L,R);
+                const int Dir=R-L==Cols?2:L-R==Cols?0:R>L?1:3;
+                const V2 GatePoint=Vault::Centre(L)+Vault::Sill(L,Dir);
+                const double AtDoor=(Dir%2)?412.5/Vault::PitchX:212.5/Vault::PitchY;
+                const V2 Feet=Vault::Site(Vault::Walk(L,R,AtDoor,Lane));
+                if((GatePoint-Feet).Size()>68.)return false;
                 const V2 Mark=Vault::Site(Vault::Walk(L,R,.5,Lane));
                 if((Mark-Mid).Size()>70.)return false;
                 for(int T=0;T<=100;++T)
@@ -60,10 +81,38 @@
             if(!Shot(*FString::Printf(TEXT("room-%02d"),I)))Move(Click(E::InspectCell,-1));
             return;
         }
+        if(Phase>=45 && Phase<=54)
+        {
+            constexpr int Rebuilt[]={1,3,8,10,11};
+            const int I=Rebuilt[(Phase-45)/2];
+            if(Phase%2)
+            {
+                if(!Require(S.RoomView<0 && Joints(),TEXT("restored connections before re-entry")))return;
+                Move(Double(I));return;
+            }
+            const auto& M=Set.Chambers[I];
+            if(!Require(CheckRoom(I) && M.Surface->IsVisible() && !Set.Tile[I].Debris->IsVisible() &&
+                (!M.BrokenFloor || !M.BrokenFloor->IsVisible()),TEXT("repaired floor in room camera")))return;
+            if(!Shot(*FString::Printf(TEXT("repaired-%02d"),I+1)))Move(Click(E::InspectCell,-1));
+            return;
+        }
         switch(Phase)
         {
         case 0:
             if(Elapsed<5.)return;
+            if(S.RoomView>=0)
+            {
+                int32 Requested=0;
+                if(!Require(FParse::Value(FCommandLine::Get(),TEXT("VesperRoom="),Requested) &&
+                    CheckRoom(Requested-1),TEXT("requested Vesper room on first frame")))return;
+                if(!Shot(TEXT("vesper-open")) && Click(E::InspectCell,-1))
+                {
+                    // The back button occupies the inventory position on the board.
+                    Pointer({32.,66.},false,true);
+                    Next=Elapsed+.62;
+                }
+                return;
+            }
             if(!Require(S.Testing && S.RoomView<0 && Joints() && S.Road==TArray<int>{0,4,5,6,7},TEXT("opening layout")))return;
             for(int I=0;I<Count;++I)
             {
@@ -118,7 +167,11 @@
         case 44:
             if(!Require(Joints(),TEXT("complete board links")))return;
             for(int I=0;I<Count;++I)if(!Require(S.Data.Open(I),TEXT("open floor")))return;
-            if(!Shot(TEXT("29-all")))End(true,TEXT("twelve rooms, seventeen links, two repair flows, live shortcut, mixed defence and rotation"));
+            Move(Shot(TEXT("29-all")));break;
+        case 55:
+            if(!Require(S.RoomView<0 && Joints(),TEXT("board after five repair visits")))return;
+            UE_LOG(LogGuildTrial,Display,TEXT("Vesper verified | 17 double-ended thresholds | 3 lanes | 5 restored rooms | moving windlass"));
+            End(true,TEXT("twelve rooms, seventeen links, five repairs, live shortcut, mixed defence and rotation"));
             break;
         default:End(false,TEXT("unknown castle phase"));break;
         }

@@ -553,8 +553,7 @@ struct FStage : RavenCast::FWardrobe, RavenCast::FGelKit
         const FVector2D Seat(ThroneX-99,MainY+(H.Role==Knight?-13:76));
         auto Line=[](FVector2D A,FVector2D B,double U)
         {
-            auto P=FMath::Lerp(A,B,U);
-            if(A.X==B.X && A.Y!=B.Y)P.X+=TrialOffset(P.Y);
+            const auto P=FMath::Lerp(A,B,U);
             return FWalkSample{P,FVector(B-A,0).Rotation().Yaw,true};
         };
         switch(Leg)
@@ -640,7 +639,13 @@ struct FStage : RavenCast::FWardrobe, RavenCast::FGelKit
             Grate->SetVisibility(Armed,true);
             Grate->SetRelativeLocation({S.Gas?HallX:RoomX,MainY,0});
             const double Blast=Pulse(Time-S.Burst[S.Gas?1:0],2.7);
-            Flames->SetRelativeScale3D({1,1,.78+.13*FMath::Sin(7.*Time)+.09*FMath::Sin(11.*Time)+1.01*Blast});
+            if(TrialJets[0])
+            {
+                for(int K=0;K<2;++K)
+                    RavenHall::AimVesperJet(TrialJets[K],K?279.8:-106.8,{0,26,51},
+                        .24+.052*FMath::Sin(9.*Time+K)+.87*Blast,.18+.12*Blast);
+            }
+            else Flames->SetRelativeScale3D({1,1,.78+.13*FMath::Sin(7.*Time)+.09*FMath::Sin(11.*Time)+1.01*Blast});
             Fumes->SetVisibility(S.Gas,true);
             if (S.Gas)for(int k=0;k<12;++k)
             {

@@ -3,11 +3,43 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 // Night Raven assets retain the Blender room origin. Keep the gameplay anchor
 // independent of that origin: changing a table must not move its interaction.
 namespace RavenHall
 {
+// In an editor game the first shader build may outlive the opening shot.
+// Finish only these three material resources, never the whole shader queue.
+inline bool PrepareVesper()
+{
+    for(const TCHAR* Key:{TEXT("M_FG_Vesper1"),TEXT("M_FG_Vesper2"),TEXT("M_FG_VesperStone")})
+    {
+        const FString Path=FString::Printf(TEXT("/Game/Building/HarborKit/Frostgate/%s.%s"),Key,Key);
+        UMaterialInterface* Mat=LoadObject<UMaterialInterface>(nullptr,*Path);
+        if(!Mat)
+        {
+            UE_LOG(LogTemp,Error,TEXT("Frostgate Vesper missing material %s"),*Path);
+            return false;
+        }
+        Mat->EnsureIsComplete();
+    }
+    return true;
+}
+
+// SM_FG_Flame rises along local Z. The root of the longest flame starts
+// 17.8 cm above its pivot and extends another 137 cm. Scale about that root.
+inline void AimVesperJet(USceneComponent* Spray,double X,FVector Aim,double Reach,double Width)
+{
+    if(!Spray)return;
+    const FVector Mouth(X,-109.,32.);
+    const FVector Ray=Aim-Mouth;
+    const FVector Axis=Ray.GetSafeNormal();
+    const double Stretch=FMath::Max(.085,Ray.Size()*Reach/137.);
+    Spray->SetRelativeTransform(FTransform(FQuat::FindBetweenNormals(FVector::UpVector,Axis),
+        Mouth-Axis*(17.8*Stretch),FVector(Width,Width,Stretch)));
+}
+
 inline UStaticMeshComponent* Mesh(AActor* Owner,USceneComponent* Parent,const TCHAR* Key,
     FVector Offset={},FVector Scale=FVector::OneVector,bool Casts=true,double Yaw=0.)
 {

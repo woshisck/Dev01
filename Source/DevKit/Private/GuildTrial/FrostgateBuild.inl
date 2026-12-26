@@ -133,5 +133,8 @@
         Place(EItem::Fire,4);Place(EItem::Slime,4);
         Place(EItem::Slime,OldTrap);Place(EItem::Fire,NewTrap);
         Glow=0;FloorFlash=-1;Bell=-1;
-        if(!Vault::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrostgateRoom")))InspectCell(4);
+        int32 RoomNumber=0;
+        if(Vault::Enabled() && FParse::Value(FCommandLine::Get(),TEXT("VesperRoom="),RoomNumber)
+            && RoomNumber>=1 && RoomNumber<=Count)InspectCell(RoomNumber-1);
+        else if(!Vault::Enabled() || FParse::Param(FCommandLine::Get(),TEXT("FrostgateRoom")))InspectCell(4);
     }

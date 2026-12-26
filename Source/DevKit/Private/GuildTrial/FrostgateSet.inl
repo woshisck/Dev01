@@ -28,13 +28,13 @@
         M->RegisterComponent();
         return M;
     }
-    void Sockets(FTile& T)
+    void Sockets(FTile& T,int Index=INDEX_NONE)
     {
         const FVector Nest=XYZ(Vault::Guard(),2.1);
         constexpr double Size=1.;
         T.Embers=Group(OldGallery?XYZ(Vault::Plate(),2.5):FVector::ZeroVector,T.Clear);
         T.Plumes=Group({},T.Embers);
-        if(OldGallery)
+        if(OldGallery || Index==INDEX_NONE)
         {
             FrostPiece(T.Embers,TEXT("Cinder"));
             FrostPiece(T.Plumes,TEXT("Flame"));
@@ -43,26 +43,32 @@
         }
         else
         {
-            FrostPiece(T.Embers,TEXT("Fang"));
-            for(double X:{-107.,280.})
+            const bool Middle=Vault::MidGate(Index);
+            FrostPiece(T.Embers,Middle?TEXT("VFang"):TEXT("VJaw"));
+            // The older vertical plume animates its parent Z scale. Preserve
+            // the authored nozzle height even at the start of a short burst.
+            auto* Pair=Group({},T.Plumes);
+            Pair->SetAbsolute(false,false,true);
+            for(int K=0;K<2;++K)
             {
-                Lamp(T.Embers,{X,-89.,46},{1.f,.14f,.025f},1.85f,109.f);
-                auto* Jet=FrostPiece(T.Plumes,TEXT("Flame"),{X,-92.,20.});
-                if(Jet)
-                {
-                    Jet->SetRelativeScale3D({.39,.39,1.29});
-                    Jet->SetRelativeRotation(FRotator(0,X<0.?-27.:42.,77.));
-                }
-                Lamp(T.Plumes,{X,-37.,51},{1.f,.27f,.033f},18.f,187.f);
+                const double X=Vault::MouthX(Middle,K);
+                Lamp(T.Embers,{X,-115.,38.},{1.f,.14f,.025f},1.85f,109.f);
+                Chambers[Index].Sprays[K]=FrostPiece(Pair,TEXT("Flame"));
+                Lamp(Pair,{X*.64,-72.,51.},{1.f,.27f,.033f},18.f,187.f);
             }
         }
-        T.Moss=Group(Nest,T.Clear);
+        // The isolated Vesper viewer may show the original stone-wing study.
+        // Campaign/inventory identity and the default gel remain unchanged.
+        const bool StoneWing=Index==OldTrap && FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice"))
+            && FParse::Param(FCommandLine::Get(),TEXT("VesperStonewing"));
+        T.Moss=Group(StoneWing?FVector(85.,53.,1.):Nest,T.Clear);
         FrostPiece(T.Moss,TEXT("Shade"),{0,0,.12},0,1.1*Size);
-        FrostPiece(T.Moss,TEXT("Nest"),{},0,Size);
+        if(!StoneWing)FrostPiece(T.Moss,TEXT("Nest"),{},0,Size);
         T.Body=Group({},T.Moss);
         // The B look-dev launcher pins the sculpt used by the source .blend.
         // Keep the shared Night Raven actors and the campaign's animated guardian.
-        if(StoryCast && !FParse::Param(FCommandLine::Get(),TEXT("FrostgateHorned")))NewGuardian(T,Size);
+        if(StoneWing)FrostPiece(T.Body,TEXT("VWing"),{-85.,-53.,-1.});
+        else if(StoryCast && !FParse::Param(FCommandLine::Get(),TEXT("FrostgateHorned")))NewGuardian(T,Size);
         else FrostPiece(T.Body,TEXT("Guardian"),{},0,Size);
         Lamp(T.Moss,{0,0,61},{.038f,1.f,.712f},2.2f,167.f);
     }
@@ -86,4 +92,4 @@
         Show(Chamber,false);
     }
     #include "GuildTrial/FrostgateWatch.inl"
-    #include "GuildTrial/FrostgateVaults.inl"
+    #include "GuildTrial/VesperVaults.inl"

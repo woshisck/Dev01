@@ -16,18 +16,26 @@ USceneComponent *ChestProp=nullptr,*LowerTrap=nullptr,*Spikes=nullptr,*Spark=nul
 UStaticMeshComponent* Sparks[12]{};
 FGelResponse CagedGel,TrainingGel;
 
-// B/C keeps its original six nodes and angled crossings. The existing
-// room meshes share one centre, including each floor's own baked lighting.
-// Side arches are cut at the passage so they never hide a travelling hero.
-void Chamber(USceneComponent* Room,const TCHAR* Floor,const TCHAR* Detail)
+// Six landings. The angled bridges meet an open side elevation. Retain
+// the carved north wall, its actual light source, and the low room base.
+void Chamber(USceneComponent* Room,int Id,bool Broken=false)
 {
-    for(auto* Key:{TEXT("SM_FG_Foot"),TEXT("SM_FG_Rib"),TEXT("SM_FG_RibArch"),
-                   TEXT("SM_FG_Sky"),TEXT("SM_FG_Shafts"),TEXT("SM_FG_Dust")})
-        Fit(Room,Key,{},FVector::OneVector,false);
-    if(Floor)Fit(Room,Floor,{},FVector::OneVector,false);
-    if(Detail)Fit(Room,Detail,{},FVector::OneVector,false);
-    if(Detail && !FCString::Strcmp(Detail,TEXT("SM_FG_Thorn")))
-        Fit(Room,TEXT("SM_FG_Swords"),{},FVector::OneVector,false);
+    auto Piece=[&](const TCHAR* PartKey)
+    {
+        const FString Key=FString::Printf(TEXT("SM_FG_V%02d%s"),Id,PartKey);
+        Fit(Room,*Key,{},FVector::OneVector,false);
+    };
+    Piece(TEXT("Base"));Piece(TEXT("N"));
+    Piece(Broken && Id==2?TEXT("Breach"):TEXT("Floor"));
+    if(Id==1 || Id==2 || Id==3)Piece(TEXT("Beam"));
+    if(Id==1 || Id>=5)
+    {
+        Piece(TEXT("NTop"));
+        const double X=Id==1 || Id==7?0.:-262.5;
+        Fit(Room,TEXT("SM_FG_VSeal"),{X,-212.5,0},FVector::OneVector,false);
+    }
+    if(Broken || Id==1 || Id==8)Piece(TEXT("Relic"));
+    if(Id==6)Piece(TEXT("Pen"));
 }
 
 // After the last raid the same camera frames the inner hall. Court is a sibling
@@ -143,11 +151,13 @@ void ThroneHall()
     Court=Group({KeepX,0,0});
     auto* Hall=Group({-75,0,0},Court);
     Hall->SetRelativeScale3D({1.63,1.35,1.03});
-    Chamber(Hall,TEXT("SM_FG_RoyalFloor"),TEXT("SM_FG_Thorn"));
+    Chamber(Hall,8);
+    Fit(Hall,TEXT("SM_FG_V08E"),{},FVector::OneVector,false);
+    Fit(Hall,TEXT("SM_FG_V08W"),{},FVector::OneVector,false);
+    Fit(Hall,TEXT("SM_FG_V08WTop"),{},FVector::OneVector,false);
+    Fit(Hall,TEXT("SM_FG_VSeal"),{-412.5,0,0},FVector::OneVector,false,-90.);
     for(double Sign:{-1.,1.})
     {
-        Fit(Hall,TEXT("SM_FG_Flank"),{},{Sign,1,1},false);
-        Fit(Hall,TEXT("SM_FG_FlankArch"),{},{Sign,1,1},false);
         Lamp(Court,{Sign*415,-161,285},{.29f,.49f,1.f},18,560);
     }
     Lamp(Court,{66,50,320},{1.f,.59f,.28f},23,533);
@@ -207,11 +217,11 @@ void TendCourt(const FStageFrame& S,float Rate)
     }
 }
 
-void Landing(double X,const TCHAR* Floor,const TCHAR* Detail)
+void Landing(double X,int Id)
 {
     auto* Room=Group({X,0,0},Keep);
     Room->SetRelativeScale3D({.287,.41,.34});
-    Chamber(Room,Floor,Detail);
+    Chamber(Room,Id);
     Lamp(Keep,{X,-37,120},{.28f,.51f,1.f},4.6f,238.f);
 }
 
@@ -233,17 +243,11 @@ void Bridge(FVector2D A,FVector2D B,USceneComponent* Trail,EColor Hue)
     const FRotator HeadingRot(0,Heading,0);
     auto* Span=Group(Centre,Keep);
     Span->SetRelativeRotation(HeadingRot);
-    // Two north landings meet at their outer edge. The master centres the
-    // stair at (-253,-253.5) cm and ends its paving at Y=-290 cm.
-    // Sink the overlapping ends below the flags, including the raised stone
-    // trim (51.55 cm in the master), without covering the deck on the span.
-    Part(Span,Night,{0,0,-53},{Len,106,91});
-    const FVector Scale(.52,Len/155.,.088);
-    for(double Side:{-1.,1.})
-    {
-        Fit(Span,TEXT("SM_FG_Landing"),{-Side*289.8*Scale.Y,Side*253.*Scale.X,-5.6},
-            Scale,false,Side*90.);
-    }
+    // Centre the short Vesper deck on the existing branch. The tips pass
+    // beneath the room floor, keeping the overlap clear of the walking line.
+    Part(Span,Night,{0,0,-53},{Len,95,91});
+    if(Diagonal)Fit(Span,TEXT("SM_FG_VLinkNS"),{0,0,-1.8},{.51,Len/155.,.26},false,90.);
+    else Fit(Span,TEXT("SM_FG_VLinkEW"),{0,0,-1.8},{.57,Len/75.,.37},false,90.);
     auto* Arrows=Group(Centre,Trail);
     Arrows->SetRelativeRotation(HeadingRot);
     for(int i=-1;i<=1;++i) for(double Side:{-1.,1.})
@@ -259,13 +263,10 @@ void Branch(int Index,double Y)
     const FVector Size(.36,.43,.34);
     auto* Shell=Group({},Cell);
     Shell->SetRelativeScale3D(Size);
-    Chamber(Shell,nullptr,nullptr);
     B.Paving=Group({},Shell);
     B.Ruin=Group({},Shell);
-    Fit(B.Paving,TEXT("SM_FG_Diagonal"),{},FVector::OneVector,false);
-    Fit(B.Paving,IsTrap?TEXT("SM_FG_Swords"):TEXT("SM_FG_Corral"),{},FVector::OneVector,false);
-    Fit(B.Ruin,IsTrap?TEXT("SM_FG_BellFloor"):TEXT("SM_FG_Diagonal"),{},FVector::OneVector,false);
-    Fit(B.Ruin,IsTrap?TEXT("SM_FG_Bellfall"):TEXT("SM_FG_Effigy"),{},FVector::OneVector,false);
+    Chamber(B.Paving,IsTrap?7:6);
+    Chamber(B.Ruin,IsTrap?2:4,true);
     B.Trail=Group({0,0,0},Keep);
     Bridge({-305,0},{0,Y},B.Trail,GlowColor);
     Bridge({0,Y},{293,0},B.Trail,GlowColor);
@@ -274,7 +275,7 @@ void Branch(int Index,double Y)
         Spikes=Group({0,0,1},Cell);
         if(!Kiln)
         {
-            Fit(B.Paving,TEXT("SM_FG_Fang"),{},FVector::OneVector,false);
+            Fit(B.Paving,TEXT("SM_FG_VFang"),{},FVector::OneVector,false);
             for(int i=-2;i<=2;++i)for(int j=-1;j<=1;++j)
             {
                 FVector P(i*34.,j*35.,0.);
@@ -380,11 +381,13 @@ void Branch(int Index,double Y)
 
 void Dungeon()
 {
+    if(!RavenHall::PrepareVesper())SetReady=false;
     auto* R=Keep;
-    Landing(-574,TEXT("SM_FG_CourtFloor"),TEXT("SM_FG_RavenGate"));
-    Landing(-305,TEXT("SM_FG_Diagonal"),TEXT("SM_FG_Sentry"));
-    Landing(293,TEXT("SM_FG_Diagonal"),TEXT("SM_FG_Sentry"));
-    Landing(565,TEXT("SM_FG_RoyalFloor"),TEXT("SM_FG_Thorn"));
+    Landing(-574,1);
+    Landing(-305,3);
+    Landing(293,10);
+    Landing(565,8);
+    UE_LOG(LogTemp,Display,TEXT("Frostgate Vesper | branches | 6 landings | 2 repair pairs"));
     Bridge({-574,0},{-305,0},R,Guide);
     Bridge({293,0},{565,0},R,Guide);
     if(FParse::Param(FCommandLine::Get(),TEXT("InnCTutorial")))BuildKiln();

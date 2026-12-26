@@ -1,23 +1,22 @@
     // The same emitter is physically moved between the two branch landings
     // and the shared antechamber. The old location is only shown on the map.
-    USceneComponent *Kiln=nullptr,*Jets[2]{},*Scorch=nullptr;
+    USceneComponent *Kiln=nullptr,*Jets[2]{};
+    USceneComponent *Jaws[2]{};
     UPointLightComponent* FurnaceLight=nullptr;
     void BuildKiln()
     {
         // The same gargoyles as the Frostgate room, in the north wall's
         // coordinate frame. Keep both nozzles fixed while the jets lengthen.
         Kiln=Group({},Keep);
-        Fit(Kiln,TEXT("SM_FG_Fang"),{},FVector::OneVector,false);
+        for(auto& Pair:Jaws)Pair=Group({},Kiln);
+        Fit(Jaws[0],TEXT("SM_FG_VFang"),{},FVector::OneVector,false);
+        Fit(Jaws[1],TEXT("SM_FG_VJaw"),{},FVector::OneVector,false);
         for(int I=0;I<2;++I)
         {
-            const double X=I?280.:-107.;
-            Jets[I]=Group({X,-92.,25.},Kiln);
-            Jets[I]->SetRelativeRotation(FRotator(0,I?42.:-27.,77.));
+            Jets[I]=Group({},Kiln);
             Fit(Jets[I],TEXT("SM_FG_Flame"),{},FVector::OneVector,false);
-            Lamp(Kiln,{X,-72.,55},{1.f,.19f,.032f},1.5f,85.f);
+            Lamp(Jets[I],{0.,0.,26.},{1.f,.19f,.032f},1.5f,85.f);
         }
-        Scorch=Group({},Kiln);
-        Fit(Scorch,TEXT("SM_FG_Flame"),{},FVector::OneVector,false);
         FurnaceLight=NewObject<UPointLightComponent>(Actor);
         FurnaceLight->SetupAttachment(Kiln);FurnaceLight->SetMobility(EComponentMobility::Movable);
         FurnaceLight->SetRelativeLocation({0,0,135});FurnaceLight->SetCastShadows(false);
@@ -30,10 +29,14 @@
         if(S.Burner<0)return;
         Kiln->SetRelativeLocation(S.Burner==2?FVector(293,0,0):FVector(0,S.Burner?222.:-222.,0));
         Kiln->SetRelativeScale3D(S.Burner==2?FVector(.287,.41,.34):FVector(.36,.43,.34));
+        // The upper branch has a centered portal, the other two a left one.
+        const bool Centre=S.Burner==0;
+        Show(Jaws[0],Centre);Show(Jaws[1],!Centre);
         const double Burst=Pulse(S.FireAge,1.5);
         FurnaceLight->SetIntensity(4.f+float(Burst*19));
         for(int I=0;I<2;++I)
-            Jets[I]->SetRelativeScale3D({.48,.48,.41+.08*FMath::Sin(S.Time*6.+I)+1.1*Burst});
-        Show(Scorch,Burst>.01);
-        if(Scorch->IsVisible())Scorch->SetRelativeScale3D({.92,.92,2.13*Burst});
+        {
+            const double X=Centre?(I?281.25:-281.25):(I?279.8:-106.8);
+            RavenHall::AimVesperJet(Jets[I],X,{0,26,48},.21+.048*FMath::Sin(S.Time*6.+I)+.87*Burst,.15+.17*Burst);
+        }
     }
