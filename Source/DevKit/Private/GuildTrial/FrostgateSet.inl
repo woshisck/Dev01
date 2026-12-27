@@ -44,7 +44,8 @@
         else
         {
             const bool Middle=Vault::MidGate(Index);
-            FrostPiece(T.Embers,Middle?TEXT("VFang"):TEXT("VJaw"));
+            if(auto* Heads=FrostPiece(T.Embers,Middle?TEXT("VFang"):TEXT("VJaw")))
+                Heads->SetCustomPrimitiveDataFloat(1,1.f);
             // The older vertical plume animates its parent Z scale. Preserve
             // the authored nozzle height even at the start of a short burst.
             auto* Pair=Group({},T.Plumes);
@@ -52,7 +53,7 @@
             for(int K=0;K<2;++K)
             {
                 const double X=Vault::MouthX(Middle,K);
-                Lamp(T.Embers,{X,-115.,38.},{1.f,.14f,.025f},1.85f,109.f);
+                Lamp(T.Embers,{X,-115.,38.},{1.f,.14f,.025f},6.7f,171.f);
                 Chambers[Index].Sprays[K]=FrostPiece(Pair,TEXT("Flame"));
                 Lamp(Pair,{X*.64,-72.,51.},{1.f,.27f,.033f},18.f,187.f);
             }

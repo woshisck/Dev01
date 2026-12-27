@@ -69,7 +69,7 @@
             ItemPicture(F->Output,Mid-78,Y+51,156);
             Text(Good(F->Output).Name,Mid-209,Y+234,418,25,Swatches[S.Section],1,true);
             Line(Mid-199,Y+274,398);
-            Text(F->Method==Kitchen::EMethod::Pot?TEXT("在魔药坩埚中炼制"):TEXT("在酒馆物品栏拖动合成"),Mid-216,Y+305,432,16,Ink,1,true);
+            Text(F->Method==Kitchen::EMethod::Pot?TEXT("在魔药坩埚中炼制"):TEXT("在仓库中拖动合成"),Mid-216,Y+305,432,16,Ink,1,true);
             for(int I=0;I<2;++I)
             {
                 const auto Itm=I?F->Right:F->Left;
@@ -148,7 +148,7 @@
     {
         Veil(Shadow,.59);Sheet(281,134,1038,635);
         Portrait(P.Set.Dealer.Look,339,169,77,77);
-        Text(TEXT("杂物商人"),438,201,375,26,Ink,0,true);
+        Text(S.ClosingShop || S.Reserve()?TEXT("收摊补给  ·  杂物商人"):TEXT("杂物商人"),438,201,510,26,Ink,0,true);
         Badge(InnB::Coin,1031,181,43,43);
         Text(FString::Printf(TEXT("%d 金币"),S.Data.Gold),1085,203,169,20,SealInk(),0,true);
         Line(334,257,932);
@@ -156,7 +156,7 @@
         Text(TEXT("购买后厨原料"),850,301,415,18,SealInk(),0,true);
         Box(801,286,1,352,Bronze,.69);
         int J=0;
-        for(It Item:{It::Sword,It::Mail,It::Staff,It::Gelatin,It::Apple})
+        for(It Item:{It::Sword,It::Mail,It::Staff,It::Gelatin,It::Apple,It::Wheat})
         {
             const bool Buy=J>=3;
             const double X=Buy?845:333,Y=341+(J++%3)*105.;
@@ -164,12 +164,14 @@
             Text(Good(Item).Name,X+89,Y+20,178,18,Ink,0,true);
             Text(FString::Printf(TEXT("持有 %d    ·    %d 金币"),S.Data.Qty(Item),Good(Item).Price),X+89,Y+54,178,14,Umber,0);
             Btn(Buy?E::Buy:E::Sell,Buy?TEXT("购买"):TEXT("出售"),X+279,Y+10,127,51,false,
-                Buy?S.Data.Gold>=Good(Item).Price:S.Have(Item),int(Item));
+                Buy?S.CanBuyIngredient(Item):S.Have(Item),int(Item));
         }
-        Text(TEXT("原料自动收进酒馆物品栏。"),850,577,414,15,Umber,0);
+
         Line(334,648,932);
-        Btn(E::Close,TEXT("离开"),1051,676,202,55);
+        Btn(E::Close,S.ClosingShop?TEXT("返回魔王城"):TEXT("离开"),1051,676,202,55);
         if(S.NoticeTime>0)Text(S.Notice,337,701,682,16,Moss,0,true);
+        else Text(S.Reserve()?FString::Printf(TEXT("采购直接入仓库。已为下一轮布防预留 %d 金币。"),S.Reserve()):
+            FString(TEXT("采购直接入仓库。每份小麦能烤一份面包或酿一杯麦酒。")),337,701,682,16,Umber,0);
         const auto Hot=P.At(P.Mouse);
         if(Hot.Act==E::Block && Hot.Param>=0 && Hot.Param<Stock)Detail(It(Hot.Param));
     }

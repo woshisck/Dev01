@@ -75,7 +75,7 @@ void CareForGel(const FRun& S)
     PreviousLevel=Pub.SlimeLevel;CollectedOnce=Pub.EarnedGoo;
     const bool Luring=S.Trading() && S.Desk==EPlace::Nest && S.Job>=0 &&
         S.Job<int(UE_ARRAY_COUNT(MenuBook)) && MenuBook[S.Job].Output==InnB::Slime && S.WorkLeft>0.;
-    const double Done=S.Chapter()?S.BatchProgress(2):Luring?1.-S.WorkLeft/FMath::Max(.01,S.WorkDuration):0.;
+    const double Done=S.Chapter()?FMath::Clamp(1.-(S.Time-S.MadeAt[2])/.65,0.,1.):Luring?1.-S.WorkLeft/FMath::Max(.01,S.WorkDuration):0.;
     for(int I=0;I<3;++I)
     {
         auto& T=Nursery[I];

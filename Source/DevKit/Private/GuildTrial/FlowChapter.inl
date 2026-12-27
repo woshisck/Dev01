@@ -26,73 +26,56 @@
     static V2 VisitorSpot(){return Cell(Dais)+Vault::Ledger({-151.,-70.});}
     bool PotReady()const{return Chapter() && Beat==EBeat::Free && Backstage && !Building && !Modal();}
 
-    // These jobs belong to the workstation, independent of the host's path.
-    // The inventory is credited only when the timer reaches the end of a batch.
-    struct FBatch
+    // The first service can be completed entirely from the opening stock.
+    // Later visits and practice rollbacks keep the actual quantities.
+    double MadeAt[3]={-100.,-100.,-100.};
+    bool ServedSinceTrade=false,ClosingShop=false;
+    void FirstService()
     {
-        int Pending=0;
-        double Left=0.,FinishedAt=-100.;
-        bool Made=false;
-    };
-    FBatch Batches[3];
-    static double Duration(int I){return I==0?2.:I==1?2.4:1.5;}
-    double BatchProgress(int I)const{return Batches[I].Pending?1.-Batches[I].Left/Duration(I):0.;}
-    int InProgress()const{return Batches[0].Pending+Batches[1].Pending+Batches[2].Pending;}
-    void StartBatch(int I)
+        Data.Qty(EItem::Ale)+=3;
+        Data.Qty(EItem::Bread)+=2;
+        Data.Qty(EItem::Wheat)+=4;
+        HasPantry=HasChest=true;
+        ShowItem(EItem::Ale);
+        SetBeat(EBeat::Mix);
+    }
+    void MakeNow(int I)
     {
         if(!Chapter() || !Available(I) || Modal())return;
-        auto& Batch=Batches[I];
-        if(Batch.Pending>=Kitchen::StackLimit){Note(TEXT("这批已经排满 10 份，做好一份就能再加。"));return;}
-        if(!Batch.Pending)Batch.Left=Duration(I);
-        ++Batch.Pending;Bell=0;Focus=Profile=-1;
-        if(Speed==0)Note(TEXT("已排入制作。按空格恢复时间。"));
-        UE_LOG(LogGuildTrial,Display,TEXT("Kitchen start | station=%d queued=%d stock=%d"),I,Batch.Pending,Data.Qty(Product(I)));
+        if(I<2)
+        {
+            if(!Have(EItem::Wheat)){Note(TEXT("小麦用完了。收摊时可向商人补货。"));return;}
+            --Data.Qty(EItem::Wheat);
+        }
+        const auto Item=Product(I);
+        ++Data.Qty(Item);
+        MadeAt[I]=Time;Bell=1;Focus=Profile=-1;
+        ShowItem(Item);
+        Note(FString::Printf(TEXT("%s  +1    已入仓库"),Good(Item).Name),1.4);
+        UE_LOG(LogGuildTrial,Display,TEXT("Kitchen ready | station=%d stock=%d wheat=%d"),I,Data.Qty(Item),Data.Qty(EItem::Wheat));
     }
-    void AdvanceKitchen(double Dt)
+    // Tab is presentation only. The original item categories still identify
+    // the merchant's buyback list and the numbered legacy campaign's tabs.
+    EBag Shelf(EItem Item)const
     {
-        if(!Chapter() || !Inn() || !InProgress())return;
-        FString Received;
-        for(int I=0;I<3;++I)
-        {
-            auto& Batch=Batches[I];
-            if(!Batch.Pending)continue;
-            Batch.Left-=Dt;
-            if(Batch.Left>1.e-7)continue;
-            --Batch.Pending;
-            Batch.Left=Batch.Pending?Duration(I)+Batch.Left:0.;
-            Batch.FinishedAt=Time;Batch.Made=true;
-            const auto Item=Product(I);
-            ++Data.Qty(Item);HasPantry=true;Bell=1;
-            // Never change tabs while the player is dragging the one story potion.
-            if(StationOpen() && !Building && (Bag==EBag::Shut || Bag==EBag::Inn))ShowItem(Item);
-            if(!Received.IsEmpty())Received+=TEXT("   ");
-            Received+=FString::Printf(TEXT("%s +1"),Good(Item).Name);
-            UE_LOG(LogGuildTrial,Display,TEXT("Kitchen ready | station=%d queued=%d stock=%d"),I,Batch.Pending,Data.Qty(Item));
-        }
-        if(Received.IsEmpty())return;
-        if(Beat>=EBeat::Ale && Beat<=EBeat::Baby)
-        {
-            const auto Next=!Batches[0].Made?EBeat::Ale:!Batches[1].Made?EBeat::Bread:
-                !Batches[2].Made?EBeat::Baby:EBeat::Mix;
-            if(Next!=Beat)SetBeat(Next);
-        }
-        Note(Received+TEXT("    已入包"),1.4);
+        const auto Tab=Good(Item).Tab;
+        return Chapter() && Tab==EBag::Chest?EBag::Inn:Tab;
     }
     int StackCount(EBag Tab)const
     {
         int N=0;
-        for(int I=0;I<Stock;++I)if(Good(EItem(I)).Tab==Tab)
+        for(int I=0;I<Stock;++I)if(Shelf(EItem(I))==Tab)
             N+=(Data.Goods[I]+Kitchen::StackLimit-1)/Kitchen::StackLimit;
         return N;
     }
     int LastStack()const{return FMath::Max(0,StackCount(Bag)-Kitchen::Window);}
     void ShowItem(EItem Item)
     {
-        const auto Tab=Good(Item).Tab;
+        const auto Tab=Shelf(Item);
         if(Bag!=Tab)RibbonStart=0;
         Bag=Tab;
         int End=0;
-        for(int I=0;I<=int(Item);++I)if(Good(EItem(I)).Tab==Tab)
+        for(int I=0;I<=int(Item);++I)if(Shelf(EItem(I))==Tab)
             End+=(Data.Goods[I]+Kitchen::StackLimit-1)/Kitchen::StackLimit;
         RibbonStart=FMath::Clamp(RibbonStart,FMath::Max(0,End-Kitchen::Window),FMath::Max(0,End-1));
     }
@@ -115,13 +98,6 @@
         Section=Index;RecipeFocus=EItem::None;
         for(const auto& F:Kitchen::Formulas)if(int(F.Section)==Section && Knows(F.Output)){RecipeFocus=F.Output;break;}
     }
-    void TakeBottle()
-    {
-        if(!StationOpen() || !Have(EItem::SealedPotion) || Modal())return;
-        --Data.Qty(EItem::SealedPotion);++Data.Qty(EItem::WeakPotion);
-        ShowItem(EItem::WeakPotion);Bell=1;
-        Note(TEXT("虚弱药水已放入酒馆栏，拖到麦酒上试试。"));
-    }
     void CheckOrders()
     {
         if(Beat<EBeat::Ale || Beat>EBeat::ServeC || (Beat<EBeat::Mix && !Knows(EItem::Stretch)))return;
@@ -131,7 +107,8 @@
     }
     bool CanMix(EItem Out)const
     {
-        return Out!=EItem::None && (Beat==EBeat::Free || Out==Kitchen::BreadOrder.Output || Out==Kitchen::DrinkOrder.Output);
+        return Out!=EItem::None && (Beat==EBeat::Free ||
+            ((Out==Kitchen::BreadOrder.Output || Out==Kitchen::DrinkOrder.Output) && !Have(Out) && !Happy(Out==EItem::WeakAle?A:C)));
     }
     void Blend(EItem L,EItem R)
     {
@@ -139,7 +116,7 @@
         const EItem Out=Kitchen::Combine(L,R,Kitchen::EMethod::Pair);
         if(Out==EItem::None){Note(TEXT("这两样东西不能直接混合。"));return;}
         if(!CanMix(Out))
-        {Note(TEXT("先给战士调杯虚弱麦酒。别浪费唯一的药水。"));return;}
+        {Note(TEXT("先完成客人的两道特制餐点，同一份不用重复做。"));return;}
         --Data.Qty(L);--Data.Qty(R);++Data.Qty(Out);Bell=1;
         const bool First=!Knows(Out);
         Discover(Out,false);ShowItem(Out);CheckOrders();
@@ -171,6 +148,7 @@
         RibbonStart=FMath::Min(RibbonStart,LastStack());
         const bool FromKitchen=Backstage;
         if(!FromKitchen)Pop(Guest.At,FString::Printf(TEXT("+%d 金币"),Good(Item).Price),0xffd378,124);
+        if(Free)ServedSinceTrade=true;
         if(!Free)
         {
             Sold[Who]|=Kitchen::Bit(Item);
@@ -194,12 +172,18 @@
         }
         EntryTime=5.;
     }
+    bool DealerHere()const{return Beat==EBeat::Free || (Chapter() && Beat==EBeat::ToCastle);}
+    int Reserve()const{return Chapter() && Beat==EBeat::ToCastle?ReclaimCost:0;}
+    bool CanBuyIngredient(EItem Item)const
+    {
+        return Chapter() && Shop && DealerHere() && (Item==EItem::Gelatin || Item==EItem::Apple || Item==EItem::Wheat)
+            && Data.Gold-Reserve()>=Good(Item).Price;
+    }
     void BuyIngredient(EItem Item)
     {
-        if(!Chapter() || !Shop || Beat!=EBeat::Free || (Item!=EItem::Gelatin && Item!=EItem::Apple))return;
-        if(Data.Gold<Good(Item).Price){Note(TEXT("金币不足。"));return;}
+        if(!CanBuyIngredient(Item))return;
         Data.Gold-=Good(Item).Price;++Data.Qty(Item);Bell=1;
-        Note(FString::Printf(TEXT("%s  +1    已放入酒馆栏"),Good(Item).Name));
+        Note(FString::Printf(TEXT("%s  +1    已入仓库"),Good(Item).Name));
     }
     void ReadLetter()
     {

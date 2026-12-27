@@ -1,6 +1,6 @@
 # 魔王城卧底 · Flow C
 
-双击 [PlayFlowC.bat](../../../PlayFlowC.bat) 进入 UE 5.8 的 TideLane 俯视场景。任命书左上角有 **FLOW C**。第一次点「和露露一起开门」。有存档时，点「继续」回到最近一天清晨。
+日常试玩使用 [Playtest Main](GameFlow01.md)。本页记录旧版 C，运行 `PlaytestMain.bat -Branch FlowC -InnBQA=CTruth` 进入 UE 5.8 的 TideLane 俯视场景。任命书左上角有 **FLOW C**。第一次点「和露露一起开门」。有存档时，点「继续」回到最近一天清晨。
 
 你是夜鸦酒馆的卧底看板娘。前任魔王被首杀那天，你正躲在酒馆赚外快。大大魔王把副本也交给了你。白天赚钱、问情报，晚上看同一批客人按自己的攻略进本。守住王座，先争取 10 名望的一星工会。
 
@@ -53,6 +53,6 @@
 
 ## 开发验证
 
-入口开关为 `-InnCTutorial`。`PlayFlowC.bat -CheckOnly` 检查本机模块和[夜鸦、霜门、角色](FlowArt.md)的资源。C 保留自己的勇者次序、火房和布防，按角色身份在白天和夜袭间配对。共享的酒馆、移动、制作和场景在 `Source/DevKit/Private/InnB/`，C 的日历、攻略、房间、事件和独立存档在 `Source/DevKit/Private/InnC/`。
+入口开关为 `-InnCTutorial`。`PlaytestMain.bat -Branch FlowC -CheckOnly` 检查本机模块和[夜鸦、霜门、角色](FlowArt.md)的资源。C 保留自己的勇者次序、火房和布防，按角色身份在白天和夜袭间配对。共享的酒馆、移动、制作和场景在 `Source/DevKit/Private/InnB/`，C 的日历、攻略、房间、事件和独立存档在 `Source/DevKit/Private/InnC/`。
 
 `python -B -X utf8 Scripts/InnB/Check.py CTruth CResume COpen CWeek` 会用独立用户目录启动 UE，按真实控件走回放并检查日志、截图与存档。CTruth 对照火房位置，CResume 跨进程续玩，COpen 连续营业一周，CWeek 验证闭店、休整和第二周。普通工程如果在启动时已有旧 UI 资源的 ensure，可用 `--baseline-log` 传入同版本未启用 B/C 的原始启动日志，脚本仅比对指定的旧问题。

@@ -2,21 +2,21 @@
 
 ## 从序章开始
 
-双击工程根目录的 [PlayGuildFusion.bat](../../../PlayGuildFusion.bat)，也可以沿用 [01](../../../PlayGameFlow01.bat)、[A](../../../PlayGuildTrial.bat)、[B](../../../PlayFlowB.bat) 或 [C](../../../PlayFlowC.bat) 的快捷方式。五个入口默认都加载夜鸦工会主线。序章每 3 秒翻页，最后一幅停下来等你点「继续」。
+双击 Dev01 里的 [PlaytestMain.bat](../../../PlaytestMain.bat) 进入夜鸦工会主线。序章每 3 秒翻页，最后一幅停下来等你点「继续」。
 
-[按五阶段试玩](GameFlow01.md) 记录了每步操作、物资去向和验证方法。关卡采用 [TideLane](../../../Content/Building/TideLane.umap)，装配夜鸦前厅、后厨四工坊和霜门十二室。日常试玩不写入旧版清晨存档。初次启动可用 `PlayGuildFusion.bat -CheckOnly` 检查模块与场景资源。开发版加 `-Guild01QA=Journey` 会回放完整主线。
+[按五阶段试玩](GameFlow01.md) 记录了每步操作、物资去向和验证方法。关卡采用 [TideLane](../../../Content/Building/TideLane.umap)，装配夜鸦前厅、后厨四工坊和霜门十二室。日常试玩不写入旧版清晨存档。初次启动可用 `PlaytestMain.bat -CheckOnly` 检查模块与场景资源。开发版加 `-Guild01QA=Journey` 会回放完整主线。
 
 WASD 将镜头移到后厨，或按 B 直接切换。左键或右键点酒桶酿两杯麦酒，点烤炉烤一份面包。成品自动进酒馆背包，切回前厅也能继续做。两位客人分别想喝更带劲的酒和吃特别的食物。把调好的虚弱麦酒和做好的拉丝面包直接拖到对应的客人头像上，或回前厅交给本人。按 N 查看笔记。回到城堡时先见大大魔王，再换防。第二场战斗结束以后可以回酒馆试配方，也能随时回城调整沙盒。
 
 ### 角色实机检查
 
-在开发版中运行 `PlayGuildFusion.bat -Guild01QA=NightRavenCast` 可通过标题页进入酒馆并拍摄柜台、六组角色近景。可用环境变量 `GUILDFUSION_USER` 指定单独的测试目录。截图位于该目录的 `Saved/Flow01QA/NightRavenCast`。近景会暂时隐藏楼梯、顾客和界面，普通玩游戏不走这段逻辑。
+在开发版中运行 `PlaytestMain.bat -Guild01QA=NightRavenCast` 可通过标题页进入酒馆并拍摄柜台、六组角色近景。可用环境变量 `GUILDFUSION_USER` 指定单独的测试目录。截图位于该目录的 `Saved/Flow01QA/NightRavenCast`。近景会暂时隐藏楼梯、顾客和界面，普通玩游戏不走这段逻辑。
 
 主线使用 01A 看板娘、01C 代理魔王、02B 盔甲战士、05B 皮甲潜行者、08A 布甲法师和 11AC 大大魔王。角色和头像沿用 [RavenActors](../../../Content/Building/HarborKit/RavenActors)。[角色工序](../../../Scripts/GuildTrial/Actors/RUN.md) 和[模型接入指南](FlowArt.md) 记录了其余造型、动画和各回放的检查方法。追加 `-NaturalCast` 可使用场景灯光对照。
 
 ## 旧版经营练习
 
-以下内容仅供原先的多日经营练习、存档和回归验证。开发者运行 `PlayGuildFusion.bat -Guild01Wait`，在选单点「直接接手酒馆」或读取原有清晨存档。日常快捷方式和普通 PIE 都使用上面的五阶段主线。
+以下内容仅供原先的多日经营练习、存档和回归验证。开发者运行 `PlaytestMain.bat -Guild01Wait`，在选单点「直接接手酒馆」或读取原有清晨存档。日常快捷方式和普通 PIE 都使用上面的五阶段主线。
 
 ## 第一笔生意
 
@@ -54,7 +54,7 @@ WASD 将镜头移到后厨，或按 B 直接切换。左键或右键点酒桶酿
 
 开场插画和教学提示保留阅读时间。正常模拟的 1× 比原版快约 13%。营业时，工会布告板会暂停时间。其他柜台和工作面板可以继续运转。
 
-进入营业第 2 天起，每天清晨自动保存。返回序章选单再点「继续」可回到最近一次开店前。未结束的当天进度会丢失。独立启动器以 `%LOCALAPPDATA%\YogProject\GuildFusion\Player` 为玩家目录，两个清晨存档在 `Saved\SaveGames` 下轮流写入。如果最近的存档不完整，会尝试上一次有效的清晨记录。新一轮游戏进入第 2 天后开始轮换。常规版本的存档不参与读取。
+进入营业第 2 天起，每天清晨自动保存。返回序章选单再点「继续」可回到最近一次开店前。未结束的当天进度会丢失。Playtest Main 沿用 `%LOCALAPPDATA%\YogProject\GuildFusion\Player` 作为玩家目录，两个清晨存档在 `Saved\SaveGames` 下轮流写入。如果最近的存档不完整，会尝试上一次有效的清晨记录。新一轮游戏进入第 2 天后开始轮换。常规版本的存档不参与读取。
 
 ## 自动复测
 

@@ -1,13 +1,11 @@
     // The journey suite starts on page one with the player's real ten coins.
     // Exercise both mouse buttons on both physical props and their labels.
-    bool MakeFor(int I,int Total,bool WaitForStock=true)
+    bool MakeFor(int I,int Total)
     {
         if(S.Data.Qty(Product(I))>=Total)return true;
         if(SlidingKitchen())return false;
         if(!S.Backstage){Click(EAct::Passage);return false;}
-        const int Requested=S.Data.Qty(Product(I))+S.Batches[I].Pending;
-        if(Requested>=Total)return !WaitForStock;
-        if(S.Batches[I].Pending>=Kitchen::StackLimit)return false;
+        const int Requested=S.Data.Qty(Product(I));
         const bool Right=(Requested+I)%2==0;
         if(!Requested && I==0)Pointer(Screen({-804.,453.},143.),Right);
         else if(!Requested && I==1)Pointer(Screen({-812.,-454.},140.),Right);
@@ -33,6 +31,35 @@
         }
         return true;
     }
+    // Optional 30 fps take from an actual service. The standard Journey
+    // replay continues with the same guests and inventory after Home.
+    int LensFrame=0;
+    bool CameraTake()
+    {
+        if(Case!=TEXT("Journey") || Phase!=10 || S.Beat!=EBeat::Mix ||
+            !FParse::Param(FCommandLine::Get(),TEXT("JourneyCamera")) || Stop)return false;
+        if(!LensFrame && Elapsed<Next)return true;
+        if(LensFrame==240)return false;
+        const int Frame=LensFrame++;
+        if(!Require(S.Position.Equals(HostSpot,1.) && !S.OnStairs() && S.Way.IsEmpty(),TEXT("lens moved host")))return true;
+        if(Frame==12)KeyEvent(EKeys::S,IE_Pressed);
+        if(Frame==65)KeyEvent(EKeys::S,IE_Released);
+        if(Frame==79 && !Require(S.Backstage,TEXT("continuous kitchen pan")))return true;
+        if(Frame==79 || Frame==86 || Frame==112 || Frame==183 || Frame==215)Tap(EKeys::B);
+        if(Frame==105 && !Require(S.Backstage,TEXT("interrupted kitchen move")))return true;
+        if(Frame==135 && !Require(!S.Backstage,TEXT("return to hall")))return true;
+        if(Frame==136 || Frame==140 || Frame==144)Pointer({800,449},false,false,nullptr,false,1.f);
+        if(Frame==150)KeyEvent(EKeys::D,IE_Pressed);
+        if(Frame==172)KeyEvent(EKeys::D,IE_Released);
+        if(Frame==182 && !Require(Pan.X>245 && Zoom<.76,TEXT("off-centre zoom")))return true;
+        if(Frame==205 && !Require(S.Backstage && Zoom<.76,TEXT("B lost zoom")))return true;
+        if(Frame==234)Tap(EKeys::Home);
+        const auto Centre=Set.LocalXY(View.Focus);
+        UE_LOG(LogGuildTrial,Display,TEXT("Journey lens %03d | %.3f %.3f %.3f %.3f %.3f %d"),
+            Frame,Centre.X,Centre.Y,View.Pitch,View.Fov,View.Width,int(S.Backstage));
+        Capture(FString::Printf(TEXT("lens-%03d"),Frame));
+        return true;
+    }
     void JourneyInn()
     {
         using E=EAct;using It=EItem;using K=FRun::EPage;
@@ -42,34 +69,30 @@
         switch(Phase)
         {
         case 7:
-            if(!Require(S.Have(It::SealedPotion) && S.Data.Souls==1 && S.Data.HP==50,TEXT("loot delivery")))return;
+        {
+            if(!Require(S.Have(It::WeakPotion) && S.Data.Souls==1 && S.Data.HP==50 && S.Bag==EBag::Inn &&
+                S.Data.Qty(It::Ale)==3 && S.Data.Qty(It::Bread)==2 && !S.Backstage,TEXT("opening warehouse")))return;
             if(Shot(TEXT("18-order")))return;
-            if(Case==TEXT("JourneyNatural")){Tap(EKeys::B);++Phase;}
-            else if(!S.Backstage)
-            {
-                if(!PanningToKitchen){PanningToKitchen=true;KeyEvent(EKeys::S,IE_Pressed);}
-            }
-            else{KeyEvent(EKeys::S,IE_Released);PanningToKitchen=false;Tap(EKeys::Home);++Phase;}
+            const V2 DragTo(920,487);
+            To(Pointer({800,450},false,false,&DragTo,false,0.f,true));break;
+        }
+        case 8:
+            if(!Require(!Panning && Pan.Size()>60. && Drag==It::None,TEXT("middle pan or capture")))return;
+            To(Pointer({800,450},false,false,nullptr,false,1.f));break;
+        case 9:
+            if(!Require(Zoom<.95 && View.Width<2700.,TEXT("wheel zoom")))return;
+            if(!Shot(TEXT("18b-pan-zoom"))){Tap(EKeys::Home);++Phase;}
             break;
-        case 8:if(!Shot(TEXT("19-kitchen")))To(MakeFor(0,Case==TEXT("JourneyNatural")?3:2,false));break;
-        case 9:To(MakeFor(1,2,false));break;
         case 10:
-            if(Shot(TEXT("19b-making")) || !S.Batches[0].Made || !S.Batches[1].Made)return;
-            if(!Shot(TEXT("19c-pantry")))To(MakeFor(2,1,false));
-            break;
-        case 11:
-            if(S.InProgress())return;
-            if(!Require(S.Bag==EBag::Inn && S.Data.Qty(It::Baby)==1 && S.Data.Qty(It::Bread)==2 &&
-                S.Data.Qty(It::Ale)==(Case==TEXT("JourneyNatural")?3:2),TEXT("missing or duplicate batch")))return;
-            if(!Shot(TEXT("20-goods")))To(Click(E::Passage));
-            break;
+            if(!Require(Pan.IsNearlyZero() && Zoom==1.,TEXT("home framing")))return;
+            Phase=12;break;
         case 12:To(DragOver(It::Bread,Screen(S.Heroes[A].At,110.)));break;
         case 13:
             if(!Require(S.Data.Gold==20 && S.Data.Qty(It::Bread)==2,TEXT("wrong order consumed food")))return;
             To(DragOver(It::Ale,Screen(S.Heroes[A].At,110.)));break;
         case 14:To(DragOver(It::Ale,Screen(S.Heroes[A].At,110.)));break;
         case 15:
-            if(!Require(S.Data.Gold==22 && S.Data.Qty(It::Ale)==(Case==TEXT("JourneyNatural")?2:1) && !S.Happy(A),TEXT("duplicate ale")))return;
+            if(!Require(S.Data.Gold==22 && S.Data.Qty(It::Ale)==2 && !S.Happy(A),TEXT("duplicate ale")))return;
             if(!Shot(TEXT("21-duplicate")))To(DragOver(It::Bread,Screen(S.Heroes[C].At,110.)));
             break;
         case 16:To(DragOver(It::Bread,Screen(S.Heroes[C].At,110.)));break;
@@ -77,13 +100,21 @@
             if(!Require(S.Data.Gold==24 && S.Data.Qty(It::Bread)==1 && !S.Happy(C),TEXT("duplicate bread")))return;
             To(MoveItem(It::Ale,E::Item,int(It::Bread)));break;
         case 18:
-            if(!Require(S.Marked && S.Knows(It::Stretch) && S.Have(It::Stretch) &&
-                !S.Have(It::Bread) && S.Data.Qty(It::Baby)==1,TEXT("stretch journal and ingredients")))return;
+            if(!Require(S.Marked && S.Knows(It::Stretch) && S.Have(It::Stretch) && !S.Have(It::Bread) &&
+                S.Have(It::WeakPotion) && S.Have(It::Ale),TEXT("shared ingredients")))return;
             if(Shot(TEXT("21b-monster")))return;
-            if(!S.Have(It::Ale)){MakeFor(0,1);return;}
-            if(S.Backstage){Click(E::Passage);return;}
-            To(Click(E::Tab,int(EBag::Chest)));break;
-        case 19:if(!Shot(TEXT("21c-transfer")))To(MoveItem(It::SealedPotion,E::Tab,int(EBag::Inn)));break;
+            if(Case==TEXT("JourneyNatural")){Tap(EKeys::B);++Phase;}
+            else if(!S.Backstage)
+            {
+                if(!PanningToKitchen){PanningToKitchen=true;KeyEvent(EKeys::S,IE_Pressed);}
+            }
+            else{KeyEvent(EKeys::S,IE_Released);PanningToKitchen=false;Tap(EKeys::Home);++Phase;}
+            break;
+        case 19:
+            if(Shot(TEXT("19-kitchen")) || !MakeFor(2,1))return;
+            if(!Require(S.Data.Qty(It::Baby)==1 && S.Data.Qty(It::Wheat)==4 && S.Bag==EBag::Inn,TEXT("instant stock")))return;
+            if(!Shot(TEXT("20-goods")))To(Click(E::Passage));
+            break;
         case 20:To(MoveItem(It::Ale,E::Item,int(It::WeakPotion)));break;
         case 21:
             if(!Require(S.Have(It::WeakAle) && !S.Have(It::WeakPotion) && S.Knows(It::WeakAle),TEXT("spike drink")))return;
@@ -157,7 +188,7 @@
         case 32:if(!Shot(TEXT("32-soon")))To(Click(E::DismissPage));break;
         case 33:To(Click(E::Trade));break;
         case 34:if(!Shot(TEXT("33-dealer")))To(Click(E::Sell,int(It::Sword)));break;
-        case 35:To(Click(E::Buy,int(It::Gelatin)));break;
+        case 35:if(S.Have(It::Gelatin))++Phase;else To(Click(E::Buy,int(It::Gelatin)));break;
         case 36:if(S.Data.Qty(It::Apple)<3)Click(E::Buy,int(It::Apple));else ++Phase;break;
         case 37:
             if(!Require(!S.Have(It::Sword) && S.Data.Gold==26 && S.Have(It::Gelatin),TEXT("shop balance")))return;
@@ -206,7 +237,10 @@
         case 62:
             if(Require(S.RibbonStart==0,TEXT("ribbon return")))To(Click(E::Passage));break;
         case 63:if(S.Bag!=EBag::Inn)Click(E::Tab,int(EBag::Inn));else ++Phase;break;
-        case 64:To(DragOver(It::FruitBeer,Screen(S.Heroes[A].At,101.)));break;
+        case 64:
+            if(!DragOver(It::FruitBeer,Screen(S.Heroes[A].At,101.)))Pointer({91,824},false,false,nullptr,false,-1.f);
+            else ++Phase;
+            break;
         case 65:
             if(!Require(S.Data.Gold==31 && !S.Have(It::FruitBeer),TEXT("free trade")))return;
             To(Click(E::Build));break;
@@ -218,6 +252,12 @@
             To(Click(E::Build));break;
         case 70:To(Click(E::Portal));break;
         case 71:
+            if(S.Shop)
+            {
+                if(!Require(S.ClosingShop,TEXT("missed restock before castle")))return;
+                if(!Shot(TEXT("43b-restock")))Click(E::Close);
+                return;
+            }
             if(!Require(S.Data.CrystalRaids==1 && S.Data.HasCrystal,TEXT("formal orb charge")))return;
             Formal=S.Data;
             if(!Shot(TEXT("44-castle")))To(Click(E::Sandbox));break;
@@ -309,6 +349,15 @@
         case T::Memory:
             if(!Require(S.Data.Gold==31 && !S.Data.Anchor,TEXT("first offers or memory")))return;
             if(!Shot(TEXT("22-memory")))Click(E::Anchor);return;
+        case T::ToCastle:
+            if(S.Shop)
+            {
+                if(Shot(TEXT("23b-merchant")))return;
+                if(!S.Have(It::Gelatin)){Click(E::Buy,int(It::Gelatin));return;}
+                if(Require(S.Data.Gold==29 && S.Data.Qty(It::Gelatin)==1,TEXT("first merchant purchase")))Click(E::Close);
+                return;
+            }
+            RunStory();return;
         case T::Audience:
             if(S.Age>.8 && !Shot(*FString::Printf(TEXT("24-talk-%d"),S.AudienceStep)))Click(E::AudienceNext);
             return;
@@ -319,7 +368,7 @@
             else Click(E::Build);
             return;
         case T::PutSlime:
-            if(!Require(S.Data.Gold==11 && S.Data.Qty(It::Slime)==1 && S.Have(It::Fire),TEXT("reclaim spent once")))return;
+            if(!Require(S.Data.Gold==9 && S.Data.Qty(It::Slime)==1 && S.Have(It::Fire),TEXT("reclaim spent once")))return;
             if(!Photos.Contains(TEXT("25a-guardian")))
             {if(Click(E::Item,int(It::Slime),nullptr,true))Shot(TEXT("25a-guardian"));return;}
             DragOver(It::Slime,Screen(Cell(OldTrap)));return;
@@ -328,7 +377,7 @@
                 S.Monster[OldTrap]==27.5,TEXT("weak 2.5 + mage 10, then panic")))return;
             if(S.Age>.5 && !Shot(TEXT("28-panic")))Click(E::Next);return;
         case T::Rest:
-            if(!Require(S.Data.Gold==26 && S.Data.Souls==2 && S.Data.Threat==10 && S.Have(It::Sword) &&
+            if(!Require(S.Data.Gold==24 && S.Data.Souls==2 && S.Data.Threat==10 && S.Have(It::Sword) &&
                 S.Have(It::Mail) && S.Have(It::Staff),TEXT("merged warehouse")))return;
             if(!Shot(TEXT("30-chest")) && Click(E::Portal))Phase=31;
             return;

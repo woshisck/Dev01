@@ -384,7 +384,7 @@ struct FDiorama : FStage
             if(Fall>0 || SwingPhase>0 || H.Hurt>0)
                 F.Person->SetActorRotation(FRotator(0,H.Turn-45.,Fall*(StoryCast?-86.:88.)+SwingPhase*15.-H.Hurt*28.));
         }
-        if(S.Beat==EBeat::Free && S.Chapter())
+        if(S.DealerHere() && S.Chapter())
         {
             Pose(Dealer,WorldPos(GuildFlow01::Tavern().Trader,2),148,false,Rate);
             Visitor.Person->SetActorHiddenInGame(true);Figures[Local].Person->SetActorHiddenInGame(true);

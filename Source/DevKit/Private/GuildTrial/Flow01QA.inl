@@ -38,7 +38,7 @@
             K,Type,FPlatformTime::Cycles64()));
     }
     void Tap(FKey K){ToLift=K;KeyEvent(K,IE_Pressed);++KeysSent;Next=Elapsed+.29;}
-    bool Pointer(V2 Pos,bool Right=false,bool HoverOnly=false,const V2* Release=nullptr,bool Double=false,float Wheel=0.f)
+    bool Pointer(V2 Pos,bool Right=false,bool HoverOnly=false,const V2* Release=nullptr,bool Double=false,float Wheel=0.f,bool Middle=false)
     {
         auto& Slate=FSlateApplication::Get();
         FWidgetPath Path;
@@ -51,7 +51,7 @@
         if(!Route.ContainsWidget(HUD.Get()))return false;
         const bool Last=Slate.GetHandleDeviceInputWhenApplicationNotActive();
         Slate.SetHandleDeviceInputWhenApplicationNotActive(true);
-        const auto K=Right?EKeys::RightMouseButton:EKeys::LeftMouseButton;
+        const auto K=Middle?EKeys::MiddleMouseButton:Right?EKeys::RightMouseButton:EKeys::LeftMouseButton;
         const TSet<FKey> Pressed={K},Empty;
         const auto Index=FSlateApplication::CursorPointerIndex;
         Slate.RoutePointerMoveEvent(Route,FPointerEvent(Index,Start,Start-FVector2f(2,0),Empty,EKeys::Invalid,0,FModifierKeysState()),false);
@@ -445,6 +445,7 @@
         if(Case==TEXT("FrostgateTour")){FrostTour();return;}
         if(ToLift.IsValid()){KeyEvent(ToLift,IE_Released);ToLift=FKey();}
         if(Case==TEXT("WorkshopTour")){TourWorkrooms();return;}
+        if(CameraTake())return;
         if(Elapsed<1.7 || Elapsed<Next || FScreenshotRequest::IsScreenshotRequested())return;
         if(Stop){FPlatformMisc::RequestExit(false);return;}
         if(StepMark!=int(S.Beat) || PhaseMark!=Phase)

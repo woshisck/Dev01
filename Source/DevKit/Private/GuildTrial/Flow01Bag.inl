@@ -14,7 +14,8 @@
             ItemPicture(Base,X,Y,L);
             Badge(Kitchen::Sticky(Item)?22:21,X+L*.52,Y-.03*L,.49*L,.49*L);return;
         }
-        if(Item==It::Apple)AppleGlyph(X,Y,L);
+        if(Item==It::Wheat)Badge(InnB::Wheat,X,Y,L,L);
+        else if(Item==It::Apple)AppleGlyph(X,Y,L);
         else if(Item==It::Gelatin)
         {
             for(int I=0;I<3;++I)
@@ -75,7 +76,10 @@
         for(int I=0;I<Parts.Num();++I)Text(Parts[I],X+25,Y+120+I*27,W-50,15,Ink,0);
         if(Info.Price>0 || Item==It::Baby)
         {
-            const auto Value=Info.Price>0?FString::Printf(TEXT("%s   %d 金币"),Info.Tab==EBag::Chest?S.Chapter()?TEXT("杂物商人收购价"):TEXT("游商收购价"):TEXT("售价"),Info.Price):FString(TEXT("不可交易"));
+            const bool Supply=Item==It::Wheat || Item==It::Gelatin || Item==It::Apple;
+            const TCHAR* CostLabel=Supply?TEXT("商人进货价"):Info.Tab==EBag::Chest?
+                (S.Chapter()?TEXT("杂物商人收购价"):TEXT("游商收购价")):TEXT("售价");
+            const auto Value=Info.Price>0?FString::Printf(TEXT("%s   %d 金币"),CostLabel,Info.Price):FString(TEXT("不可交易"));
             Text(Value,X+25,Y+192,W-50,15,0x8d4c24,0,true);
         }
         else if(Item==It::Letter)Text(TEXT("左键阅读"),X+25,Y+192,W-50,14,Umber,0);
@@ -92,7 +96,7 @@
         int Offset=FMath::Clamp(S.RibbonStart,0,MaxStart);
         if(Open)for(int I=0;I<Stock;++I)
         {
-            if(!S.Have(It(I)) || Good(It(I)).Tab!=S.Bag)continue;
+            if(!S.Have(It(I)) || S.Shelf(It(I))!=S.Bag)continue;
             int N=S.Data.Qty(It(I));
             if(!S.Chapter()){Items.Add(It(I));Counts.Add(N);continue;}
             const int Skip=FMath::Min(Offset,(N+Kitchen::StackLimit-1)/Kitchen::StackLimit);
@@ -110,16 +114,22 @@
             const double L=X+Num++*131.;
             const bool Hot=Hit(S.AcceptTab(T)?E::Tab:E::Block,L,Y,125,52,int(T));
             const bool Active=S.Bag==T || S.Beat==Step::Pack;
-            if(S.Beat==Step::Pack || (T==EBag::Inn && P.Drag==It::SealedPotion) ||
-               (T==EBag::Chest && S.Chapter() && S.Knows(It::Stretch) && S.Have(It::SealedPotion)))Halo(L,Y,125,52,Sun);
+            if(S.Beat==Step::Pack)Halo(L,Y,125,52,Sun);
             Frame(L,Y,125,52,Active?Enamel():Hot?Umber:Bark,Active?Sun:Bronze,9);
             Pic(Picture,L+7,Y+6,46,39);
             if(Active)Box(L+44,Y+48,38,2,Sun,.94,1);
             Text(Name,L+55,Y+25,63,15,Active?Pale:Sand,1,true);
         };
         if(!S.Live || !S.Trading())Tab(EBag::Castle,BoxTab,S.Planning()?TEXT("布防"):HasOnlyCastle()?TEXT("物品栏"):TEXT("城堡"));
-        if(S.HasPantry && (!S.Live || S.Trading()))Tab(EBag::Inn,BarTab,TEXT("酒馆"));
-        if(S.HasChest && !S.Live)Tab(EBag::Chest,LootTab,TEXT("仓库"));
+        if(S.Chapter())
+        {
+            if(S.HasPantry || S.HasChest)Tab(EBag::Inn,LootTab,TEXT("仓库"));
+        }
+        else
+        {
+            if(S.HasPantry && (!S.Live || S.Trading()))Tab(EBag::Inn,BarTab,TEXT("酒馆"));
+            if(S.HasChest && !S.Live)Tab(EBag::Chest,LootTab,TEXT("仓库"));
+        }
         if(!Open)return;
         if(EmptyPlan)
         {

@@ -1,6 +1,6 @@
 # 魔王城场景美术基准
 
-[鎏金内室](../../../SourceArt/MoonGallery/T_MG_A.png) · [石砌内厅](../../../SourceArt/MoonGallery/T_MG_B.png) · [原版试玩](../../../PlayGameFlow01.bat) · [融合版试玩](../../../PlayGuildFusion.bat)
+[鎏金内室](../../../SourceArt/MoonGallery/T_MG_A.png) · [石砌内厅](../../../SourceArt/MoonGallery/T_MG_B.png) · [Playtest Main](../../../PlaytestMain.bat) · 原版对照用 `PlaytestMain.bat -Branch Original01`
 
 ## 今后的房间
 

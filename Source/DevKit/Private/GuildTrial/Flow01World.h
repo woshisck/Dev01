@@ -18,7 +18,7 @@ enum class EItem : int8
     None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer,
     SealedPotion, WeakPotion, WeakAle, Gelatin, Apple, Letter, FruitBread, FruitBeer, StickyPotion,
     WeakBread, WeakStretch, WeakFruitBread, WeakFruitBeer, StickyAle, StickyBread, StickyStretch,
-    StickyFruitBread, StickyFruitBeer, Num
+    StickyFruitBread, StickyFruitBeer, Wheat, Num
 };
 enum class EBag : int8 { Shut=-1, Castle, Inn, Chest };
 enum class EBeat : uint8
@@ -87,7 +87,7 @@ inline const FGood& Good(EItem Item)
         {TEXT("盔甲"),T::Chest,TEXT("大史莱姆啃过的金属甲。\n可出售给酒馆里的游商。"),12},
         {TEXT("橡木法杖"),T::Chest,TEXT("法师仓皇逃跑时丢下的法杖。\n可出售给酒馆里的游商。"),10},
         {TEXT("工会宝箱"),T::Castle,TEXT("第一个带宝撤退的勇者会为工会扬名。\n名望 +2，明日多一位顾客。"),0},
-        {TEXT("虚弱药水"),T::Chest,TEXT("拖到「酒馆」栏，和饮食混合。\n虚弱  ·  伤害减半，直到驱散或死亡。"),0},
+        {TEXT("虚弱药水"),T::Chest,TEXT("可直接与饮食混合。\n虚弱  ·  伤害减半，直到驱散或死亡。"),0},
         {TEXT("虚弱药水"),T::Inn,TEXT("可与饮食混合。饮用或被施加后\n造成的伤害减半，直到驱散或死亡。"),0},
         {TEXT("虚弱麦酒"),T::Inn,TEXT("比普通麦酒更容易让人上头。\n虚弱  ·  造成的伤害降至一半。"),2},
         {TEXT("吉利丁片"),T::Inn,TEXT("甜品师的好帮手。"),2},
@@ -104,7 +104,8 @@ inline const FGood& Good(EItem Item)
         {TEXT("粘滞面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),2},
         {TEXT("粘滞拉丝面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
         {TEXT("粘滞果馅面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
-        {TEXT("粘滞果味啤酒"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5}
+        {TEXT("粘滞果味啤酒"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
+        {TEXT("小麦"),T::Inn,TEXT("每份小麦可酿一杯麦酒，或烤一份面包。\n在收摊时向商人补货。"),1}
     };
     static_assert(UE_ARRAY_COUNT(Goods)==Stock);
     return Goods[int(Item)];

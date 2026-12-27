@@ -15,7 +15,7 @@
 
 ### Quick defense playtest
 
-Open `RTS_Dungeon` and press Play, or close the editor and run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It compiles DevKitEditor and opens the castle in a standalone window. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+Open `RTS_Dungeon` and press Play, or close the editor and run `.\PlaytestMain.bat -Branch DungeonRTS` from the Dev01 directory. It builds DevKitEditor first. When the castle map is present it opens in a standalone window. Older checkouts without the map use the generated dungeon on `/Engine/Maps/Entry`. Add `-CheckOnly` to inspect the chosen map and editor without compiling. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
 2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.
