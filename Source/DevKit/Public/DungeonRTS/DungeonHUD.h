@@ -17,12 +17,15 @@ class DEVKIT_API ADungeonHUD : public AHUD
 public:
 	/** World point under a screen position. False when the position is outside the minimap. */
 	bool MinimapToWorld(const FVector2D& Screen, FVector& OutWorld) const;
+	int32 RoomAt(FVector2D Mouse) const;
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void DrawHUD() override;
 
 private:
+	TArray<FBox2D> RoomButtons;
+	void DrawRooms(const FDungeonSimulation& Sim);
 	struct FLogLine
 	{
 		FString Text;

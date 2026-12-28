@@ -11,11 +11,19 @@
 
 ## 1. How to launch
 
+### Runtime castle prototype
+
+Run `PlayCastle.bat` or play `/Game/RTS/RTS_Castle`. The map supplies lighting. DungeonGameMode creates the 4×4 throne room, relic and guard on Play. Restart resets the layout. The Raven map uses its existing floor sections.
+
+Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom) or M (barracks). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
+
+`FDungeonSimulation::BuildRoom` checks the footprint, shared edge, stone, unit definition and capacity. Success spends the displayed cost, opens the cells and adds one permanent unit at the indicated room's center. The entrance moves south when a new room extends its lane. Rooms use one floor and share open edges. Furnishings are visual and rooms have no production or respawn timer.
+
 `/Game/RTS/RTS_Dungeon` uses the castle interior. On start and restart, the simulation reads the axis-aligned static mesh slabs tagged `DungeonCastleFloor`. Keep their edges on 200 cm boundaries and preserve the entrance, lair, relic and hoard locations in DungeonGenerator.cpp. The internal movement and placement cells are invisible. Areas outside the slabs block movement, sight and digging. Maps without tagged slabs use the original generated rooms.
 
 ### Quick defense playtest
 
-Open `RTS_Dungeon` and press Play, or close the editor and run [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat). It compiles DevKitEditor and opens the castle in a standalone window. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+The editor, game and [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat) default to `RTS_Castle`. The launcher compiles DevKitEditor and starts a standalone window. To test Raven, open `RTS_Dungeon` and press Play or set `DUNGEON_MAP=RTS_Dungeon` before running the launcher. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
 2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.

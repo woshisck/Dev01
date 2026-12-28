@@ -169,6 +169,10 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UObject>> SkeletalAssets;
 	TSet<int32> PendingChunks;
+	int32 RenderedRooms = 0;
+	void UpdateRooms(const FDungeonSimulation& Sim);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RoomMeshes;
 
 	int32 StatInstanceCount = 0;
 	bool bBuilt = false;

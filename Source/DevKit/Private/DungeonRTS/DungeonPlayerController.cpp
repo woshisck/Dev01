@@ -60,6 +60,7 @@ UDungeonPresentationSubsystem* ADungeonPlayerController::GetPresentation() const
 
 FString ADungeonPlayerController::GetModeLabel() const
 {
+	if (RoomKind != INDEX_NONE) return FDungeonSimulation::RoomTypes()[RoomKind].Name;
 	switch (Mode)
 	{
 	case EDungeonInteractMode::Dig:
@@ -99,8 +100,24 @@ bool ADungeonPlayerController::GetBoxSelectRect(FVector2D& OutMin, FVector2D& Ou
 	return (OutMax - OutMin).GetMax() >= 6.0;
 }
 
+FIntPoint ADungeonPlayerController::RoomMin() const
+{
+	FIntPoint Size = FDungeonSimulation::RoomTypes()[RoomKind].Size;
+	if (bRoomRotated) Swap(Size.X, Size.Y);
+	return HoverCell - FIntPoint(Size.X / 2, Size.Y / 2);
+}
+
+void ADungeonPlayerController::SelectRoom(int32 Kind)
+{
+	SetMode(EDungeonInteractMode::Select);
+	bBoxSelecting = false;
+	bRoomRotated = false;
+	RoomKind = Kind;
+}
+
 void ADungeonPlayerController::SetMode(EDungeonInteractMode NewMode)
 {
+	RoomKind = INDEX_NONE;
 	Mode = NewMode;
 	bRectDragging = false;
 }
@@ -223,7 +240,8 @@ void ADungeonPlayerController::UpdateHover()
 	float MouseX = 0.f;
 	float MouseY = 0.f;
 	FVector MapPoint;
-	if (Hud && GetMousePosition(MouseX, MouseY) && Hud->MinimapToWorld(FVector2D(MouseX, MouseY), MapPoint))
+	if (Hud && GetMousePosition(MouseX, MouseY) && (Hud->RoomAt({MouseX,MouseY}) != INDEX_NONE ||
+		Hud->MinimapToWorld(FVector2D(MouseX, MouseY), MapPoint)))
 	{
 		return;
 	}
@@ -588,6 +606,23 @@ void ADungeonPlayerController::HandleKeys()
 
 	if (!bCtrl)
 	{
+		if (!Sim->Layout.Rooms.IsEmpty())
+		{
+			const auto Types = Sim->RoomTypes();
+			for (int32 I = 0; I < Types.Num(); ++I)
+			{
+				if (WasInputKeyJustPressed(FKey(FName(*FString::Chr(Types[I].Key)))))
+				{
+					SelectRoom(I);
+					return;
+				}
+			}
+			if (RoomKind != INDEX_NONE && WasInputKeyJustPressed(EKeys::R))
+			{
+				bRoomRotated = !bRoomRotated;
+				return;
+			}
+		}
 		if (WasInputKeyJustPressed(EKeys::D))
 		{
 			SetMode(EDungeonInteractMode::Dig);
@@ -742,6 +777,29 @@ void ADungeonPlayerController::HandleMouse()
 
 	if (HandleMinimapMouse(Mouse))
 	{
+		return;
+	}
+
+	if (const ADungeonHUD* Hud = GetHUD<ADungeonHUD>())
+	{
+		const int32 Button = Hud->RoomAt(Mouse);
+		if (Button != INDEX_NONE && WasInputKeyJustPressed(EKeys::LeftMouseButton))
+		{
+			SelectRoom(Button);
+			return;
+		}
+	}
+	if (RoomKind != INDEX_NONE)
+	{
+		if (WasInputKeyJustPressed(EKeys::RightMouseButton))
+		{
+			SetMode(EDungeonInteractMode::Select);
+		}
+		else if (bHoverValid && WasInputKeyJustPressed(EKeys::LeftMouseButton) &&
+			Sim->BuildRoom(RoomKind, RoomMin(), bRoomRotated) && !bShift)
+		{
+			SetMode(EDungeonInteractMode::Select);
+		}
 		return;
 	}
 
@@ -965,6 +1023,7 @@ static void DungeonPlayerController_DrawRing(const UWorld* World, const FVector&
 
 void ADungeonPlayerController::DrawWorldFeedback()
 {
+	if (RoomKind != INDEX_NONE) return;
 	UWorld* World = GetWorld();
 	UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
 	UDungeonGridSubsystem* GridSubsystem = GetGridSubsystem();

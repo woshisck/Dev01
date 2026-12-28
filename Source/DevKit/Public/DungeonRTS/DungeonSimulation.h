@@ -136,8 +136,26 @@ struct FAdventurerParty
 	bool bActive = false;
 };
 
+struct FDungeonRoom
+{
+	FIntPoint Min;
+	FIntPoint Size;
+	FIntPoint Spawn;
+	int32 Kind;
+};
+
+struct FDungeonRoomSpec
+{
+	const TCHAR* Name;
+	const TCHAR* Unit;
+	FIntPoint Size;
+	int32 Stone;
+	TCHAR Key;
+};
+
 struct FDungeonLayout
 {
+	TArray<FDungeonRoom> Rooms;
 	bool bCastleInterior = false;
 	int32 EntranceCell = INDEX_NONE;
 	int32 RelicCell = INDEX_NONE;
@@ -254,6 +272,10 @@ public:
 	FDungeonStructureStore Structures;
 	FDungeonNavigation Navigation;
 	FDungeonLayout Layout;
+	static TConstArrayView<FDungeonRoomSpec> RoomTypes();
+	bool StartCastle();
+	const TCHAR* RoomError(int32 Kind, FIntPoint Min, bool bRotate) const;
+	bool BuildRoom(int32 Kind, FIntPoint Min, bool bRotate);
 	FDungeonSimStats Stats;
 
 	TArray<FDungeonTask> Tasks;

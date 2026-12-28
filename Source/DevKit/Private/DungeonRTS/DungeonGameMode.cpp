@@ -38,7 +38,11 @@ FVector ADungeonGameMode::GetFocusLocation() const
 		return GridWorldOrigin;
 	}
 
-	// Frame the entrance side first: that is where the first wave arrives and where the monsters live.
+	// Frame the throne room with the starting garrison in the foreground.
+	if (Sim->Layout.bCastleInterior && Sim->Layout.RelicCell != INDEX_NONE)
+	{
+		return GridSubsystem->CellToWorld(GridSubsystem->GetGrid().ToPoint(Sim->Layout.RelicCell));
+	}
 	const int32 FocusCell = Sim->Layout.LairCell != INDEX_NONE ? Sim->Layout.LairCell : Sim->Layout.EntranceCell;
 	if (FocusCell == INDEX_NONE)
 	{

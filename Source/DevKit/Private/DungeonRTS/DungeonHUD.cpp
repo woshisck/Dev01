@@ -141,7 +141,9 @@ void ADungeonHUD::DrawHUD()
 	DrawHeroTracker(*Sim);
 	DrawSelectionPanel(*Sim);
 	DrawLog();
-	DrawHelp();
+	RoomButtons.Reset();
+	if (Sim->Layout.Rooms.IsEmpty()) DrawHelp();
+	else if (Sim->GameState != EDungeonGameState::Lost && Sim->GameState != EDungeonGameState::Won) DrawRooms(*Sim);
 	DrawMinimap(*Sim);
 	if (Cast<ADungeonPlayerController>(GetOwningPlayerController()) && Cast<ADungeonPlayerController>(GetOwningPlayerController())->IsDebugOverlayEnabled())
 	{
@@ -560,7 +562,7 @@ void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
 
 	const TArray<FUnitHandle>& Selection = Controller->GetSelection();
 	const float PanelHeight = Selection.Num() == 1 ? 104.f : 54.f;
-	const float Y = Canvas->SizeY - PanelHeight - 12.f;
+	const float Y = Canvas->SizeY - PanelHeight - (Sim.Layout.Rooms.IsEmpty() ? 12.f : 112.f);
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), 8.f, Y, 380.f, PanelHeight);
 
 	if (Selection.Num() > 1)
@@ -604,6 +606,70 @@ void ADungeonHUD::DrawLog()
 		Color.A = Alpha;
 		DrawLabel(Line.Text, 16.f, Y, Color, 0.95f);
 		Y += 20.f;
+	}
+}
+
+int32 ADungeonHUD::RoomAt(FVector2D Mouse) const
+{
+	return RoomButtons.IndexOfByPredicate([Mouse](const FBox2D& Box) { return Box.IsInside(Mouse); });
+}
+
+void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
+{
+	auto* PC = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	if (!PC) return;
+	const auto Types = Sim.RoomTypes();
+	const int32 Selected = PC->GetRoomKind();
+	const float W = FMath::Min(144.f, (Canvas->SizeX - 24.f) / Types.Num());
+	const float X = (Canvas->SizeX - W * Types.Num()) * .5f;
+	const float Y = Canvas->SizeY - 76.f;
+	const float S = FMath::Min(1.f, W / 135.f);
+	const FLinearColor Amber(1.f,.68f,.22f);
+	const FLinearColor Mint(.28f,1.f,.68f);
+	const FLinearColor Red(1.f,.29f,.22f);
+	FString Hint = TEXT("BUILD     Choose a room or press its key     |     Wheel zoom     Space pause");
+	FLinearColor HintColor = Amber;
+	if (Selected != INDEX_NONE)
+	{
+		Hint = FString::Printf(TEXT("+1 %s     Click place     R rotate     Shift repeat     RMB cancel"), Types[Selected].Unit);
+		if (PC->HasHoverCell())
+		{
+			const FIntPoint Min = PC->RoomMin();
+			FIntPoint Size = Types[Selected].Size;
+			if (PC->IsRoomRotated()) Swap(Size.X, Size.Y);
+			const TCHAR* Error = Sim.RoomError(Selected, Min, PC->IsRoomRotated());
+			HintColor = Error ? Red : Mint;
+			if (Error) Hint = FString(Error) + TEXT("     |     R rotate     RMB cancel");
+			const float Step = Sim.Grid.GetCellSize();
+			auto Corner = [&](int32 U, int32 V)
+			{
+				const FVector2f P = Sim.Grid.CellCenter(Min + FIntPoint(U,V));
+				return Project(FVector(P.X-Step*.5f, P.Y-Step*.5f, 8.f));
+			};
+			auto Line = [&](FVector A, FVector B, bool bEdge)
+			{
+				if (A.Z > 0 && B.Z > 0) DrawLine(A.X,A.Y,B.X,B.Y,HintColor,bEdge ? 3.f : 1.f);
+			};
+			for (int32 I=0; I<=Size.X; ++I) Line(Corner(I,0), Corner(I,Size.Y), I==0 || I==Size.X);
+			for (int32 I=0; I<=Size.Y; ++I) Line(Corner(0,I), Corner(Size.X,I), I==0 || I==Size.Y);
+		}
+	}
+	DrawRect(FLinearColor(.009f,.015f,.028f,.96f), X-5,Y-26,W*Types.Num()+10,96);
+	DrawLabel(Hint,X+8,Y-22,HintColor,.86f*S);
+	for (int32 I=0; I<Types.Num(); ++I)
+	{
+		const auto& Spec = Types[I];
+		const float L = X+I*W+2;
+		const bool bActive = Selected == I;
+		const FLinearColor Accent = !Sim.CanAfford(Spec.Stone,0) ? Red : bActive ? Mint : Amber;
+		RoomButtons.Emplace(FVector2D(L,Y),FVector2D(L+W-4,Y+64));
+		DrawRect(bActive ? FLinearColor(.035f,.18f,.16f) : FLinearColor(.035f,.055f,.09f),L,Y,W-4,64);
+		DrawRect(Accent,L,Y,W-4,2);
+		FIntPoint Size = Spec.Size;
+		if (bActive && PC->IsRoomRotated()) Swap(Size.X,Size.Y);
+		DrawLabel(FString::Printf(TEXT("[%c]  %s"), Spec.Key, Spec.Name),L+7,Y+6,FLinearColor::White,S);
+		DrawLabel(FString::Printf(TEXT("%dx%d   %d stone"),Size.X,Size.Y,Spec.Stone),L+7,Y+26,Accent,.85f*S);
+		DrawLabel(FString::Printf(TEXT("+1 %s"),Spec.Unit),L+7,Y+44,FLinearColor(.69f,.8f,1.f),.78f*S);
 	}
 }
 

@@ -46,18 +46,18 @@ public:
 
 	/** Distance the camera starts at, clamped to the min and max above. */
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (Units = "cm"))
-	float StartDistance = 3400.f;
+	float StartDistance = 6200.f;
 
 	/** Horizontal field of view in degrees. */
 	UPROPERTY(EditAnywhere, Category = "Camera", meta = (ClampMin = "20", ClampMax = "90", Units = "deg"))
 	float CameraFOV = 40.f;
 
-	/** Degrees. The yaw puts +Y (the dungeon's far end) at the top of the screen. */
+	/** World-space pitch and heading. Look slightly across the +Y processional axis. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float CameraPitch = -52.f;
+	float CameraPitch = -45.f;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float CameraYaw = 90.f;
+	float CameraYaw = 75.f;
 
 private:
 	void UpdateCameraTransform();
@@ -68,6 +68,6 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<UCameraComponent> Camera;
 
-	float Distance = 3400.f;
+	float Distance = 6200.f;
 	FBox2D Bounds = FBox2D(FVector2D(-1.0e9, -1.0e9), FVector2D(1.0e9, 1.0e9));
 };

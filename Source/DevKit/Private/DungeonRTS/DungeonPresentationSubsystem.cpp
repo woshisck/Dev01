@@ -190,6 +190,8 @@ void UDungeonPresentationSubsystem::ClearVisuals()
 		VisualRoot->Destroy();
 	}
 	VisualRoot = nullptr;
+	RenderedRooms = 0;
+	RoomMeshes.Reset();
 
 	ChunkComponents.Reset();
 	ProjectileComponent = nullptr;
@@ -796,6 +798,101 @@ void UDungeonPresentationSubsystem::UpdateProjectiles()
 	}
 }
 
+void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
+{
+	if (!VisualRoot) return;
+	const FLinearColor Colors[] = {
+		{.055f,.054f,.092f}, {.23f,.24f,.32f}, {.31f,.32f,.4f}, {.82f,.48f,.12f},
+		{.38f,.045f,.085f}, {.07f,.28f,.29f}, {.34f,.16f,.07f}, {.68f,.59f,.45f},
+		{.1f,.17f,.32f}
+	};
+	if (RoomMeshes.IsEmpty())
+	{
+		for (int32 I=0; I<UE_ARRAY_COUNT(Colors); ++I)
+		{
+			const FName Key(*FString::Printf(TEXT("CastlePart%d"), I));
+			RoomMeshes.Add(CreateInstancedComponent(Key, CubeMesh, GetMaterial(Key,Colors[I]),true));
+		}
+	}
+	for (auto& Mesh : RoomMeshes) Mesh->ClearInstances();
+	const float Step = Sim.Grid.GetCellSize();
+	for (const FDungeonRoom& Room : Sim.Layout.Rooms)
+	{
+		const FVector2f Base = Sim.Grid.CellCenter(Room.Min);
+		const FVector Origin(Base.X-Step*.5f, Base.Y-Step*.5f, 0);
+		auto Block = [&](int32 Color, float X, float Y, float Z, float W, float D, float H)
+		{
+			const FVector Center = Origin + FVector(X,Y,Z + H*.5f)*Step;
+			RoomMeshes[Color]->AddInstance(FTransform(FQuat::Identity,Center,FVector(W,D,H)*(Step/100.f)),true);
+		};
+		const float W = Room.Size.X, D = Room.Size.Y;
+		Block(0,W/2,D/2,-1.5f,W,D,1.42f);
+		for (int32 Y=0; Y<Room.Size.Y; ++Y)
+		{
+			for (int32 X=0; X<Room.Size.X; ++X)
+			{
+				Block(1+(X+Y)%2,X+.5f,Y+.5f,-.09f,.986f,.986f,.09f);
+				const FIntPoint P = Room.Min + FIntPoint(X,Y);
+				for (FIntPoint Dir : {FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,0),FIntPoint(-1,0)})
+				{
+					const auto* Other = Sim.Grid.FindCell(P+Dir);
+					if (Other && Other->GetTerrain()==EDungeonTerrainType::StoneFloor) continue;
+					if (Sim.Grid.ToIndex(P)==Sim.Layout.EntranceCell && Dir.Y==-1) continue;
+					const float U=X+.5f+.47f*Dir.X, V=Y+.5f+.47f*Dir.Y;
+					const float A=Dir.X ? .1f : 1.f, B=Dir.Y ? .1f : 1.f;
+					Block(0,U,V,-.12f,A,B,.46f);
+					Block(2,U,V,.34f,A+.02f,B+.02f,.08f);
+					Block(1,U,V,.42f,A*.68f,B*.68f,.17f);
+				}
+			}
+		}
+		// Rugs and low furnishings keep the entire playable footprint passable.
+		const int32 Rugs[] = {5,6,5,8,4};
+		const int32 Rug = Room.Kind==INDEX_NONE ? 4 : Rugs[Room.Kind];
+		Block(3,W/2,D/2,0,W-.62f,D-.62f,.008f);
+		Block(Rug,W/2,D/2,.008f,W-.72f,D-.72f,.009f);
+		switch (Room.Kind)
+		{
+		case INDEX_NONE:
+			Block(3,2.5f,3.84f,0,.88f,.15f,1.18f);
+			Block(4,2.5f,3.74f,0,.64f,.08f,1.04f);
+			break;
+		case 0:
+			for (float X : {.23f,W-.23f}) Block(3,X,D/2,.01f,.04f,D-.3f,.018f);
+			break;
+		case 1:
+			for (int32 I=0; I<4; ++I)
+			{
+				Block(6,.56f+.55f*I,D-.4f,.02f,.47f,.42f,.22f);
+				Block(3,.56f+.55f*I,D-.4f,.24f,.43f,.4f,.08f);
+			}
+			break;
+		case 2:
+			Block(6,W/2,D-.32f,.02f,W-.5f,.42f,.36f);
+			Block(7,W/2,D-.32f,.38f,W-.46f,.45f,.05f);
+			for (float X : {.65f,W-.65f}) Block(0,X,D-.32f,.43f,.32f,.32f,.15f);
+			break;
+		case 3:
+			for (float X : {.48f,W-.48f})
+			{
+				Block(6,X,D-.94f,.02f,.66f,1.48f,.18f);
+				Block(8,X,D-1.09f,.2f,.63f,1.15f,.09f);
+				Block(7,X,D-.36f,.2f,.56f,.29f,.12f);
+			}
+			break;
+		case 4:
+			Block(6,W/2,D-.26f,0,2.7f,.24f,.38f);
+			for (int32 I=0; I<6; ++I)
+			{
+				Block(7,.84f+.46f*I,D-.26f,.38f,.07f,.07f,.68f);
+				Block(3,.84f+.46f*I,D-.26f,.56f,.3f,.12f,.06f);
+			}
+			break;
+		}
+	}
+	RenderedRooms = Sim.Layout.Rooms.Num();
+}
+
 void UDungeonPresentationSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -808,6 +905,7 @@ void UDungeonPresentationSubsystem::Tick(float DeltaTime)
 		return;
 	}
 
+	if (RenderedRooms != Sim->Layout.Rooms.Num()) UpdateRooms(*Sim);
 	TArray<int32> Dirty;
 	Sim->Grid.ConsumeDirtyVisualChunks(Dirty);
 	for (const int32 ChunkIndex : Dirty)

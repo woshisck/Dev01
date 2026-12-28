@@ -15,6 +15,7 @@ ADungeonCameraPawn::ADungeonCameraPawn()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Root);
+	Camera->SetUsingAbsoluteRotation(true);
 	Camera->bUsePawnControlRotation = false;
 	Camera->FieldOfView = CameraFOV;
 
@@ -26,8 +27,8 @@ ADungeonCameraPawn::ADungeonCameraPawn()
 void ADungeonCameraPawn::UpdateCameraTransform()
 {
 	const FRotator Rotation(CameraPitch, CameraYaw, 0.f);
-	Camera->SetRelativeRotation(Rotation);
-	Camera->SetRelativeLocation(-Rotation.Vector() * Distance);
+	Camera->SetWorldRotation(Rotation);
+	Camera->SetRelativeLocation(Root->GetComponentQuat().UnrotateVector(-Rotation.Vector() * Distance));
 }
 
 void ADungeonCameraPawn::ApplyPan(const FVector2D& Direction, float DeltaSeconds)

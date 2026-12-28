@@ -51,6 +51,9 @@ public:
 	const TArray<FUnitHandle>& GetSelection() const { return Selection; }
 	EDungeonInteractMode GetMode() const { return Mode; }
 	FString GetModeLabel() const;
+	int32 GetRoomKind() const { return RoomKind; }
+	bool IsRoomRotated() const { return bRoomRotated; }
+	FIntPoint RoomMin() const;
 	bool IsDebugOverlayEnabled() const { return bDebugOverlay; }
 
 	/** Screen-space rectangle of an in-progress box selection. */
@@ -90,6 +93,9 @@ public:
 	void DungeonAddResources(int32 Stone, int32 Gold);
 
 private:
+	int32 RoomKind = INDEX_NONE;
+	bool bRoomRotated = false;
+	void SelectRoom(int32 Kind);
 	UDungeonSimulationSubsystem* GetSimSubsystem() const;
 	UDungeonGridSubsystem* GetGridSubsystem() const;
 	UDungeonPresentationSubsystem* GetPresentation() const;

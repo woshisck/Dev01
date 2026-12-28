@@ -127,6 +127,41 @@ struct FDungeonEventTally
 	}
 };
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonRoomTest,
+	"DevKit.Dungeon.Castle.RuntimeRooms",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonRoomTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())) return false;
+	TestEqual(TEXT("One guard"), Sim.Units.GetActiveCount(), 1);
+	const int32 Stone = Sim.GetStone();
+	TestFalse(TEXT("Corner contact"), Sim.BuildRoom(1,{18,18},false));
+	TestFalse(TEXT("Overlap"), Sim.BuildRoom(1,{14,14},false));
+	TestFalse(TEXT("Bounds"), Sim.BuildRoom(0,{-1,0},false));
+	TestEqual(TEXT("Rejected builds free"), Sim.GetStone(), Stone);
+	const FIntPoint Origins[] = {{14,10},{18,14},{10,14},{14,18},{18,10}};
+	for (int32 I=0; I<5; ++I)
+	{
+		if (!TestTrue(TEXT("Attached room"), Sim.BuildRoom(I,Origins[I],I==2))) return false;
+		const auto& Room = Sim.Layout.Rooms.Last();
+		TestTrue(TEXT("Spawn walkable"), World.Grid.IsWalkable(Room.Spawn));
+		TestEqual(TEXT("Spawn cell"), Sim.Units.Movement[I+1].CurrentCell, World.Grid.ToIndex(Room.Spawn));
+		TestEqual(TEXT("Minion type"), Sim.Units.Brain[I+1].DefIndex, Sim.FindDefinitionIndex(Sim.RoomTypes()[I].Unit));
+		TestFalse(TEXT("No duplicate placement"), Sim.BuildRoom(I,Origins[I],I==2));
+	}
+	TestTrue(TEXT("Kitchen rotated"), Sim.Layout.Rooms[3].Size == FIntPoint(4,3));
+	TestEqual(TEXT("Entrance extended"), Sim.Layout.EntranceCell, World.Grid.ToIndex(15,10));
+	TestEqual(TEXT("One spawn per module"), Sim.Units.GetActiveCount(), 6);
+	TestEqual(TEXT("Stone spent once"), Sim.GetStone(), Stone-32);
+	Sim.TrySpend(Sim.GetStone(),0);
+	TestFalse(TEXT("Out of stone"), Sim.BuildRoom(1,{11,10},false));
+	TestEqual(TEXT("No free minions"), Sim.Units.GetActiveCount(), 6);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonGridIndexTest,
 	"DevKit.Dungeon.Grid.IndexConversionAndBounds",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

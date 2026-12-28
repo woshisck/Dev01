@@ -62,7 +62,8 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 			CastleFloors.Add(It->GetStaticMeshComponent()->Bounds.GetBox());
 		}
 	}
-	if (!CastleFloors.IsEmpty())
+	const bool bBuilder = World->GetMapName().EndsWith(TEXT("RTS_Castle"));
+	if (bBuilder || !CastleFloors.IsEmpty())
 	{
 		// The castle's floor boundaries and encounter anchors use two-metre spacing.
 		SimSettings.CellSize = 200.f;
@@ -73,7 +74,18 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 
 	Simulation = MakeUnique<FDungeonSimulation>(GridSubsystem->GetGrid());
 	Simulation->Initialize(SimSettings, Definitions->GetUnitDefinitions());
-	FDungeonGenerator::GenerateStarterDungeon(*Simulation, CastleFloors);
+	if (bBuilder)
+	{
+		if (!Simulation->StartCastle())
+		{
+			Simulation.Reset();
+			return false;
+		}
+	}
+	else
+	{
+		FDungeonGenerator::GenerateStarterDungeon(*Simulation, CastleFloors);
+	}
 
 	TimeScale = 1.f;
 	UE_LOG(DevKitDungeon, Log, TEXT("Dungeon simulation started: %dx%d grid, %d units, %d structures"),

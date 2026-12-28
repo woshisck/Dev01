@@ -68,8 +68,8 @@ void Incubator()
         auto* Rib=Group({112*FMath::Cos(A),112*FMath::Sin(A),0},Cage);
         Rib->SetRelativeRotation(FRotator(0,i*30,0));
         Part(Rib,Gold,{0,0,30},{22,21,24},Drum);
-        const bool Door=i==2 || i==3 || i==4;
-        if (!Door)
+        const bool bDoorOpening=i==2 || i==3 || i==4;
+        if (!bDoorOpening)
         {
             Part(Rib,Zinc,{0,0,114},{9,9,161},Drum);
             Part(Rib,Gold,{0,0,181},{17,17,15},Drum);
