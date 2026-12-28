@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DX12 通用 MI 参数索引合批开发参考</title>
+<style>
+:root{color-scheme:dark;--bg:#101517;--panel:#182023;--line:#344247;--text:#e5ecea;--muted:#a7b5b5;--accent:#8fd0ba;--warm:#dfba82}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 "Segoe UI","Microsoft YaHei",sans-serif}main{max-width:1140px;margin:auto;padding:48px 26px 70px}.eyebrow{color:var(--accent);font-size:13px;letter-spacing:.12em}h1{font-size:clamp(28px,4vw,46px);line-height:1.25;margin:12px 0 20px}h2{font-size:25px;margin:44px 0 15px}h3{font-size:18px;margin:0 0 10px}p{max-width:920px}.muted,small{color:var(--muted)}.lead{font-size:20px;color:#cbdad5}.note{border-left:3px solid var(--warm);padding:8px 18px;color:#dfd1bc}.flow{display:flex;gap:10px;align-items:stretch;margin:26px 0;flex-wrap:wrap}.step{flex:1 1 175px;background:var(--panel);padding:20px;border-top:2px solid var(--line)}.step b{display:block;color:var(--accent);margin-bottom:8px}.step span{display:block;font-size:14px;color:var(--muted)}.arrow{align-self:center;color:var(--accent);font-size:22px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.box{background:var(--panel);border:1px solid var(--line);padding:22px}.badge{display:inline-block;padding:3px 10px;border:1px solid var(--line);font-size:12px;color:var(--accent);margin:0 8px 8px 0}.label{font-size:13px;color:var(--muted)}.num{font-size:29px;color:var(--accent);font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse}th,td{padding:14px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}th{color:var(--accent);font-weight:500}button,select{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:9px 13px;border-radius:4px}button{cursor:pointer}button:hover{border-color:var(--accent)}button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}.row{display:grid;grid-template-columns:120px 1fr 1fr;gap:18px;align-items:center;padding:15px 0;border-bottom:1px solid var(--line)}code{font-size:.9em;color:#bfe2d3;overflow-wrap:anywhere}.sample{height:80px;background:repeating-linear-gradient(20deg,#705b43 0 12px,#584431 12px 24px);margin:12px 0;transition:filter .2s}.sample[data-style=iron]{background:linear-gradient(125deg,#414b4e,#232b2d 45%,#657172)}.sample[data-style=stone]{background:repeating-linear-gradient(110deg,#636c67 0 17px,#434c46 17px 21px,#788079 21px 44px)}.footer{border-top:1px solid var(--line);margin-top:42px;padding-top:22px;color:var(--muted);font-size:14px}a{color:var(--accent)}@media(max-width:720px){main{padding:28px 18px}.grid{grid-template-columns:1fr}.arrow{display:none}.row{grid-template-columns:1fr;gap:6px}th,td{padding:10px 6px;font-size:14px}.flow .step{flex-basis:100%}}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">YOG · DX12 · 普通 MESH · 2026-10-16</div>
+<h1>保留普通材质和 MI，<br>让引擎按索引读取参数。</h1>
+<p class="lead">继续用材质图和标准参数输入编写 .ush，继续给物件指定原 MI。引擎根据对象、实例与材质槽选择各自的参数缓冲区，让兼容绘制消除逐 MI 参数绑定差异。</p>
+<p class="note">下方色块是制作示意。源码引擎的普通 MI / USH、原位 MID 与 TC 已完成真实 DX12 BasePass 验证：普通场景 17 → 4，MID 热改后 18 → 4，TC 场景 8 → 1；A/B 画面逐像素一致。三组 RHI Validation 通过，尚未发布到 UGS。</p>
+<div class="flow" aria-label="制作和渲染流程">
+<div class="step"><b>01　源资产</b><span>模型、独立贴图、材质实例<br>保留各自尺寸和压缩格式</span></div><div class="arrow" aria-hidden="true">→</div>
+<div class="step"><b>02　引擎编译</b><span>沿用原材质参数布局<br>自动生成索引访问代码</span></div><div class="arrow" aria-hidden="true">→</div>
+<div class="step"><b>03　实例选择</b><span>PrimitiveId + 子绘制键 → MI UB<br>普通纹理参数或可选 TC</span></div><div class="arrow" aria-hidden="true">→</div>
+<div class="step"><b>04　兼容绘制</b><span>相同 Shader、状态与几何合批<br>不同模型另行优化几何</span></div>
+</div>
+<h2>改外观，不复制整套实例参数</h2>
+<p>下面三个 MI 沿用同一原母材，保留不同贴图和粗糙度。每个对象用 MaterialId 选择自己的参数。其他普通母材也通过同一机制在各自兼容组内工作，不需要统一成专用母材。</p>
+<div class="controls" role="group" aria-label="外观记录示意"><button type="button" data-record="wood" aria-pressed="true">木材</button><button type="button" data-record="iron" aria-pressed="false">铁件</button><button type="button" data-record="stone" aria-pressed="false">石材</button></div>
+<div class="grid" aria-live="polite">
+<div class="box"><div class="label">美术源外观</div><h3 id="source-name">MI_Prop_Wood</h3><div id="sample" class="sample" data-style="wood" aria-hidden="true"></div><small>示意色块，非游戏最终效果</small></div>
+<div class="box"><div class="label">原 MI 参数中的差异</div><div class="row"><span>MaterialId</span><code id="material-id">101</code><span>映射到当前 MI</span></div><div class="row"><span>贴图尺寸</span><code id="texture-size">512 × 512</code><span>保持源规格</span></div><div class="row"><span>粗糙度</span><code id="roughness">0.65</code><span>读取原参数缓冲区</span></div></div>
+<div class="box"><div class="label">沿用原母材</div><h3>M_Prop</h3><p><code>MaterialId</code><br>↓<br><code>Material / MaterialVS UB</code><br>↓<br>原常量、纹理与采样器</p><small>参数布局由编译器处理。Shader、Static Switch 与渲染状态不同仍然拆组。</small></div>
+</div>
+<h2>合批分成两条路径</h2>
+<div class="grid">
+<div class="box"><span class="badge">重复模型</span><h3>实例化</h3><p>相同 Mesh、LOD、Section 的不同外观，共享材质绑定，每实例选择自己的记录。</p><small>首轮闭环与测量对象</small></div>
+<div class="box"><span class="badge">不同模型</span><h3>区域代理</h3><p>按房间、遮挡和加载边界合并几何。避免整关卡合成一个大常驻 Mesh。</p><small>需要单独衡量剔除与 LOD 成本</small></div>
+<div class="box"><span class="badge">支持范围</span><h3>Opaque LocalVF BasePass</h3><p>本轮验证普通 MI、标准 USH、MID 热改与 TC。其他 Pass、透明、Masked、骨骼和其他 VF 保留原绑定；多 Section/LOD、WPO/PDO 尚未验收。</p><small>手写独立 cbuffer 或资源绑定需适配访问接口</small></div>
+</div>
+<h2>编号与内存的职责</h2>
+<table><thead><tr><th>数据</th><th>负责什么</th><th>使用规则</th></tr></thead><tbody>
+<tr><td>软引用目录</td><td>记录资产身份、来源与分组</td><td>不把所有贴图永久加载</td></tr>
+<tr><td>当前工作集</td><td>按区域预加载和释放资源</td><td>控制生命周期与预算</td></tr>
+<tr><td>TextureCollection</td><td>让 Shader 用 LocalSlot 取得独立纹理</td><td>slot 0 是备用；删除留停用槽</td></tr>
+<tr><td>原 MI 参数缓冲区</td><td>保留编译器布局与参数缓存</td><td>本轮保留各 MI 的 UB；内容去重另做内存优化</td></tr>
+<tr><td>运行时索引映射</td><td>连接持久 PrimitiveId 与子绘制键</td><td>不等同于资产材质槽；跨 LOD 键冲突回退</td></tr>
+</tbody></table>
+<p class="muted">TC 的索引表很小，显存主要仍由纹理实际驻留的 mip 决定。TC 不会根据 GPU 当帧选中的 slot 自动卸载其他成员。</p>
+<h2>开发顺序与验收</h2>
+<table><thead><tr><th>阶段</th><th>交付</th><th>验收</th></tr></thead><tbody>
+<tr><td>M0</td><td>固定游戏视角基线</td><td>Draw Call、CPU/GPU 毫秒、显存、各 Pass</td></tr>
+<tr><td>M1</td><td>TC 安全基础、稳定计划与报告</td><td>编译、Shader 检查、编号与去重测试</td></tr>
+<tr><td>M2</td><td>通用 MI 参数绑定与索引访问</td><td>原材质和 MI 无需转换；不同参数同 Draw 正确</td></tr>
+<tr><td>M3</td><td>功能、VertexFactory 与 Pass 扩展</td><td>MID 热改、TC、多 Section、缓存失效与回退</td></tr>
+<tr><td>M4</td><td>不同模型区域代理</td><td>剔除、LOD、阴影与 GPU 总时间</td></tr>
+<tr><td>M5</td><td>美术制作面板和打包验收</td><td>增量重建、预览、应用、回退与代表设备</td></tr>
+</tbody></table>
+<p>实测范围为 Opaque、非 Nanite 的普通 LocalVF StaticMesh BasePass，保留原材质图和 MI。当前开关 <code>r.Material.IndexedUniformBuffers 1</code> 默认关闭。其他 Pass 与类型分别接入；全场景依赖、逐帧扫描和同步仍需优化。生产验收继续以 RenderThread、GPU 毫秒与显存判断整体收益。</p>
+<div class="footer">完整技术合同与执行细节：<a href="UE58_DX12_TC_IndexedMaterial_ExecutionPlan.md">DX12 通用 MI 参数索引合批开发方案</a>。本页不执行资产修改、生成或发布。</div>
+</main><script>
+const records={wood:{name:'MI_Prop_Wood',id:101,size:'512 × 512',roughness:'0.65'},iron:{name:'MI_Prop_Iron',id:102,size:'1024 × 1024',roughness:'0.30'},stone:{name:'MI_Prop_Stone',id:103,size:'2048 × 2048',roughness:'0.82'}};
+document.querySelectorAll('[data-record]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.record,record=records[key];document.querySelectorAll('[data-record]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));document.getElementById('source-name').textContent=record.name;document.getElementById('material-id').textContent=record.id;document.getElementById('texture-size').textContent=record.size;document.getElementById('roughness').textContent=record.roughness;document.getElementById('sample').dataset.style=key;}));
+</script></body></html>
