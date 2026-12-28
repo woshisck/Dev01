@@ -62,6 +62,7 @@ struct FRun
         if(Beat==EBeat::Pack)return T==EBag::Castle;
         if(Beat==EBeat::LayTrap || Beat<EBeat::Pack || Beat==EBeat::Crossing || Held() || Modal())return false;
         if(Live && !Testing)return (Planning() && T==EBag::Castle && !Panel()) || (Trading() && Building && T==EBag::Inn);
+        if(Chapter())return T==EBag::Castle || (T==EBag::Inn && (HasPantry || HasChest));
         return T==EBag::Castle || (T==EBag::Inn && HasPantry) || (T==EBag::Chest && HasChest);
     }
     void SetBeat(EBeat Step)
@@ -81,7 +82,12 @@ struct FRun
         if(Sheet!=EPage::None){CloseSheet();return;}
         if(WantReset){WantReset=false;return;}
         if(Menu){Menu=false;return;}
-        if(Shop){Shop=false;Bag=EBag::Shut;return;}
+        if(Shop)
+        {
+            Shop=false;Bag=EBag::Shut;
+            if(ClosingShop){ClosingShop=false;Travel();}
+            return;
+        }
         if(Fitting){Equip(-1);return;}
         if(Live && (Panel() || Workshop())){CloseDesk();return;}
         Focus=Profile=-1;
@@ -158,6 +164,11 @@ struct FRun
     {
         if(!Seal() || (Live && !CanTransfer()))return;
         if(Chapter() && (Modal() || OnStairs() || Building || Backstage || Data.Summoned))return;
+        if(Chapter() && Beat==EBeat::Free && ServedSinceTrade)
+        {
+            OpenTrade();ClosingShop=Shop;
+            return;
+        }
         Farewell=0.;ShowPath=false;RibbonStart=0;
         if(Testing)ToggleBox();
         Destination=Endless?(Inn()?EBeat::Castle:EBeat::Free):Inn()?EBeat::Return:EBeat::Sit;
@@ -216,7 +227,7 @@ struct FRun
     }
     void Collect(int I)
     {
-        if(Chapter()){StartBatch(I);return;}
+        if(Chapter()){MakeNow(I);return;}
         if(!Available(I) || !Near(I) || PickTime>0 || Modal())return;
         const EItem Item=Product(I);
         Way.Reset();PickTime=.23;Facing=FMath::RadiansToDegrees(FMath::Atan2(Tavern().Stations[I].Y-Position.Y,Tavern().Stations[I].X-Position.X));
@@ -268,13 +279,13 @@ struct FRun
     void OpenTrade()
     {
         if(Trading()){AskFor(EPlace::Dealer);return;}
-        if(Beat!=EBeat::Free || Building || Backstage || OnStairs() || Modal())return;
+        if(!DealerHere() || Building || Backstage || OnStairs() || Modal())return;
         RibbonStart=0;
-        Way.Reset();Focus=Profile=-1;Shop=true;Bag=EBag::Chest;
+        Way.Reset();Focus=Profile=-1;Shop=true;ServedSinceTrade=false;Bag=Chapter()?EBag::Inn:EBag::Chest;
     }
     void Sell(EItem Item)
     {
-        if(!Shop || !Have(Item) || Good(Item).Tab!=EBag::Chest || Good(Item).Price<=0 || Beat!=EBeat::Free)return;
+        if(!Shop || !Have(Item) || Good(Item).Tab!=EBag::Chest || Good(Item).Price<=0 || !DealerHere())return;
         --Data.Qty(Item);Data.Gold+=Good(Item).Price;Bell=1;
         Note(FString::Printf(TEXT("已售出%s    +%d 金币"),Good(Item).Name,Good(Item).Price),1.7);
     }

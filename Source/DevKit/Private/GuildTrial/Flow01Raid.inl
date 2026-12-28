@@ -283,8 +283,8 @@
     {
         Data.Gold+=Result.Coin;Data.Souls+=Result.Souls;Data.Threat+=Result.Threat;
         if(Second){++Data.Qty(EItem::Mail);++Data.Qty(EItem::Staff);HasStaff=false;}
-        else {++Data.Qty(EItem::Sword);if(Chapter())++Data.Qty(EItem::SealedPotion);}
-        HasChest=true;Bag=EBag::Chest;Bell=1;
+        else {++Data.Qty(EItem::Sword);if(Chapter())++Data.Qty(EItem::WeakPotion);}
+        HasChest=true;Bag=Chapter()?EBag::Inn:EBag::Chest;Bell=1;
         for(auto& H:Heroes)H.Gone=true;
     }
     void Dismiss()
@@ -382,7 +382,11 @@
             }
             else H.At=Cell(Gate)+V2(Vault::Enabled()?Lane(I)*.73*Side/Vault::PitchX:Lane(I),-161.*(1.-T));
         }
-        if(T>=1.)SetBeat(Inn()?EBeat::Ale:Second?EBeat::Build:EBeat::Pause);
+        if(T>=1.)
+        {
+            if(Inn() && Chapter())FirstService();
+            else SetBeat(Inn()?EBeat::Ale:Second?EBeat::Build:EBeat::Pause);
+        }
     }
     void TickStep(double Dt)
     {
@@ -390,7 +394,6 @@
         for(auto& Remaining:AnswerLeft)Remaining=FMath::Max(0.,Remaining-Dt);
         Farewell=FMath::Max(0.,Farewell-Dt);
         Glow=FMath::Max(0.,Glow-Dt);NoticeTime-=Dt;PickTime-=Dt;
-        AdvanceKitchen(Dt);
         if(OnStairs())WalkPassage(Dt);
         else if(Inn() && !Building && Way.Num()>0)
         {
@@ -444,7 +447,13 @@
         case EBeat::Crossing:if(Age>=2.8)Arrive();break;
         case EBeat::Thank:if(Age>=3.4)SetBeat(EBeat::Memory);break;
         case EBeat::PotionLine:if(Age>=3.8)SetBeat(EBeat::MageLine);break;
-        case EBeat::MageLine:if(Age>=2.85)SetBeat(EBeat::ToCastle);break;
+        case EBeat::MageLine:
+            if(Age>=2.85)
+            {
+                SetBeat(EBeat::ToCastle);
+                if(Chapter())OpenTrade();
+            }
+            break;
         case EBeat::Drink:if(Age>=2.35)SetBeat(EBeat::March);break;
         default:break;
         }

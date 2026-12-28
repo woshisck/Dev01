@@ -45,7 +45,7 @@
     double ViewY()const{return S.Backstage?231.:147.;}
     bool CameraDownstairs=false,Overview=false;
     double KitchenCut=-10.;
-    bool SlidingKitchen()const{return S.Chapter() && InHall() && RealTime-KitchenCut<.32;}
+    bool SlidingKitchen()const{return S.Chapter() && InHall() && RealTime-KitchenCut<.65;}
     FVector LastAim=FVector::ZeroVector,PassageStart=FVector::ZeroVector;
     double PriorWidth=0.,PassageWidth=0.,PriorYaw=0.,EntryYaw=0.,PriorTilt=49.1,EntryTilt=49.1;
     void WholeInn()
@@ -60,6 +60,57 @@
 #if WITH_EDITOR
     #include "GuildTrial/NRBakeryView.inl"
 #endif
+    // One critically damped lens per continuous space. An interrupted move
+    // starts at the visible pose with its current velocity, including FOV.
+    struct FViewPose
+    {
+        FVector Focus=FVector::ZeroVector;
+        double Width=0.,Pitch=0.,Azimuth=0.,Fov=0.;
+    };
+    FViewPose View,Velocity,SwitchOrigin;
+    int ViewKey=INDEX_NONE;
+    double ViewTime=0.;
+    static double LensScale(double Fov){return 2.*FMath::Tan(FMath::DegreesToRadians(.5*Fov));}
+    void FrameView(int Key,FVector Point,double Width,double Pitch,double Azimuth,double Fov=29.)
+    {
+        const double Dt=FMath::Clamp(RealTime-ViewTime,0.,.065);
+        ViewTime=RealTime;
+        if(ViewKey!=Key)
+        {
+            ViewKey=Key;View={Point,Width,Pitch,Azimuth,Fov};Velocity={};
+        }
+        else
+        {
+            // B crosses a full room in one command. Ease the destination
+            // before damping it, preserving existing velocity on reversal.
+            if(Key==1 && SlidingKitchen())
+            {
+                const double T=FMath::SmoothStep(0.,.46,RealTime-KitchenCut);
+                Point=FMath::Lerp(SwitchOrigin.Focus,Point,T);
+                Width=FMath::Lerp(SwitchOrigin.Width,Width,T);
+                Pitch=FMath::Lerp(SwitchOrigin.Pitch,Pitch,T);
+                Fov=FMath::Lerp(SwitchOrigin.Fov,Fov,T);
+            }
+            const double Rate=Panning?37.:26.;
+            const double Decay=FMath::Exp(-Rate*Dt);
+            auto Ease=[&](auto& Current,auto& Speed,auto Target)
+            {
+                const auto Error=Current-Target;
+                const auto Travel=(Speed+Error*Rate)*Dt;
+                Current=Target+(Error+Travel)*Decay;
+                Speed=(Speed-Travel*Rate)*Decay;
+            };
+            Ease(View.Focus,Velocity.Focus,Point);
+            Ease(View.Width,Velocity.Width,Width);
+            Ease(View.Pitch,Velocity.Pitch,Pitch);
+            Ease(View.Azimuth,Velocity.Azimuth,View.Azimuth+FMath::UnwindDegrees(Azimuth-View.Azimuth));
+            Ease(View.Fov,Velocity.Fov,Fov);
+        }
+        Lens->SetFieldOfView(float(View.Fov));
+        Boom->SetWorldRotation(FRotator(View.Pitch,View.Azimuth,0.));
+        Boom->TargetArmLength=View.Width/LensScale(View.Fov);
+        Boom->TargetOffset=View.Focus-Pawn->GetActorLocation();
+    }
     void AimThroughStairs(double Ratio,double Base)
     {
         const auto Focus=Pan+S.RoomOrigin()+V2(MidX(),0)+V2(0,ViewY()).GetRotated(Yaw);
@@ -76,9 +127,21 @@
             Aim=FVector(S.RoomOrigin()+Centre,S.FloorHeight()+(Detail?148.:108.));
             Tilt=Detail?44.6:43.2;Heading=0.;
         }
-        if(S.OnStairs() || SlidingKitchen())
+        double Fov=S.Backstage && !Overview?29.7:36.87;
+        if(S.Chapter() && !S.Fitting && !Overview)
         {
-            const double U=S.OnStairs()?S.Progress():FMath::Clamp((RealTime-KitchenCut)/.32,0.,1.);
+            // The logical floor has hysteresis. Derive the lens instead from the
+            // same world Y on either side so crossing a threshold has no step.
+            const double T=FMath::SmoothStep(470.,1440.,double(Focus.Y));
+            Aim.Z=98.+CellarZ*T;
+            Tilt=FMath::Lerp(49.1,43.5,T);
+            Fov=FMath::Lerp(36.87,29.7,T);
+            const double Angle=FMath::DegreesToRadians(Yaw);
+            Width=FMath::Lerp(FloorSpan(Angle,false),FloorSpan(Angle,true),T)*Zoom;
+        }
+        if(S.OnStairs())
+        {
+            const double U=S.Progress();
             const double T=U*U*(3.-2.*U);
             Aim=FMath::Lerp(PassageStart,Aim,T);
             Tilt=FMath::Lerp(EntryTilt,Tilt,T);
@@ -87,9 +150,7 @@
         }
         LastAim=Aim;PriorWidth=Width;PriorYaw=Heading;
         PriorTilt=Tilt;
-        Boom->SetWorldRotation(FRotator(-Tilt,Heading-45.,0));
-        Boom->TargetArmLength=Width*Ratio/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
-        Boom->TargetOffset=Set.WorldPos(V2(Aim),Aim.Z)-Pawn->GetActorLocation();
+        FrameView(1,Set.WorldPos(V2(Aim),Aim.Z),Width*Ratio,-Tilt,Heading-45.,Fov);
 #if WITH_EDITOR
         BakeryStudyCamera(Ratio);
 #endif
@@ -103,8 +164,10 @@
         CameraDownstairs=S.Backstage;PassageStart=LastAim;PassageWidth=PriorWidth;EntryYaw=PriorYaw;EntryTilt=PriorTilt;Overview=false;
         if(S.Chapter())
         {
-            KitchenCut=InHall() && PriorWidth>0.?RealTime:-10.;
-            ResetCam();
+            SwitchOrigin=View;
+            KitchenCut=InHall() && ViewKey==1?RealTime:-10.;
+            FollowDesk=false;
+            Pan=V2::ZeroVector;
             return;
         }
         if(CameraDownstairs)
@@ -182,6 +245,43 @@
             Pan.Y=FMath::Clamp(Pan.Y,-585.,585.);
         }
     }
+    V2 GrabPoint=V2::ZeroVector,RoomPan=V2::ZeroVector;
+    bool Panning=false;
+    bool CanPan()const
+    {
+        return !WatchingNest && !Set.GelPlay.Active() && !Lesson && !S.Fitting && !S.OnStairs() &&
+            (!S.Modal() || S.Beat==EBeat::Audience) && !S.Menu && !S.WantReset &&
+            S.Beat!=EBeat::Book && S.Beat!=EBeat::Crossing &&
+            Drag==EItem::None && DragMeal<0 && DragKit<0 && !Pad.IsSet();
+    }
+    bool BeginPan(V2 Cursor)
+    {
+        if(!CanPan())return false;
+        GrabPoint=Mouse=Cursor;
+        Panning=true;
+        return true;
+    }
+    void MovePan(V2 Cursor)
+    {
+        if(!Panning || !CanPan()){GrabPoint=Cursor;return;}
+        // Both rays use this frame's lens and a common horizontal plane.
+        // Only mouse displacement is integrated, never camera catch-up.
+        const double Z=InHall()?98.-S.FloorHeight():13.;
+        const V2 FromPoint=Plane(GrabPoint,Z),ToPoint=Plane(Cursor,Z);
+        GrabPoint=Mouse=Cursor;
+        if(FromPoint==V2(-4000,-4000) || ToPoint==V2(-4000,-4000))return;
+        V2 Travel=FromPoint-ToPoint;
+        if(S.RoomView>=0)
+        {
+            RoomPan+=Travel;
+            RoomPan.X=FMath::Clamp(RoomPan.X,-345.,345.);
+            RoomPan.Y=FMath::Clamp(RoomPan.Y,-210.,210.);
+            return;
+        }
+        Overview=FollowDesk=false;
+        if(S.Beat==EBeat::Audience)Travel=Vault::Site(FromPoint)-Vault::Site(ToPoint);
+        Pan+=Travel;KitchenPan();LimitView();
+    }
     void CamKeys(double Dt)
     {
         auto Axis=[&](FKey Key){return PC->IsInputKeyDown(Key)?1.:0.;};
@@ -197,18 +297,18 @@
     }
     void Scroll(V2 Cursor,double Delta)
     {
-        if(S.Chapter() && S.Bag!=EBag::Shut && S.LastStack()>0 &&
+        if(S.Chapter() && !S.Shop && !S.Menu && S.Bag!=EBag::Shut && S.LastStack()>0 &&
            (S.Sheet==FRun::EPage::None || S.Sheet==FRun::EPage::Cauldron) &&
            Cursor.X>=23 && Cursor.X<=694 && Cursor.Y>=776 && Cursor.Y<=900)
         {S.RibbonStart=FMath::Clamp(S.RibbonStart+(Delta>0?-1:1),0,S.LastStack());return;}
         if(S.Sheet!=FRun::EPage::None)return;
-        if(WatchingNest || Lesson || S.Menu || S.WantReset || S.Shop || S.Beat==EBeat::Book || S.Beat==EBeat::Crossing)return;
+        if(Delta==0. || WatchingNest || Lesson || S.Menu || S.WantReset || S.Shop || S.Beat==EBeat::Book || S.Beat==EBeat::Crossing)return;
         if(S.Fitting)
         {
             if(DragKit<0)FitZoom=FMath::Clamp(FitZoom*FMath::Pow(.91,Delta),S.FitDetail?.65:.795,1.19);
             return;
         }
-        if(S.RoomView>=0){RoomZoom=FMath::Clamp(RoomZoom-Delta*.06,.65,1.16);return;}
+        if(S.RoomView>=0){RoomZoom=FMath::Clamp(RoomZoom*FMath::Pow(.92,Delta),.65,1.16);return;}
         if(!InHall()){Zoom=FMath::Clamp(Zoom-Delta*.08,.57,1.47);return;}
         Overview=false;FollowDesk=false;
         const double Target=FMath::Clamp(Zoom*FMath::Pow(.87,Delta),1120./InnWidth(),6940./InnWidth());
@@ -219,12 +319,13 @@
             Pan+=(AtFloor-Pivot)*(1.-Target/Zoom);
         Zoom=Target;KitchenPan();LimitView();
     }
-    double Framing(double Angle)const
+    double FloorSpan(double Angle,bool Kitchen)const
     {
         const double X=FMath::Abs(FMath::Cos(Angle)),Y=FMath::Abs(FMath::Sin(Angle));
         // Account for the projected height of a wide floor when seen end-on.
-        const double Across=AcrossRoom();
-        return FMath::Max(InnWidth(),(Across*Y+(S.Backstage?1482.:1120.)*X)*1.33+691.);
+        const double Across=Kitchen?2000.:S.Data.Edge(0)+S.Data.Edge(1);
+        const double Width=Kitchen?2710.:FMath::Max(2796.,Across+700.);
+        return FMath::Max(Width,(Across*Y+(Kitchen?1482.:1120.)*X)*1.33+691.);
     }
 
     double FitZoom=1.;

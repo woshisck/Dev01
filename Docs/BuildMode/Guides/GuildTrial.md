@@ -1,6 +1,6 @@
 # 魔王城卧底 · 第一次守城
 
-在 Dev01 双击 [PlayGuildTrial.bat](../../../PlayGuildTrial.bat)。从魔王城开始，使用 TideLane 的 3D 俯视场景。直接在编辑器里播放 TideLane 会进入[夜鸦主线](GuildFusion.md)。退出后不保留进度，结算时可以直接从酒馆换个卖法再试。
+日常试玩使用 [Playtest Main](GameFlow01.md)。本页记录旧版 A，回放命令为 `PlaytestMain.bat -Branch FlowA -GuildQA=Story`。从魔王城开始，使用 TideLane 的 3D 俯视场景。直接在编辑器里播放 TideLane 会进入[夜鸦主线](GuildFusion.md)。退出后不保留进度，结算时可以直接从酒馆换个卖法再试。
 
 本轮依据 [GameFlow-A](https://gcnpwzkldqv6.feishu.cn/wiki/VZLNwu6BliJ811k1RUOcabdznZb) 里的[可行性版本](https://gcnpwzkldqv6.feishu.cn/wiki/InPDwPA4MivKFikJgorcT2eFn8c)。只验证同一位骑士如何把第一次守城的记忆带到酒馆，再把你卖的东西带回魔王城。
 
@@ -37,7 +37,7 @@
 
 ## 工程与验证
 
-- [Flow A 入口](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp) 由 `PlayGuildTrial.bat` 单独传入 `-GuildTrial`。会话数据只存内存。默认使用独立的 `%LOCALAPPDATA%\YogProject\GuildTrial`。默认主线和 `PlayGameFlow01.bat -Guild01Original` 各走自己的入口。启动脚本仅为这次试玩传入 `-NoDebugExecBindings`，让 F1 打开手记，避免触发引擎的线框视图。
+- [Flow A 入口](../../../Source/DevKit/Private/GuildTrial/GuildTrialSubsystem.cpp) 通过 `PlaytestMain.bat -Branch FlowA -GuildQA=Story` 回放，启动器同时传入 `-GuildTrial`。会话数据只存内存。默认使用独立的 `%LOCALAPPDATA%\YogProject\GuildTrial`。主线与 `-Branch Original01` 的玩家目录互相独立。启动脚本仅为这次试玩传入 `-NoDebugExecBindings`，让 F1 打开手记，避免触发引擎的线框视图。
 - [规则](../../../Source/DevKit/Private/GuildTrial/GuildRules.h) 持有房间、来客、交易和战斗，按 60 Hz 更新。技能和每个单位各自计时。金币、库存和交付结果只在抵达柜台并完成动作时结算。
 - [场景](../../../Source/DevKit/Private/GuildTrial/GuildStage.h) 装配[夜鸦前厅、霜门与角色](FlowArt.md)，沿原有路径取样移动。[交互](../../../Source/DevKit/Private/GuildTrial/GuildPlay.h) 沿用 Harbor 的控制、碰撞与镜头。[界面](../../../Source/DevKit/Private/GuildTrial/GuildView.inl) 共用场景坐标投影和命中区域。
 
@@ -50,7 +50,7 @@ python -B -X utf8 Scripts/GuildTrial/Check.py Story --audio
 
 | 回放 | 核对内容 |
 | --- | --- |
-| Story | 使用正常启动入口，首次守城、村民接酒、假药、苦苔酒、改建、逃跑与王座。 |
+| Story | 使用 Playtest Main 的 FlowA 回放，首次守城、村民接酒、假药、苦苔酒、改建、逃跑与王座。 |
 | Learn | 在 15 帧下等候、慢放、用空格暂停查看人物和房间、按 F1 回看、按 D 接管走位、按 Esc 取消交付、途中往返、撤销改建、翻页和重开。 |
 | Fires | 先接待法师，正常卖酒，保留原来的火房。 |
 | Honest | 不干预，卖真药，验证王座被攻破。 |

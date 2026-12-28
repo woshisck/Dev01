@@ -1,18 +1,18 @@
 # 夜鸦酒馆、霜门与角色模型
 
-[PlayGuildFusion.bat](../../../PlayGuildFusion.bat)、[PlayGameFlow01.bat](../../../PlayGameFlow01.bat)、[A](../../../PlayGuildTrial.bat)、[B](../../../PlayFlowB.bat)、[C](../../../PlayFlowC.bat) 默认都在 TideLane 上装配[同一条主线](GameFlow01.md)。验收从序章进入夜鸦前厅、下层四工坊、R03 烘焙间和霜门十二室。检查换装、交易、物资栏、记忆锚点、水晶球、临时变形及五队勇者依次进场时的骨骼姿态。角色和头像按实际出场身份选择。A 用 02B，B 用 05B，C 用 08A，代理魔王用 01C，大大魔王用 11AC。
+双击 [PlaytestMain.bat](../../../PlaytestMain.bat)，在 TideLane 上装配[主线](GameFlow01.md)。验收从序章进入夜鸦前厅、下层四工坊、R03 烘焙间和霜门十二室。检查换装、交易、物资栏、记忆锚点、水晶球、临时变形及五队勇者依次进场时的骨骼姿态。角色和头像按实际出场身份选择。A 用 02B，B 用 05B，C 用 08A，代理魔王用 01C，大大魔王用 11AC。
 
 旧流程保留作独立回归，使用对应回放参数，避免改动原有存档。下表记录各自的历史检查范围。
 
 | 入口 | 实机内容 | 主要检查点 |
 | --- | --- | --- |
-| [Flow A](GuildTrial.md) · [PlayGuildTrial.bat](../../../PlayGuildTrial.bat) | 夜鸦前厅、吧台、圆桌和炉火，按原来的 4 × 3 路线装配霜门 | 同一名勇者进店、带货回城。查改建、史莱姆、烟雾、火焰和重试 |
-| [Flow B](FlowB.md) · [PlayFlowB.bat](../../../PlayFlowB.bat) | 见习酒馆和操作工位，短路径城堡与分岔桥 | 来客点单、落座和夜袭。查订单气泡、宝箱、伏击和修复 |
-| [Flow C](FlowC.md) · [PlayFlowC.bat](../../../PlayFlowC.bat) | 复用 B 的场景。独立勇者次序、双路布防与喷火兽首 | 同一交易条件下换火房、读清晨存档、检查来客身份 |
-| [原版 01](GameFlow01.md) · `PlayGameFlow01.bat -Guild01Original` | 单屏夜鸦酒馆、分阶段解锁的工位和霜门十二室 | 序章至第五阶段、旧存档路径、重试和沙盒恢复 |
-| [经营练习](GuildFusion.md) · `PlayGuildFusion.bat -Guild01Wait` 后选择「直接接手酒馆」 | 扩建前厅、侧厅、下层工坊、R03 烘焙间、霜门十二室 | 订单、工坊收纳与换位、配方、布防、伏击、夜袭与清晨读档 |
+| [Flow A](GuildTrial.md) · `PlaytestMain.bat -Branch FlowA -GuildQA=Story` | 夜鸦前厅、吧台、圆桌和炉火，按原来的 4 × 3 路线装配霜门 | 同一名勇者进店、带货回城。查改建、史莱姆、烟雾、火焰和重试 |
+| [Flow B](FlowB.md) · `PlaytestMain.bat -Branch FlowB -InnBQA=Journey` | 见习酒馆和操作工位，短路径城堡与分岔桥 | 来客点单、落座和夜袭。查订单气泡、宝箱、伏击和修复 |
+| [Flow C](FlowC.md) · `PlaytestMain.bat -Branch FlowC -InnBQA=CTruth` | 复用 B 的场景。独立勇者次序、双路布防与喷火兽首 | 同一交易条件下换火房、读清晨存档、检查来客身份 |
+| [原版 01](GameFlow01.md) · `PlaytestMain.bat -Branch Original01` | 单屏夜鸦酒馆、分阶段解锁的工位和霜门十二室 | 序章至第五阶段、旧存档路径、重试和沙盒恢复 |
+| [经营练习](GuildFusion.md) · `PlaytestMain.bat -Guild01Wait` 后选择「直接接手酒馆」 | 扩建前厅、侧厅、下层工坊、R03 烘焙间、霜门十二室 | 订单、工坊收纳与换位、配方、布防、伏击、夜袭与清晨读档 |
 
-用 [PlayNightRaven.bat](../../../PlayNightRaven.bat) 练习布置，[PlayNightRavenBakery.bat](../../../PlayNightRavenBakery.bat) 看烘焙间，[PlayFrostgate.bat](../../../PlayFrostgate.bat) 看各房间，[PlaySlime.bat](../../../PlaySlime.bat) 检查史莱姆。给任一入口追加 `-CheckOnly` 可检查模块和资源，不打开游戏。A、B、C 优先使用本工程的实际 DLL。已开启的编辑器仍持有先前加载的代码，保存工作并重开后再用 PIE 比较。
+用 `PlaytestMain.bat -Branch NightRaven` 练习布置，`PlaytestMain.bat -Branch Bakery` 看烘焙间，`PlaytestMain.bat -Branch Frostgate` 看各房间，`PlaytestMain.bat -Branch Slime` 检查史莱姆。给任一入口追加 `-CheckOnly` 可检查模块和资源，不打开游戏。A、B、C 优先使用本工程的实际 DLL。已开启的编辑器仍持有先前加载的代码，保存工作并重开后再用 PIE 比较。
 
 ## 更新时优先复用
 

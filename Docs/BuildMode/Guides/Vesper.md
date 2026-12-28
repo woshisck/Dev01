@@ -8,15 +8,15 @@
 
 | 入口 | 可以核对的内容 |
 | --- | --- |
-| `PlayVesper.bat` | 从 02 坠钟楼进入。修复后，双向门洞、小砖和两处防守槽会在同一个镜头里更新。 |
-| `PlayVesper.bat -VesperRoom=7` | 从 07 伏牙廊进入。房间号为 1 至 12，界面从左到右、从上到下编号。 |
-| `PlayVesper.bat -VesperRoom=6 -VesperStonewing` | 只在练习场的 06 号位试看 Blender 石翼兽外观。沿用大史莱姆的物品名、属性和结算，正式流程使用原有动态守卫。 |
-| `PlayFrostgate.bat` | 从 4 列 3 行的总览进入。双击看房，修复后可在同一间放怪物和陷阱。 |
-| `PlayVesper.bat -CheckOnly` | 检查 139 个 Vesper 资产包、游戏模块标识和通用启动要求，不打开游戏。 |
+| `PlaytestMain.bat -Branch Vesper` | 从 02 坠钟楼进入。修复后，双向门洞、小砖和两处防守槽会在同一个镜头里更新。 |
+| `PlaytestMain.bat -Branch Vesper -VesperRoom=7` | 从 07 伏牙廊进入。房间号为 1 至 12，界面从左到右、从上到下编号。 |
+| `PlaytestMain.bat -Branch Vesper -VesperRoom=6 -VesperStonewing` | 只在练习场的 06 号位试看 Blender 石翼兽外观。沿用大史莱姆的物品名、属性和结算，正式流程使用原有动态守卫。 |
+| `PlaytestMain.bat -Branch Frostgate` | 从 4 列 3 行的总览进入。双击看房，修复后可在同一间放怪物和陷阱。 |
+| `PlaytestMain.bat -Branch Vesper -CheckOnly` | 检查 139 个 Vesper 资产包、游戏模块标识和通用启动要求，不打开游戏。 |
 
-从 CL275 起，直接运行 `PlayGameFlow01.bat`、`PlayGuildFusion.bat` 或 A、B、C 的启动文件都会进入合并主线。使用 `PlayGameFlow01.bat -Guild01Original` 进入原版 01。下文的 A、B、C 指独立回放检查，日常游玩使用合并主线。每个入口的 `-CheckOnly` 会列出实际选中的 DLL 和 Vesper 资产数量。旧版 `-MoonGallery` 使用单独的资源清单。
+日常试玩双击 `PlaytestMain.bat`。原版 01 使用 `PlaytestMain.bat -Branch Original01`，A、B、C 只用于指定的自动回放。加 `-CheckOnly` 查看文件总数和实际使用的 DLL。`-MoonGallery` 沿用独立资源清单。
 
-在总览中旋转视角检查剔墙。近景和总览共用房间实例。建造、回收、修复和试战都使用原有房间数据。修复旁路会改变路线，掉落和结算由原流程负责。保留 `PlayFrostgate.bat -MoonGallery` 用于比对早期近景。
+在总览中旋转视角检查剔墙。近景和总览共用房间实例。建造、回收、修复和试战都使用原有房间数据。修复旁路会改变路线，掉落和结算由原流程负责。保留 `PlaytestMain.bat -Branch Frostgate -MoonGallery` 用于比对早期近景。
 
 ## 模块和通路
 

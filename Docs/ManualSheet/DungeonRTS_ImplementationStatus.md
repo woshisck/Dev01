@@ -23,7 +23,7 @@ Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroo
 
 ### Quick defense playtest
 
-The editor, game and [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat) default to `RTS_Castle`. The launcher compiles DevKitEditor and starts a standalone window. To test Raven, open `RTS_Dungeon` and press Play or set `DUNGEON_MAP=RTS_Dungeon` before running the launcher. Set `DUNGEON_UE_ROOT` to use another matching engine installation.
+The editor, game and [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat) default to `RTS_Castle`; the launcher compiles DevKitEditor and starts a standalone window. To test Raven, open `RTS_Dungeon` and press Play, or close the editor and run `.\PlaytestMain.bat -Branch DungeonRTS` from the Dev01 directory. That launcher builds DevKitEditor first and opens the castle map in a standalone window when it is present; older checkouts without the map use the generated dungeon on `/Engine/Maps/Entry`. Add `-CheckOnly` to inspect the chosen map and editor without compiling. Set `DUNGEON_MAP=RTS_Dungeon` before running `PlayDungeonRTS.bat`, or set `DUNGEON_UE_ROOT` to use another matching engine installation.
 
 1. Press **Home** to center on the lair. Box-select the goblins and right-click the approach between the entrance and the relic.
 2. Note the gold counter. Hover over open ground near the defenders, open the console and run `DungeonSpawnKnight`. Press **F** to follow the knight's location. With default stats, killing this knight adds 14 gold.

@@ -1,6 +1,6 @@
 # 夜鸦酒馆 · Flow B 三天见习
 
-双击 [PlayFlowB.bat](../../../PlayFlowB.bat)。试玩在 UE 5.8 的 TideLane 里运行，使用[夜鸦酒馆、霜门和角色模型](FlowArt.md)，保留原来的俯视镜头和两条路线。看完任命书后，点「和妖精管家露露一起开门」接第一单。
+日常试玩使用 [Playtest Main](GameFlow01.md)。本页记录旧版 B，回放命令为 `PlaytestMain.bat -Branch FlowB -InnBQA=Journey`。试玩在 UE 5.8 的 TideLane 里运行，使用[夜鸦酒馆、霜门和角色模型](FlowArt.md)，保留原来的俯视镜头和两条路线。看完任命书后，点「和妖精管家露露一起开门」接第一单。
 
 ## 先试一次来回切换
 
@@ -69,7 +69,7 @@
 
 [规则](../../../Source/DevKit/Private/InnB/InnBRules.h) · [地点切换](../../../Source/DevKit/Private/InnB/InnBTravel.inl) · [经营与生产](../../../Source/DevKit/Private/InnB/InnBBusiness.inl) · [输入与镜头](../../../Source/DevKit/Private/InnB/InnBPlay.h) · [HUD](../../../Source/DevKit/Private/InnB/InnBView.inl) · [回放](../../../Source/DevKit/Private/InnB/InnBQA.inl)
 
-标准工程需要构建包含此入口的 DevKitEditor Win64 Development。入口只在传入 `-InnBTutorial` 时生效。PlayFlowB.bat 通过 `Scripts/GuildTrial/StartGameFlow.ps1` 检查本工程的实际模块和模型依赖。`PlayFlowB.bat -CheckOnly` 会列出所用 DLL，不会打开游戏。
+标准工程需要构建包含此入口的 DevKitEditor Win64 Development。旧版 B 使用 `-InnBTutorial` 和 QA 用例。回放通过 `Scripts/GuildTrial/StartGameFlow.ps1` 检查本工程的实际模块和模型依赖。`PlaytestMain.bat -Branch FlowB -CheckOnly` 会列出所用 DLL，不会打开游戏。
 
 ```powershell
 python -B -X utf8 Scripts/InnB/Check.py Journey Edges Switch

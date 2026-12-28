@@ -1,6 +1,6 @@
 # 夜鸦酒馆 · 烘焙间 R03
 
-[看整间与道具](../../../../ConceptArt/NightRaven-Tavern/Bakery-Props/index.html) · [查物件表](NightRavenBakeryProps.md) · [打开练习](../../../PlayNightRavenBakery.bat) · [原版酒馆操作](NightRaven.md)
+[看整间与道具](../../../../ConceptArt/NightRaven-Tavern/Bakery-Props/index.html) · [查物件表](NightRavenBakeryProps.md) · `PlaytestMain.bat -Branch Bakery` · [原版酒馆操作](NightRaven.md)
 
 这次只细化吧台后四间工坊中的烘焙间。沿用已确认的 [四工坊 R01 整屋图](../../../../ConceptArt/NightRaven-Tavern/Workshop-Review/Workshops-R01.png)、原房体、木墙地板、楼梯、通道、窗光和工位朝向。R03 修正 R02 实机里过硬的倒角、材质和工位局部灯光。原始 [Workshops.blend](../../../SourceArt/NightRaven/Workshops.blend) 与两张旧预览关卡保留。其他工坊仍沿用 R01 的道具。
 
@@ -15,18 +15,18 @@
 | 旋转检查 | [砖窑](../../../../ConceptArt/NightRaven-Tavern/Bakery-Props/index.html#items/Kiln) 或 [柳编筐](../../../../ConceptArt/NightRaven-Tavern/Bakery-Props/index.html#items/Basket) → 旋转查看 3D 模型。拖动旋转，滚轮或双指缩放，双击复位。可切换材质、素模和线框，用下方箭头浏览筛选结果。已实例化的物品可点「对比」并排查看。陈列时统一朝向，沿用真实缩放与颜色。网页按源网格显示，独立布光。浏览器缺少 WebGL 2 时显示棚拍原图 |
 | 独立模型 | 打开 [Bakery_Library.blend](../../../SourceArt/NightRaven/Bakery_Library.blend)。场景「01 · 独立物件」有 38 件带预览、用途与编号的物品。资产浏览器选「当前文件」。切到「02 · 整套陈列」后按小键盘 0 看棚拍相机，F12 渲染 |
 | 真实房间 | 打开 [Bakery.blend](../../../SourceArt/NightRaven/Bakery.blend)。`07_Bakery` 看完整房间，`02_Kitchen` 与 R01 同机位，`01_Cellar` 看四工坊。选相机按 Ctrl + 小键盘 0 切换。两份工程都内嵌了图集和「上次渲染」，修改后要重新渲染 |
-| 游戏操作 | 双击 [PlayNightRavenBakery.bat](../../../PlayNightRavenBakery.bat) 从烘焙间近景开始。F6 隐藏界面并看案板，左右方向键切换，Home 或 Esc 回到布置。回到布置后右键或 Esc 返回总览。可收回石磨、收回基础工位、封存和重建空房，按原有规则换房。练习入口使用独立目录 |
-| 正常经营 | [PlayGuildFusion.bat](../../../PlayGuildFusion.bat) → 直接接手酒馆。H 看全楼，B 从吧台后下楼，J 进入布置，4 找烘焙。磨粉、揉面、放入发酵柜，隔夜后收取黑面包。正常入口沿用原存档 |
+| 游戏操作 | 运行 `PlaytestMain.bat -Branch Bakery` 从烘焙间近景开始。F6 隐藏界面并看案板，左右方向键切换，Home 或 Esc 回到布置。回到布置后右键或 Esc 返回总览。可收回石磨、收回基础工位、封存和重建空房，按原有规则换房。练习入口使用独立目录 |
+| 正常经营 | `PlaytestMain.bat -Guild01Wait` → 直接接手酒馆。H 看全楼，B 从吧台后下楼，J 进入布置，4 找烘焙。磨粉、揉面、放入发酵柜，隔夜后收取黑面包。正常入口沿用原存档 |
 | 美术关卡 | UE 打开 [L_NightRavenBakery](../../../Content/Building/NightRaven/L_NightRavenBakery.umap) 查看静态陈列。实际游戏由 TideLane 加载并随经营状态更新。两者的灯光、相机和构建方式有差别 |
 
 同一台本机的开发版可以从 Dev01 目录运行下列练习。参数用于美术比对，正式经营的工序由游戏决定。
 
 ```powershell
-.\PlayNightRavenBakery.bat -CheckOnly
-.\PlayNightRavenBakery.bat -NRBMacro
-.\PlayNightRavenBakery.bat -NRBOriginal
-.\PlayNightRavenBakery.bat -NRBProof
-.\PlayNightRavenBakery.bat -NRBReady
+.\PlaytestMain.bat -Branch Bakery -CheckOnly
+.\PlaytestMain.bat -Branch Bakery -NRBMacro
+.\PlaytestMain.bat -Branch Bakery -NRBOriginal
+.\PlaytestMain.bat -Branch Bakery -NRBProof
+.\PlaytestMain.bat -Branch Bakery -NRBReady
 ```
 
 [镜头定义](../../../Source/DevKit/Private/GuildTrial/NRBakeryView.inl) 仅接入烘焙练习。用 `-NRBMacro` 直接从案板开始。F6 可依次查看案板、砖窑正面、石磨、面包筐、擀面杖、炉砖、釉罐、布边木榫与抽屉，再按一次回到布置。特写保留游戏的灯、材质和 LOD 规则。正常经营的相机和输入不改。用 `-NRBOriginal` 加载四工坊最初的 R01，R02 的同机位图与导入读数单独存档。

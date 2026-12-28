@@ -317,8 +317,8 @@ struct FDraw
             Veil(Shadow,.63);Sheet(506,138,588,624);
             Text(TEXT("暂停"),556,198,488,27,Ink,1,true);
             Line(552,240,496);
-            Text(TEXT("WASD 移动镜头      Q / E 旋转      滚轮缩放"),545,282,510,16,Ink);
-            Text(S.Chapter()?TEXT("B 切换镜头    左右键点工位制作    拖给客人"):S.Live?TEXT("右键接单    左键选择或拖放    Tab 切换场景"):TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
+            Text(TEXT("WASD 或中键拖动     Q / E 旋转     滚轮缩放"),545,282,510,16,Ink);
+            Text(S.Chapter()?TEXT("按 B 看后厨    点击工位立即制作    从仓库拖给客人"):S.Live?TEXT("右键接单    左键选择或拖放    Tab 切换场景"):TEXT("左键选择或拖放    右键取消    F 取物"),545,320,510,16,Ink);
             Text(S.Chapter()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    B 后厨    N 笔记"):Fusion()?TEXT("1 / 2 / 3 调速    空格暂停    R 撒灰    G 布告板"):TEXT("战斗中空格暂停 / 恢复    1 撒灰"),545,356,510,16,Ink);
             Btn(E::Resume,TEXT("继续游戏"),589,399,422,58,true);
             Btn(E::Home,TEXT("复位镜头"),589,477,200,54);

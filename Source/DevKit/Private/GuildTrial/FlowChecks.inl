@@ -46,23 +46,20 @@
         using It=EItem;
         auto Local=MakeUnique<FRun>();
         auto& J=*Local;
-        J.SetBeat(EBeat::Ale);J.Position=HostSpot;J.SetTime(1);
-        J.StartBatch(0);
-        if(!Require(!J.InProgress(),TEXT("station usable outside kitchen")))return false;
-        J.ChangeFloor(true);J.StartBatch(0);J.StartBatch(0);J.StartBatch(1);
-        J.SetTime(0);J.Tick(.2);
-        if(!Require(J.InProgress()==3 && J.Batches[0].Left==J.Duration(0) && !J.Have(It::Ale) &&
-            !J.Have(It::Bread),TEXT("paused batches or instant stock")))return false;
-        J.SetTime(1);J.ChangeFloor(false);
-        for(int I=0;I<10;++I)J.Tick(.2);
-        if(!Require(!J.Backstage && J.Way.IsEmpty() && !J.OnStairs() && J.Position==HostSpot &&
-            J.Data.Qty(It::Ale)==1 && !J.Have(It::Bread) && J.InProgress()==2 && J.Bag==EBag::Inn,
-            TEXT("background brewing or host movement")))return false;
-        J.Bag=EBag::Chest;J.SetTime(3);
-        for(int I=0;I<6;++I)J.Tick(.2);
-        if(!Require(J.Bag==EBag::Chest && J.Data.Qty(It::Ale)==2 && J.Data.Qty(It::Bread)==1 &&
-            !J.InProgress(),TEXT("parallel cooking, duplicate delivery or stolen focus")))return false;
-        J.Data.Qty(It::SealedPotion)=1;J.TakeBottle();
+        J.Position=HostSpot;J.FirstService();
+        J.Data.Qty(It::WeakPotion)=1;
+        J.MakeNow(0);
+        if(!Require(J.Data.Qty(It::Ale)==3 && J.Data.Qty(It::Bread)==2 && J.Data.Qty(It::Wheat)==4 &&
+            J.Shelf(It::Sword)==J.Shelf(It::WeakPotion) && J.Shelf(It::Sword)==J.Shelf(It::Bread) &&
+            !J.AcceptTab(EBag::Chest),TEXT("opening stock and common warehouse")))return false;
+        J.ChangeFloor(true);J.SetTime(0);J.MakeNow(0);J.MakeNow(0);J.MakeNow(1);
+        if(!Require(J.Speed==0 && J.Data.Qty(It::Ale)==5 && J.Data.Qty(It::Bread)==3 && J.Data.Qty(It::Wheat)==1,
+            TEXT("instant production during pause")))return false;
+        J.MakeNow(1);J.MakeNow(0);J.ChangeFloor(false);J.SetTime(3);
+        for(int I=0;I<12;++I)J.Tick(.2);
+        if(!Require(!J.Backstage && !J.OnStairs() && J.Way.IsEmpty() && J.Position==HostSpot &&
+            J.Data.Qty(It::Ale)==5 && J.Data.Qty(It::Bread)==4 && !J.Have(It::Wheat) && J.Bag==EBag::Inn,
+            TEXT("overdraft, delayed delivery or host movement")))return false;
         J.Blend(It::Bread,It::Ale);J.Blend(It::WeakPotion,It::Ale);
         J.ChangeFloor(true);J.Serve(It::WeakAle,A);J.Serve(It::Stretch,C);
         return Require(J.Beat==EBeat::Thank && !J.Backstage && !J.Have(It::Baby) && J.Position==HostSpot,
@@ -73,7 +70,7 @@
         using It=EItem;using Ep=FRun::EPage;
         auto Local=MakeUnique<FRun>();
         auto& J=*Local;
-        J.SetBeat(EBeat::Mix);J.Data.Gold=20;J.Data.Qty(It::SealedPotion)=1;
+        J.SetBeat(EBeat::Mix);J.Data.Gold=20;J.Data.Qty(It::WeakPotion)=1;
         for(It I:{It::Ale,It::Bread,It::Baby})J.Data.Qty(I)=1;
         if(!Require(J.CanMix(It::Stretch) && J.CanMix(It::WeakAle) && !J.CanMix(It::WeakBread) &&
             !J.CanMix(It::None) && Kitchen::TwoMugs && Kitchen::BreadOrder.DragHint().Contains(TEXT("麦酒")),
@@ -81,13 +78,18 @@
         J.Blend(It::Bread,It::Baby);
         if(!Require(!J.Have(It::Stretch) && J.Have(It::Bread) && J.Have(It::Baby),TEXT("invalid mixture consumed stock")))return false;
         ++J.Data.Qty(It::Ale);
-        J.TakeBottle();J.TakeBottle();J.Blend(It::WeakPotion,It::Bread);
+        J.Blend(It::WeakPotion,It::Bread);
         if(!Require(J.Data.Qty(It::WeakPotion)==1 && J.Have(It::Bread),TEXT("only bottle protected")))return false;
         J.Blend(It::WeakPotion,It::Ale);J.Serve(It::WeakAle,A);
         J.Blend(It::Bread,It::Ale);J.Serve(It::Stretch,C);
         if(!Require(!J.Have(It::Ale) && !J.Have(It::Bread) && J.Data.Qty(It::Baby)==1,TEXT("recipe ingredient count")))return false;
         if(!Require(J.Beat==EBeat::Thank && J.Data.Gold==27 && J.Heroes[A].Power(A)==2.5,TEXT("direct two-order path")))return false;
-        J.SetBeat(EBeat::Free);J.Endless=true;J.Backstage=true;J.Position=HostSpot;
+        J.SetBeat(EBeat::MageLine);J.SetTime(1);
+        for(int I=0;I<18;++I)J.Tick(.2);
+        if(!Require(J.Shop && J.Beat==EBeat::ToCastle,TEXT("no trader on closing")))return false;
+        for(int I=0;I<9;++I)J.BuyIngredient(It::Wheat);
+        if(!Require(J.Data.Gold==ReclaimCost && J.Data.Qty(It::Wheat)==7,TEXT("story reserve or wheat ledger")))return false;
+        J.Deselect();J.SetBeat(EBeat::Free);J.Endless=true;J.Backstage=true;J.Position=HostSpot;
         if(!Require(J.CanMix(It::WeakBread) && !J.CanMix(It::None),TEXT("free mixing unlock")))return false;
         J.ReadLetter();J.CloseSheet();J.CloseSheet();J.ReadLetter();J.CloseSheet();
         if(!Require(J.Sheet==Ep::None && J.Data.Qty(It::Letter)==1 && J.Knows(It::WeakPotion),TEXT("read letter twice")))return false;

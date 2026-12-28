@@ -371,7 +371,7 @@
         Fly((S.Second?FromA:FromB)-V2(25,0),Gold+V2(136,0),It::None,Lilac);
         Fly(FromA+V2(-10,38),{S.Second?169.:77.,838.},S.Second?It::Mail:It::Sword,Sun);
         if(S.Second)Fly(S.StaffPoint+V2(40,41),{261.,838.},It::Staff,Sun);
-        else if(S.Chapter())Fly(FromB+V2(6.,25.),{169.,838.},It::SealedPotion,Jade);
+        else if(S.Chapter())Fly(FromB+V2(6.,25.),{169.,838.},It::WeakPotion,Jade);
     }
     void Labels()
     {

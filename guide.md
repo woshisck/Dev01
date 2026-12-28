@@ -10,6 +10,10 @@ The user changed the gameplay goal of this existing UE 5.8 project. Build the ma
 
 The old action game, combat deck, dungeon milestones and dated look-development tasks are historical context. Their old “current” labels and P0 lists do not set simulation priorities. Preserve compatible systems and art. Check old [combat maintenance notes](Docs/99_归档/Dev01战斗与卡组维护记录.md) only for work touching those systems. The engineering, verification and distribution rules below still apply.
 
+## Playtest Main
+
+For the Night Raven and Demon Castle game, [PlaytestMain.bat](PlaytestMain.bat) is the single playable entry point. Double-click it to start the TideLane campaign. Start new feature branches from this mainline and run the default campaign before merging. Keep focused previews and QA cases behind [explicit launch options](Docs/BuildMode/Guides/GameFlow01.md) with separate test saves. Use the same launcher for future additions.
+
 ## Engine, P4, Cloud Build, and UGS Distribution
 
 Dev01 uses a customized UE 5.8 source engine, but UGS clients do **not** receive or build the complete engine source. The development and distribution chain is:

@@ -1,10 +1,10 @@
 # 夜鸦酒馆 · 吧台后的四间工坊
 
-**直接试摆**　打开 [PlayNightRaven.bat](../../../PlayNightRaven.bat)。起点是四间工坊的布置总览，基础工位和四件配套设备都已放好。按 Esc 回到走动模式。这个入口使用独立的练习目录，不读取或覆盖经营清晨档。
+**直接试摆**　运行 `PlaytestMain.bat -Branch NightRaven`。起点是四间工坊的布置总览，基础工位和四件配套设备都已放好。按 Esc 回到走动模式。这个入口使用独立的练习目录，不读取或覆盖经营清晨档。
 
 [看 24 秒换房和生产实录](../../../../ConceptArt/NightRaven-Tavern/Workshops-R01/WorkshopTour.mp4)　｜　[看 21 秒过门和施工实录](../../../../ConceptArt/NightRaven-Tavern/Workshops-R01/DoorWalk.mp4)
 
-**正常经营**　打开 [夜鸦工会](../../../PlayGuildFusion.bat)，选择「直接接手酒馆」。按 **H** 看整栋楼，按 **B** 从吧台后方的钥匙门下楼。也可以直接点门或楼梯。店主走同一条红毯返回前厅，客人始终在楼上。
+**正常经营**　运行 `PlaytestMain.bat -Guild01Wait`，选择「直接接手酒馆」。按 **H** 看整栋楼，按 **B** 从吧台后方的钥匙门下楼。也可以直接点门或楼梯。店主走同一条红毯返回前厅，客人始终在楼上。
 
 ## 和城堡房间一样布置工坊
 
@@ -38,12 +38,12 @@
 
 ## 场景与灯光
 
-[基础预览](../../../ViewNightRaven.bat) 和 `ViewNightRaven.bat -full` 打开两张 UE 5.8 美术关卡，按 Alt + F4 关闭。基础图默认聚焦门后，扩建图展示酒馆和后场。两张图都装有全套设备，魔工只在经营版施工时出现。可玩版在 TideLane 内按营业进度动态组装。原始 [L_NightRaven](../../../Content/Building/NightRaven/L_NightRaven.umap) 仍保留。
+`PlaytestMain.bat -Branch NightRavenView` 和 `PlaytestMain.bat -Branch NightRavenView -full` 打开两张 UE 5.8 美术关卡，按 Alt + F4 关闭。基础图默认聚焦门后，扩建图展示酒馆和后场。两张图都装有全套设备，魔工只在经营版施工时出现。可玩版在 TideLane 内按营业进度动态组装。原始 [L_NightRaven](../../../Content/Building/NightRaven/L_NightRaven.umap) 仍保留。
 
 | 查看位置 | 内容 |
 | --- | --- |
-| `ViewNightRaven.bat -editor` | [基础关卡](../../../Content/Building/NightRaven/L_NightRavenWorkshops.umap)，64 个网格实例、11 台相机、34 盏灯 |
-| `ViewNightRaven.bat -editor -full` | [扩建关卡](../../../Content/Building/NightRaven/L_NightRavenWorkshopsFull.umap)，94 个网格实例、13 台相机、42 盏灯 |
+| `PlaytestMain.bat -Branch NightRavenView -editor` | [基础关卡](../../../Content/Building/NightRaven/L_NightRavenWorkshops.umap)，64 个网格实例、11 台相机、34 盏灯 |
+| `PlaytestMain.bat -Branch NightRavenView -editor -full` | [扩建关卡](../../../Content/Building/NightRaven/L_NightRavenWorkshopsFull.umap)，94 个网格实例、13 台相机、42 盏灯 |
 | [Workshops.blend](../../../SourceArt/NightRaven/Workshops.blend) | 默认相机 00_Tavern 拍全景，01_Dining 和 01_Cellar 分拍前厅和工坊。选相机后 Ctrl + 小键盘 0 切换，F12 渲染 |
 | Blender 的「00 · 酒馆扩建」 | 自定义属性 WestHall、EastHall、DoorOpen 切换两个客厅和门扇。前厅相机、墙体和家具一起调整 |
 | Blender 的「00 · 工坊陈设」 | Layout 设为 0 看定稿，1 交换烘焙和炼金。可选 0 至 23，完整表见文件内「布局索引」。Bench0 至 Bench3 控制工位，Device0 至 Device3 控制石磨、糖化槽、淬火池和蒸馏器。收空后用 Closed0 至 Closed3 显示封板。Staff 控制工匠 |

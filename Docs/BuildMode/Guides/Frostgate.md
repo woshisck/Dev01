@@ -1,10 +1,10 @@
 # 魔王城 · 霜门十二室
 
-[打开城堡布防沙盒](../../../PlayFrostgate.bat)　[进入酒馆与魔王城融合版](../../../PlayGuildFusion.bat)　[十二室母版](../../../SourceArt/Frostgate/Frostgate-Rooms.blend)　[共用墙基和门洞](../../../SourceArt/Frostgate/Frostgate-B.blend)
+`PlaytestMain.bat -Branch Frostgate`　[PlaytestMain.bat](../../../PlaytestMain.bat)　[十二室母版](../../../SourceArt/Frostgate/Frostgate-Rooms.blend)　[共用墙基和门洞](../../../SourceArt/Frostgate/Frostgate-B.blend)
 
 ## 先看布置
 
-运行 `PlayFrostgate.bat`，使用独立玩家目录进入 4 列 × 3 行的布防沙盒。双击任意一间可以查看近景，包括入口、王座和废墟。点击右上小地图或用左右键翻房。滚轮缩放，Home 复位。右键、Esc 或「返回总览」回到全城。附加 `-FrostgateRoom` 会从中排左侧的断锁井开始。
+运行 `PlaytestMain.bat -Branch Frostgate`，使用独立玩家目录进入 4 列 × 3 行的布防沙盒。双击任意一间可以查看近景，包括入口、王座和废墟。点击右上小地图或用左右键翻房。滚轮缩放，Home 复位。右键、Esc 或「返回总览」回到全城。附加 `-FrostgateRoom` 会从中排左侧的断锁井开始。
 
 沙盒开局有 7 间通路、5 间废墟。勇者从左上城门下到中排，依次经过混合防守房、怪物房和陷阱房，抵达王座。修复上排第二间坠钟楼会打通上方捷径。修好的房间可以直接布防。正式流程仍从 7 间废墟开始。
 
@@ -18,7 +18,7 @@
 
 布置时，每间已修好的普通房间有一个陷阱位和一个怪物位。放置扣一件，收回返还一件。重复放同类物品不扣库存。入口、王座和废墟不能布防。融合版的工会宝箱仍独占空房。正式流程受库存、修复和教学步骤限制，战斗中锁定布置。
 
-沙盒、GameFlow01 和融合版默认使用夜鸦角色库的翡翠史莱姆。运行 `PlayFrostgate.bat -FrostgateHorned` 或 `PlayGuildFusion.bat -FrostgateHorned` 可比较原来的角盔模型。战斗规则一致，外观选择不写入存档。
+沙盒、GameFlow01 和融合版默认使用夜鸦角色库的翡翠史莱姆。运行 `PlaytestMain.bat -Branch Frostgate -FrostgateHorned` 或 `PlaytestMain.bat -FrostgateHorned` 可比较原来的角盔模型。战斗规则一致，外观选择不写入存档。
 
 ## 试战与正式守夜
 
@@ -30,7 +30,7 @@
 
 ## UE 5.8 结构
 
-关卡使用 `/Game/Building/TideLane`。GameFlow01 与 GuildFusion 在运行时创建城堡，无需另建地图。`PlayFrostgate.bat` 只进入独立的布防沙盒。正式经营与守夜请用 `PlayGuildFusion.bat`。
+关卡使用 `/Game/Building/TideLane`。GameFlow01 与 GuildFusion 在运行时创建城堡，无需另建地图。`PlaytestMain.bat -Branch Frostgate` 只进入独立的布防沙盒。正式经营与守夜请用 `PlaytestMain.bat`。
 
 - [房间状态](../../../Source/DevKit/Private/GuildTrial/FrostgateRoom.inl) 把房间主体、陷阱和驻守分开。[布置与试战](../../../Source/DevKit/Private/GuildTrial/FrostgateBuild.inl) 管库存和单房范围。[战斗](../../../Source/DevKit/Private/GuildTrial/Flow01Raid.inl) 只在入房和接战事件读取对应内容。以后增加新种类时，需要扩展物品、效果、模型和存档编码。
 - [城堡拼装](../../../Source/DevKit/Private/GuildTrial/FrostgateVaults.inl) 在场景里放置 12 个房间，共有 17 条相邻边。近景保留同一个房间实例并隐藏相邻模块。开门、修复和镜头朝向共同控制过道、门楣与墙的显示。旧总览可用 `-MoonGallery` 对照。
@@ -94,7 +94,7 @@ $env:FG_ONLY = ""
 
 ## 验证
 
-`PlayFrostgate.bat -CheckOnly` 检查启动模块和依赖。[CheckFrostgate.py](../../../Scripts/GuildTrial/CheckFrostgate.py) 真实运行 UE 窗口并操作 Slate。基线日志使用同工程、同一离屏启动方式的旧记录。每次验证新建隔离目录，不指定玩家存档。
+`PlaytestMain.bat -Branch Frostgate -CheckOnly` 检查启动模块和依赖。[CheckFrostgate.py](../../../Scripts/GuildTrial/CheckFrostgate.py) 真实运行 UE 窗口并操作 Slate。基线日志使用同工程、同一离屏启动方式的旧记录。每次验证新建隔离目录，不指定玩家存档。
 
 ```powershell
 python Scripts/GuildTrial/CheckFrostgate.py --output $work --baseline-log $baseline --night --tour

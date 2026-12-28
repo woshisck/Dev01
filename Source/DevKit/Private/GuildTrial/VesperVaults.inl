@@ -7,6 +7,9 @@
         UStaticMeshComponent *Header[4]{},*Leaf[4]{},*Surface=nullptr,*BrokenFloor=nullptr;
         USceneComponent *Pen=nullptr,*Winch=nullptr,*Armory=nullptr;
         USceneComponent* Sprays[2]{};
+        UStaticMeshComponent* Beam=nullptr;
+        enum class ELook : uint8 { Unset, Ruin, Repaired, Armed, Firing };
+        ELook Shading=ELook::Unset;
         USceneComponent *Wicket=nullptr,*Bar[2]{};
     };
     FVault Chambers[Count];
@@ -73,7 +76,7 @@
         T.Clear=Group({},G);
         M.Surface=RoomPart(T.Clear,TEXT("Floor"));
         const bool Moon=I==0 || I==1 || I==2 || I==4 || I==8;
-        if(Moon)RoomPart(M.Wall[0],TEXT("Beam"));
+        if(Moon)M.Beam=RoomPart(M.Wall[0],TEXT("Beam"));
         // The Blender light is in the stone. Local lights provide a matching
         // cool rim on moving characters and a small bounce from actual candles.
         constexpr double RimX[Count]={240.,-24.,0.,185.,-264.,62.,4.,87.,-43.,-67.,12.,73.};
@@ -137,6 +140,37 @@
         if constexpr(requires { Phase::Audience; })return S.Beat==Phase::Audience;
         else return false;
     }
+    // Slots 0..3 are shared with vesper_ue.py. Never change the base
+    // material on a neighbouring room that uses the same source mesh.
+    static void UpdateFinish(FVault& M,int I,bool Whole,bool Armed,bool Firing)
+    {
+        using E=FVault::ELook;
+        const E Look=!Whole?E::Ruin:!Armed?E::Repaired:Firing?E::Firing:E::Armed;
+        if(M.Shading==Look)return;
+        if(M.Shading==E::Ruin || Look==E::Ruin)
+        {
+            TArray<USceneComponent*> Parts;
+            M.Node->GetChildrenComponents(true,Parts);
+            for(auto* Part:Parts)
+            {
+                auto* Mesh=Cast<UStaticMeshComponent>(Part);
+                if(Mesh && Mesh->GetStaticMesh() && Mesh->GetStaticMesh()->GetName().StartsWith(TEXT("SM_FG_V")))
+                    Mesh->SetCustomPrimitiveDataFloat(0,Whole?0.f:1.f);
+            }
+        }
+        if(M.Surface)
+        {
+            M.Surface->SetCustomPrimitiveDataFloat(1,Whole && Armed?1.f:0.f);
+            M.Surface->SetCustomPrimitiveDataFloat(2,Vault::MidGate(I)?1.f:0.f);
+            M.Surface->SetCustomPrimitiveDataFloat(3,Look==E::Firing?1.f:0.f);
+        }
+        // Playtest Main checks this contract as well as the engine BuildId.
+        // Record structural changes once. A pulse of the jets is not a new placement.
+        const auto WasArmed=M.Shading==E::Armed || M.Shading==E::Firing;
+        if(M.Shading==E::Unset || (M.Shading==E::Ruin)!=(!Whole) || WasArmed!=(Whole && Armed))
+            UE_LOG(LogGuildTrial,Display,TEXT("Vesper finish v1 | room=%02d built=%d trap=%d"),I+1,int(Whole),int(Whole && Armed));
+        M.Shading=Look;
+    }
     void Sections(const FRun& S,double Yaw)
     {
         const bool Audience=VesperAudience(S);
@@ -165,6 +199,7 @@
                 // overview. Their plinths are always part of the room base.
                 const bool Visible=Expose[D] && (Focused || !(D%2) || J<0);
                 Show(M.Wall[D],Visible);
+                if(D==0)Show(M.Beam,Visible && Whole);
                 if(Visible)
                 {
                     Show(M.Header[D],!Open || (Focused && !S.Combat()));
@@ -187,6 +222,7 @@
             if(M.Bridge!=M.Return[2])
                 Show(M.Bridge,Whole && S.Data.Open(I+Cols) && (!Focused || S.Combat()));
             const FChamber& R=S.Data.Rooms[I];
+            UpdateFinish(M,I,Whole,R.Fire(),S.Jets[I]>0.);
             Show(M.Winch,Whole && !S.Data.Open(I+Cols));
             Show(M.Armory,Whole && R.Empty());
             Show(M.Pen,Whole && Face && R.Slime());

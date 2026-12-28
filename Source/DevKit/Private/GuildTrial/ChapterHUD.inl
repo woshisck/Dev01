@@ -3,7 +3,7 @@
     using PageKind=Kitchen::EPage;
     FString ChapterTip()const
     {
-        if(!S.Speed && S.CanTime() && S.Inn())return TEXT("时间已暂停。按空格继续移动和营业。");
+        if(!S.Speed && S.CanTime() && S.Inn())return TEXT("已暂停，仍可制作和调配。按空格继续。");
         if(S.Beat==Step::Pause)return TEXT("点击右上角「暂停」，再把鼠标移到勇者身上。");
         if(S.Beat==Step::Spark)return TEXT("道路已连通。点击「路线预览」可查看门与门之间的通路。");
         if(S.Data.Summoned)return TEXT("点击大大魔王，查看可以用灵魂换取的守卫。");
@@ -21,37 +21,24 @@
             if(S.Backstage)
             {
                 if(!S.HasLetter())return TEXT("面包桌上有一封信，点开看看。");
-                return TEXT("左键或右键点工位制作，成品自动入包。点坩埚炼药。");
+                return TEXT("左键或右键点工位制作，成品直接入仓库。点坩埚炼药。");
             }
             return S.HasLetter()?TEXT("拖动饮食招待桌边客人，按 B 看后厨。"):TEXT("按 B 把镜头移到后厨。那里有坩埚和一封信。");
         }
         if(!S.StationOpen())return {};
-        if(S.NeededStation()>=0 && !S.Backstage && !S.HasPantry)
-            return S.InProgress()?TEXT("后厨正在制作。做好后自动放入酒馆背包。"):TEXT("用 WASD 把镜头移到后厨，或按 B 直接查看。");
-        if(S.Backstage && S.Beat==Step::Ale && !S.Batches[0].Pending)
-            return TEXT("左键或右键点酒桶酿麦酒。每点一次做一杯，成品自动入包。");
-        if(S.Backstage && !S.Batches[1].Made && !S.Batches[1].Pending)
-            return TEXT("点烤炉或面包桌烤面包。酿酒和烘焙可以同时进行。");
-        if(S.Backstage && Kitchen::TwoMugs && !S.Knows(It::Stretch) && !S.Knows(It::WeakAle) &&
-            S.Data.Qty(It::Ale)+S.Batches[0].Pending<2)
-            return TEXT("再点酒桶酿一杯。一杯做拉丝面包，另一杯留给战士。");
-        if(!S.Knows(It::Stretch))
+        if(S.Bag!=EBag::Inn)return TEXT("打开仓库，拖出饮食给客人。药水也能在这里直接调配。");
+        if(!S.Backstage && !S.Sold[A] && !S.Sold[C] && !S.Knows(It::Stretch) && !S.Knows(It::WeakAle))
+            return TEXT("把现成的麦酒拖给战士，面包拖给法师。按 B 可去后厨补货。");
+        if(!S.Happy(C) && !S.Have(It::Stretch))
         {
-            const auto& Order=Kitchen::BreadOrder;
-            if(!S.Have(Order.Left) || !S.Have(Order.Right))
-                return S.InProgress()?TEXT("后厨正在制作。做好后会自动入包。"):
-                    FString::Printf(TEXT("%s点击工位补齐%s和%s。"),S.Backstage?TEXT(""):TEXT("按 B 查看后厨，"),Good(Order.Left).Name,Good(Order.Right).Name);
-            if(Kitchen::TwoMugs && !S.Happy(A) && !S.Have(It::WeakAle) && S.Data.Qty(It::Ale)==1)
-                return Order.DragHint()+(S.Batches[0].Pending?TEXT("第二杯正在酿制。"):TEXT("再点酒桶酿一杯给战士。"));
-            return Order.DragHint()+(S.Backstage?TEXT("另一杯留给战士。"):
-                TEXT("普通餐点能赚钱，但满足不了他们。"));
+            if(!S.Have(It::Ale) || !S.Have(It::Bread))
+                return S.Backstage?TEXT("点酒桶或烤炉补货，成品直接入仓库。"):TEXT("按 B 查看后厨，点酒桶或烤炉补货。");
+            return Kitchen::BreadOrder.DragHint()+TEXT("普通餐点能赚钱，特制餐点才能满足心愿。");
         }
         if(!S.Happy(A) && !S.Have(It::WeakAle))
         {
-            if(!S.Have(It::Ale))return S.Batches[0].Pending?TEXT("麦酒正在酿制，做好会自动入包。"):
-                S.Backstage?TEXT("点酒桶再酿一杯麦酒，留给战士。"):TEXT("需要再酿一杯麦酒。按 B 查看后厨，点酒桶制作。");
-            if(S.Have(It::SealedPotion))return S.Bag==EBag::Chest?TEXT("按住虚弱药水，拖到亮起的「酒馆」标签。"):TEXT("打开「仓库」，试着把药水和饮食混合。");
-            return FString(TEXT("在酒馆栏中，"))+Kitchen::DrinkOrder.DragHint();
+            if(!S.Have(It::Ale))return S.Backstage?TEXT("点酒桶再酿一杯麦酒。"):TEXT("按 B 去后厨，点酒桶酿一杯麦酒。");
+            return FString(TEXT("在仓库中，"))+Kitchen::DrinkOrder.DragHint();
         }
         if(S.Backstage)return TEXT("把饮食拖到左侧客人头像上，也可按 B 回前厅交付。");
         if(S.Happy(A))return TEXT("把紫色边框的拉丝面包拖给法师。");
@@ -153,6 +140,9 @@
         for(int I:{A,C})
         {
             const V2 Person=I==A?L:R;
+            // Do not pin a label to the screen edge while its guest is off
+            // camera, especially on the return trip from a zoomed kitchen.
+            if(Person.X<32. || Person.X>1568. || Person.Y<165. || Person.Y>734.)continue;
             const double Direction=I==A?-Sign:Sign;
             const double Sideways=Direction*FMath::Clamp(97.-.5*FMath::Abs(L.X-R.X),26.,88.);
             const double X=FMath::Clamp(Person.X+Sideways-79.,8.,1434.),Y=FMath::Clamp(Person.Y-69.,143.,622.);
@@ -176,13 +166,11 @@
             }
         }
     }
-    void BatchLabel(int I)
+    void StationLabel(int I)
     {
-        const auto& Job=S.Batches[I];
         const auto Item=Product(I);
-        const bool Brewing=Job.Pending>0;
-        const bool Target=!Brewing && I!=2 && S.NeededStation()==I;
-        const bool Ready=!Brewing && S.Time-Job.FinishedAt<1.5;
+        const bool Target=I<2 && !S.Have(Item) && S.Have(It::Wheat);
+        const bool Ready=S.Time-S.MadeAt[I]<1.5;
         const V2 At=P.WorkSurface(I);
         const V2 Anchor=P.Screen(At,I==0?199.:143.);
         if(Anchor.X<0 || Anchor.X>1600 || Anchor.Y<30 || Anchor.Y>864)return;
@@ -190,8 +178,8 @@
         const double X=FMath::Clamp(Anchor.X-W*.5,12.,1588.-W);
         const double Y=FMath::Clamp(Anchor.Y-67.+(I==1 && S.Finished() && !S.HasLetter()?88.:0.),133.,607.);
         const bool Hot=Hit(E::Take,X,Y,W,H,I) || P.Station(P.Mouse)==I;
-        const uint32 Tone=Brewing || Ready?Jade:Sun;
-        if(Target || Hot || Brewing)
+        const uint32 Tone=Ready?Jade:Sun;
+        if(Target || Hot || Ready)
         {
             Outline(At,I==2?V2(135.,85.):V2(181.,84.),Tone,11.,2.8);
             if(Target || Hot)Halo(X,Y,W,H,Tone);
@@ -200,11 +188,10 @@
         ItemPicture(Item,X+9,Y+8,42.);
         const TCHAR* Title=I==0?TEXT("酿麦酒"):I==1?TEXT("烤面包"):TEXT("培育小史莱姆");
         Text(Title,X+59,Y+18,149,16,Light,0,true);
-        const auto Sub=Brewing?FString::Printf(TEXT("%.1f 秒    待做 %d"),Job.Left,Job.Pending):
-            Ready?FString::Printf(TEXT("已入包    库存 %d"),S.Data.Qty(Item)):
-            FString::Printf(TEXT("%.1f 秒    每次 1 份"),FRun::Duration(I));
+        const auto Sub=Ready?FString::Printf(TEXT("已入仓库    库存 %d"),S.Data.Qty(Item)):
+            I==2?FString::Printf(TEXT("点击培育    库存 %d"),S.Data.Qty(Item)):
+            FString::Printf(TEXT("耗 1 小麦    余 %d"),S.Data.Qty(It::Wheat));
         Text(Sub,X+59,Y+41,149,13,Tone,0);
-        if(Brewing)Box(X+5,Y+H-5,(W-10)*S.BatchProgress(I),4.,Jade,1.,2.);
     }
     void ServeFromKitchen(int I)
     {
@@ -223,14 +210,17 @@
     {
         if(S.MayPass())
         {
-            const bool Ready=!S.Backstage && !S.Endless && S.NeededStation()>=0 && !S.HasPantry;
+            const bool Ready=!S.Backstage && S.StationOpen() && S.Have(It::Wheat) &&
+                ((!S.Have(It::Ale) && !S.Happy(A) && !S.Have(It::WeakAle)) ||
+                 (!S.Have(It::Bread) && !S.Happy(C) && !S.Have(It::Stretch)));
             Btn(E::Passage,S.Backstage?TEXT("看前厅  B"):TEXT("看后厨  B"),S.Data.Recipes?211:25,108,142,45,Ready,true,-1,15);
         }
+        if(P.SlidingKitchen() && P.RealTime-P.KitchenCut<.32)return;
         if(S.Backstage)
         {
             if(S.StationOpen())
             {
-                for(int I=0;I<3;++I)BatchLabel(I);
+                for(int I=0;I<3;++I)StationLabel(I);
                 for(int I:{A,C})ServeFromKitchen(I);
             }
             if(S.Beat==Step::Free)
@@ -246,10 +236,11 @@
             return;
         }
         OrderBubbles();
-        if(S.Beat==Step::Free)
+        if(S.DealerHere())
         {
             const V2 Q=P.Screen(Tavern().Trader,204.);
             Btn(E::Trade,TEXT("杂物商人"),Q.X-74,Q.Y-55,148,44,false,true,-1,15);
+            if(S.Beat!=Step::Free)return;
             if(P.Drag!=It::None && (Kitchen::Drink(P.Drag) || Kitchen::Food(P.Drag)))
                 for(int I:{A,C})
                 {
