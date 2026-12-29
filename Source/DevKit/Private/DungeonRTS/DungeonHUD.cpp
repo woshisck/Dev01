@@ -54,7 +54,15 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 
 	switch (Event.Type)
 	{
+	case EDungeonEventType::HeroSkill:
+		AddLogLine(Event.Text, FLinearColor(1.f, 0.85f, 0.3f));
+		break;
 	case EDungeonEventType::WaveStarted:
+		if (Sim && Sim->bLooterRaid)
+		{
+			AddLogLine(FString::Printf(TEXT("Raid %d: a hero looter has broken into the basement"), Event.Param), FLinearColor(1.f, 0.7f, 0.3f));
+			break;
+		}
 		AddLogLine(FString::Printf(TEXT("Wave %d: %d adventurers are entering the dungeon"), Event.Param, FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.7f, 0.3f));
 		break;
 	case EDungeonEventType::WaveCleared:
@@ -79,7 +87,10 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 	case EDungeonEventType::UnitEscaped:
 		if (Event.Value > 0.f)
 		{
-			AddLogLine(FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.6f, 0.2f));
+			const FString Who = Sim && Sim->bLooterRaid
+				? FString::Printf(TEXT("The hero escaped with %d gold (%d / %d lost)"), FMath::RoundToInt(Event.Value), Sim->LootEscaped, Sim->Settings.LooterGoldToLose)
+				: FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value));
+			AddLogLine(Who, FLinearColor(1.f, 0.6f, 0.2f));
 		}
 		break;
 	case EDungeonEventType::LootStolen:
@@ -259,7 +270,10 @@ void ADungeonHUD::DrawHealthBars(const FDungeonSimulation& Sim)
 		}
 		DrawBar(Screen.X - BarWidth * 0.5f, Screen.Y, BarWidth, BarHeight, Combat.CurrentHealth / FMath::Max(1.f, Combat.MaxHealth), Fill);
 
-		const FString Label = FString::Printf(TEXT("%s %.0f/%.0f"), Def ? *Def->DisplayName : TEXT("?"), Combat.CurrentHealth, Combat.MaxHealth);
+		const FUnitBrainData& Brain = Sim.Units.Brain[Slot];
+		const TCHAR* Skill = Brain.HealTime > 0.f ? TEXT("  [HEALING]") : Brain.ChargeTime > 0.f ? TEXT("  [CHARGE]")
+			: Brain.ShieldTime > 0.f ? TEXT("  [SHIELD]") : TEXT("");
+		const FString Label = FString::Printf(TEXT("%s %.0f/%.0f%s"), Def ? *Def->DisplayName : TEXT("?"), Combat.CurrentHealth, Combat.MaxHealth, Skill);
 		float TextWidth = 0.f;
 		float TextHeight = 0.f;
 		GetTextSize(Label, TextWidth, TextHeight, GEngine->GetMediumFont(), 0.75f);
@@ -561,7 +575,7 @@ void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
 	}
 
 	const TArray<FUnitHandle>& Selection = Controller->GetSelection();
-	const float PanelHeight = Selection.Num() == 1 ? 104.f : 54.f;
+	const float PanelHeight = Selection.Num() == 1 ? 124.f : 54.f;
 	const float Y = Canvas->SizeY - PanelHeight - (Sim.Layout.Rooms.IsEmpty() ? 12.f : 112.f);
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), 8.f, Y, 380.f, PanelHeight);
 
@@ -582,6 +596,10 @@ void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
 	const FString Name = Record ? Record->GivenName : TEXT("Unnamed");
 	DrawLabel(FString::Printf(TEXT("%s the %s"), *Name, Def ? *Def->DisplayName : TEXT("monster")), 16.f, Y + 8.f, FLinearColor::White, 1.15f);
 	DrawLabel(FString::Printf(TEXT("HP %.0f / %.0f    Damage %.0f    Armor %.0f"), Combat.CurrentHealth, Combat.MaxHealth, Combat.AttackDamage, Combat.Armor), 16.f, Y + 32.f, FLinearColor(0.8f, 1.f, 0.8f), 0.9f);
+	if (const FDungeonRoomSpec* Room = Sim.FindUnitRoom(Slot))
+	{
+		DrawLabel(FString::Printf(TEXT("In %s: %s"), Room->Name, Room->BonusText), 16.f, Y + 96.f, FLinearColor(1.f, .68f, .22f), 0.9f);
+	}
 	if (Record)
 	{
 		DrawLabel(FString::Printf(TEXT("Level %d    XP %d / %d    Kills %d    Battles %d"), Record->Level, Record->Experience,
@@ -631,7 +649,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	FLinearColor HintColor = Amber;
 	if (Selected != INDEX_NONE)
 	{
-		Hint = FString::Printf(TEXT("+1 %s     Click place     R rotate     Shift repeat     RMB cancel"), Types[Selected].Unit);
+		Hint = FString::Printf(TEXT("%s     Click place     R rotate     Shift repeat     RMB cancel"), Types[Selected].BonusText);
 		if (PC->HasHoverCell())
 		{
 			const FIntPoint Min = PC->RoomMin();
@@ -669,7 +687,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 		if (bActive && PC->IsRoomRotated()) Swap(Size.X,Size.Y);
 		DrawLabel(FString::Printf(TEXT("[%c]  %s"), Spec.Key, Spec.Name),L+7,Y+6,FLinearColor::White,S);
 		DrawLabel(FString::Printf(TEXT("%dx%d   %d stone"),Size.X,Size.Y,Spec.Stone),L+7,Y+26,Accent,.85f*S);
-		DrawLabel(FString::Printf(TEXT("+1 %s"),Spec.Unit),L+7,Y+44,FLinearColor(.69f,.8f,1.f),.78f*S);
+		DrawLabel(Spec.BonusText,L+7,Y+44,Mint,.78f*S);
 	}
 }
 
@@ -681,7 +699,7 @@ void ADungeonHUD::DrawHelp()
 		TEXT("A attack-move   P patrol   H hold   S stop   X retreat"),
 		TEXT("D dig   W wall   E reinforced   T trap   R remove   C cancel"),
 		TEXT("G gate   O open/close gate   B treasure chest"),
-		TEXT("F1 warrior   F2 archer   F3 worker   Ctrl+0-9 groups"),
+		TEXT("F1 warrior   F2 archer   Ctrl+0-9 groups"),
 		TEXT("Arrows pan   Wheel zoom   Space pause   Tab speed   F10 debug"),
 		TEXT("Battle test: F next hero   Home lair   F6 start wave   Console: DungeonSpawn*"),
 	};

@@ -148,17 +148,132 @@ bool FDungeonRoomTest::RunTest(const FString& Parameters)
 		if (!TestTrue(TEXT("Attached room"), Sim.BuildRoom(I,Origins[I],I==2))) return false;
 		const auto& Room = Sim.Layout.Rooms.Last();
 		TestTrue(TEXT("Spawn walkable"), World.Grid.IsWalkable(Room.Spawn));
-		TestEqual(TEXT("Spawn cell"), Sim.Units.Movement[I+1].CurrentCell, World.Grid.ToIndex(Room.Spawn));
-		TestEqual(TEXT("Minion type"), Sim.Units.Brain[I+1].DefIndex, Sim.FindDefinitionIndex(Sim.RoomTypes()[I].Unit));
 		TestFalse(TEXT("No duplicate placement"), Sim.BuildRoom(I,Origins[I],I==2));
 	}
 	TestTrue(TEXT("Kitchen rotated"), Sim.Layout.Rooms[3].Size == FIntPoint(4,3));
 	TestEqual(TEXT("Entrance extended"), Sim.Layout.EntranceCell, World.Grid.ToIndex(15,10));
-	TestEqual(TEXT("One spawn per module"), Sim.Units.GetActiveCount(), 6);
+	TestEqual(TEXT("Rooms spawn no units"), Sim.Units.GetActiveCount(), 1);
 	TestEqual(TEXT("Stone spent once"), Sim.GetStone(), Stone-32);
 	Sim.TrySpend(Sim.GetStone(),0);
 	TestFalse(TEXT("Out of stone"), Sim.BuildRoom(1,{11,10},false));
-	TestEqual(TEXT("No free minions"), Sim.Units.GetActiveCount(), 6);
+	TestEqual(TEXT("No free minions"), Sim.Units.GetActiveCount(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonRoomBonusTest,
+	"DevKit.Dungeon.Castle.RoomBonuses",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32, 32);
+	FDungeonSimulation& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())
+		|| !TestTrue(TEXT("Kitchen built"), Sim.BuildRoom(2, {10, 14}, true))
+		|| !TestTrue(TEXT("Barracks built"), Sim.BuildRoom(4, {18, 14}, false)))
+	{
+		return false;
+	}
+
+	const auto Place = [&](const FUnitHandle& Unit, const FIntPoint& Cell)
+	{
+		Sim.Units.Movement[Unit.Index].Position = World.Grid.CellCenter(Cell);
+		Sim.Units.Movement[Unit.Index].CurrentCell = World.Grid.ToIndex(Cell);
+	};
+
+	// Far enough from the lair that its own healing does not apply.
+	const int32 WarriorDef = Sim.FindDefinitionIndex(TEXT("GoblinWarrior"));
+	const FUnitHandle Warrior = Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(10, 14)), true);
+	Sim.Units.Combat[Warrior.Index].CurrentHealth = 10.f;
+	World.StepFor(20);
+	TestTrue(TEXT("Kitchen restores 1 health per second"), FMath::IsNearlyEqual(Sim.Units.Combat[Warrior.Index].CurrentHealth, 11.f, 0.01f));
+
+	Place(Warrior, {20, 16});
+	// Move the guard post too, so the warrior fights here instead of walking back.
+	Sim.SetUnitHome(Warrior, World.Grid.CellCenter(FIntPoint(20, 16)));
+	const FUnitHandle Knight = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Knight")), World.Grid.CellCenter(FIntPoint(20, 16)), false);
+	Sim.Units.Movement[Knight.Index].Position.X += 80.f;
+	const float Expected = (Sim.Units.Combat[Warrior.Index].AttackDamage + 5.f) * 10.f / (10.f + Sim.Units.Combat[Knight.Index].Armor);
+
+	TArray<FDungeonEvent> Events;
+	Sim.DrainEvents(Events);
+	float Dealt = 0.f;
+	for (int32 Step = 0; Step < 80 && Dealt == 0.f; ++Step)
+	{
+		World.StepFor(1);
+		Events.Reset();
+		Sim.DrainEvents(Events);
+		for (const FDungeonEvent& Event : Events)
+		{
+			if (Event.Type == EDungeonEventType::UnitDamaged && Event.Other == Warrior)
+			{
+				Dealt = Event.Value;
+			}
+		}
+	}
+	TestTrue(TEXT("Barracks adds 5 attack damage"), FMath::IsNearlyEqual(Dealt, Expected, 0.01f));
+	TestNull(TEXT("Adventurers get no room bonus"), Sim.FindUnitRoom(Knight.Index));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonLooterRaidTest,
+	"DevKit.Dungeon.Raid.HeroStealsFromTheThrone",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonLooterRaidTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32, 32);
+	FDungeonSimulation& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle()))
+	{
+		return false;
+	}
+	Sim.bLooterRaid = true;
+	// Remove the guard so nothing stands between the hero and the gold.
+	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (Sim.Units.IsSlotActive(Slot))
+		{
+			Sim.Units.Release(Sim.Units.MakeHandle(Slot));
+		}
+	}
+
+	const int32 Gold = Sim.GetGold();
+	FDungeonCommand Start;
+	Start.Type = EDungeonCommandType::DebugStartWave;
+	Sim.SubmitCommand(MoveTemp(Start));
+	World.StepFor(2);
+	TestEqual(TEXT("A raid is one hero"), Sim.Units.GetActiveCount(), 1);
+
+	for (int32 Step = 0; Step < 1200 && Sim.LootEscaped == 0; ++Step)
+	{
+		World.StepFor(1);
+	}
+	TestEqual(TEXT("The hero carried out one load"), Sim.LootEscaped, Sim.Settings.LooterCarry);
+	TestEqual(TEXT("It came from the stockpile"), Sim.GetGold(), Gold - Sim.Settings.LooterCarry);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonResourceRoomTest,
+	"DevKit.Dungeon.Castle.ResourceRoomIncome",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonResourceRoomTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32, 32);
+	FDungeonSimulation& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())
+		|| !TestTrue(TEXT("Mine built"), Sim.BuildRoom(5, {18, 14}, false)))
+	{
+		return false;
+	}
+
+	const int32 Stone = Sim.GetStone();
+	const int32 Gold = Sim.GetGold();
+	// Twenty steps are one second and contain exactly one payout.
+	World.StepFor(20);
+	TestEqual(TEXT("10 stone per second"), Sim.GetStone(), Stone + 10);
+	TestEqual(TEXT("10 gold per second"), Sim.GetGold(), Gold + 10);
 	return true;
 }
 
@@ -469,6 +584,136 @@ bool FDungeonOrderInterruptionTest::RunTest(const FString& Parameters)
 	World.StepFor(1);
 
 	TestTrue(TEXT("A stale handle does not order the recycled unit"), Sim.Units.Brain[Replacement.Index].OrderType != EUnitOrderType::Move);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonAttackersDoNotShoveTargetTest,
+	"DevKit.Dungeon.Combat.CrowdingAttackersDoNotShoveTheTarget",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonAttackersDoNotShoveTargetTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	const FUnitHandle Knight = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Knight")), World.Grid.CellCenter(FIntPoint(8, 12)), false);
+	if (!Sim.Units.IsValid(Knight))
+	{
+		AddError(TEXT("Could not spawn the knight"));
+		return false;
+	}
+
+	// Single file, so the rear warriors have to get past the front one.
+	TArray<FUnitHandle> Warriors;
+	for (int32 Column = 10; Column <= 12; ++Column)
+	{
+		Warriors.Add(Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("GoblinWarrior")), World.Grid.CellCenter(FIntPoint(Column, 12)), true));
+	}
+
+	FDungeonEventTally Tally;
+	for (int32 Step = 0; Step < 200 && Tally.Damaged == 0; ++Step)
+	{
+		World.StepFor(1);
+		Tally.Collect(Sim);
+	}
+	// Let the first contact settle before taking the reference position.
+	World.StepFor(10);
+	if (!Sim.Units.IsValid(Knight))
+	{
+		AddError(TEXT("The knight died before the fight settled"));
+		return false;
+	}
+
+	const FVector2f Start = Sim.Units.Movement[Knight.Index].Position;
+	float MaxDrift = 0.f;
+	int32 MaxInRange = 0;
+	for (int32 Step = 0; Step < 60 && Sim.Units.IsValid(Knight); ++Step)
+	{
+		World.StepFor(1);
+		if (!Sim.Units.IsValid(Knight))
+		{
+			break;
+		}
+
+		const FUnitMovementData& KnightMove = Sim.Units.Movement[Knight.Index];
+		MaxDrift = FMath::Max(MaxDrift, FVector2f::Distance(Start, KnightMove.Position));
+
+		int32 InRange = 0;
+		for (const FUnitHandle& Warrior : Warriors)
+		{
+			if (Sim.Units.IsValid(Warrior))
+			{
+				const FUnitMovementData& Move = Sim.Units.Movement[Warrior.Index];
+				const float Gap = FVector2f::Distance(Move.Position, KnightMove.Position) - Move.Radius - KnightMove.Radius;
+				InRange += Gap <= Sim.Units.Combat[Warrior.Index].AttackRange ? 1 : 0;
+			}
+		}
+		MaxInRange = FMath::Max(MaxInRange, InRange);
+	}
+
+	AddInfo(FString::Printf(TEXT("Target drift %.1f cm, attackers in range %d"), MaxDrift, MaxInRange));
+	TestTrue(TEXT("The fighting target stays put"), MaxDrift < 10.f);
+	TestTrue(TEXT("Rear attackers get around the front one"), MaxInRange >= 2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonSurroundedTargetTest,
+	"DevKit.Dungeon.Combat.ExtraAttackersWaitWhenTargetIsSurrounded",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonSurroundedTargetTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+
+	// Nobody dies, so the crowd can be observed after it settles.
+	const auto MakeImmortal = [&Sim](const FUnitHandle& Unit)
+	{
+		Sim.Units.Combat[Unit.Index].MaxHealth = 1.0e6f;
+		Sim.Units.Combat[Unit.Index].CurrentHealth = 1.0e6f;
+	};
+
+	const FUnitHandle Knight = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Knight")), World.Grid.CellCenter(FIntPoint(9, 12)), false);
+	MakeImmortal(Knight);
+	TArray<FUnitHandle> Warriors;
+	for (int32 Column = 11; Column <= 13; ++Column)
+	{
+		for (int32 Row = 10; Row <= 13; ++Row)
+		{
+			const FUnitHandle Warrior = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("GoblinWarrior")), World.Grid.CellCenter(FIntPoint(Column, Row)), true);
+			MakeImmortal(Warrior);
+			Warriors.Add(Warrior);
+		}
+	}
+
+	World.StepFor(300);
+	TArray<FVector2f> Before;
+	for (const FUnitHandle& Warrior : Warriors)
+	{
+		Before.Add(Sim.Units.Movement[Warrior.Index].Position);
+	}
+	World.StepFor(40);
+
+	int32 InRange = 0;
+	float MaxWaitingMove = 0.f;
+	const FUnitMovementData& KnightMove = Sim.Units.Movement[Knight.Index];
+	for (int32 Index = 0; Index < Warriors.Num(); ++Index)
+	{
+		const FUnitMovementData& Move = Sim.Units.Movement[Warriors[Index].Index];
+		const float Gap = FVector2f::Distance(Move.Position, KnightMove.Position) - Move.Radius - KnightMove.Radius;
+		if (Gap <= Sim.Units.Combat[Warriors[Index].Index].AttackRange)
+		{
+			++InRange;
+		}
+		else
+		{
+			MaxWaitingMove = FMath::Max(MaxWaitingMove, FVector2f::Distance(Before[Index], Move.Position));
+		}
+	}
+
+	AddInfo(FString::Printf(TEXT("Attackers in range %d, furthest a waiting unit moved %.1f cm"), InRange, MaxWaitingMove));
+	TestTrue(TEXT("The target is surrounded"), InRange >= 4);
+	TestTrue(TEXT("Attackers without room stand still"), MaxWaitingMove < 60.f);
 	return true;
 }
 

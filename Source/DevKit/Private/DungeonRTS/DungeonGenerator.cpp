@@ -143,7 +143,7 @@ void FDungeonGenerator::GenerateStarterDungeon(FDungeonSimulation& Sim, TConstAr
 		const TCHAR* ID;
 		int32 Count;
 	};
-	const FStarter Starters[] = { { TEXT("Worker"), 3 }, { TEXT("GoblinWarrior"), 2 }, { TEXT("GoblinArcher"), 1 } };
+	const FStarter Starters[] = { { TEXT("Worker"), Sim.Settings.bWorkersEnabled ? 3 : 0 }, { TEXT("GoblinWarrior"), 2 }, { TEXT("GoblinArcher"), 1 } };
 
 	int32 CellCursor = 0;
 	for (const FStarter& Starter : Starters)

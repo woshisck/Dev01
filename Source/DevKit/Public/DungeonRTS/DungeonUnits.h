@@ -139,6 +139,20 @@ struct FUnitBrainData
 
 	float CommitTimer = 0.f;
 	float RetryTimer = 0.f;
+
+	/** Melee approach bookkeeping: gives up for a moment when the gap to the target stops shrinking. */
+	FUnitHandle ApproachTarget;
+	float ApproachBestGap = TNumericLimits<float>::Max();
+	float ApproachStallTime = 0.f;
+	float ApproachWaitTime = 0.f;
+
+	/** Hero skills: a positive time means the skill is running. */
+	float ChargeTime = 0.f;
+	float ChargeCooldown = 0.f;
+	float ShieldTime = 0.f;
+	float ShieldCooldown = 0.f;
+	float HealTime = 0.f;
+	float HealCooldown = 0.f;
 	float WorkProgress = 0.f;
 
 	float Aggression = 0.5f;

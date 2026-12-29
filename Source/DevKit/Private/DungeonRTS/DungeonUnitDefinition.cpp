@@ -200,4 +200,28 @@ void UDungeonUnitDefinition::BuildDefaultDefinitions(TArray<FDungeonUnitDefData>
 		Thief.VisualSize = FVector3f(60.f, 60.f, 150.f);
 		OutDefinitions.Add(Thief);
 	}
+	{
+		FDungeonUnitDefData Hero;
+		Hero.ID = TEXT("HeroLooter");
+		Hero.DisplayName = TEXT("Hero Looter");
+		Hero.Species = TEXT("Human");
+		Hero.Faction = EDungeonFaction::Adventurer;
+		Hero.Role = EDungeonUnitRole::Hero;
+		Hero.MaxHealth = 600.f;
+		Hero.Damage = 18.f;
+		Hero.Armor = 4.f;
+		Hero.MoveSpeed = 300.f;
+		Hero.Radius = 42.f;
+		Hero.AttackRange = 30.f;
+		Hero.AttackInterval = 1.f;
+		Hero.SiegeDPS = 45.f;
+		Hero.XPReward = 60;
+		Hero.GoldReward = 80;
+		Hero.Aggression = 0.6f;
+		Hero.Courage = 1.f;
+		Hero.Greed = 1.f;
+		Hero.Color = FLinearColor(1.f, 0.8f, 0.1f);
+		Hero.VisualSize = FVector3f(90.f, 90.f, 220.f);
+		OutDefinitions.Add(Hero);
+	}
 }

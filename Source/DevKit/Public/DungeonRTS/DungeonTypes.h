@@ -99,7 +99,9 @@ enum class EDungeonUnitRole : uint8
 	Melee,
 	Ranged,
 	Siege,
-	Thief
+	Thief,
+	/** Lone looter with charge, heal and shield skills. */
+	Hero
 };
 
 enum class EDungeonStructureType : uint8

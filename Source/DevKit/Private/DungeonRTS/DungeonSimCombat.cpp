@@ -68,7 +68,18 @@ void FDungeonSimulation::ApplyDamage(int32 Slot, float Amount, const FUnitHandle
 	}
 
 	FUnitCombatData& Combat = Units.Combat[Slot];
-	const float Applied = FMath::Max(1.f, Amount * 10.f / (10.f + FMath::Max(0.f, Combat.Armor)));
+	// A raised shield stops most of what arrives from within 60 degrees of where the unit faces.
+	if (Brain.ShieldTime > 0.f && Units.IsValid(Source))
+	{
+		const float Yaw = FMath::DegreesToRadians(Units.Movement[Slot].FacingYaw);
+		const FVector2f ToSource = (Units.Movement[Source.Index].Position - Units.Movement[Slot].Position).GetSafeNormal();
+		if (FVector2f::DotProduct(ToSource, FVector2f(FMath::Cos(Yaw), FMath::Sin(Yaw))) >= 0.5f)
+		{
+			Amount *= 0.2f;
+		}
+	}
+
+	const float Applied = FMath::Max(1.f, Amount * 10.f / (10.f + FMath::Max(0.f, Combat.Armor + GetRoomBonus(Slot).Armor)));
 	Combat.CurrentHealth -= Applied;
 
 	PublishEvent(EDungeonEventType::UnitDamaged, Units.MakeHandle(Slot), Source, FIntPoint::ZeroValue, Applied, 0);
@@ -112,7 +123,7 @@ void FDungeonSimulation::FireProjectile(int32 Slot, int32 TargetSlot)
 	Projectile->Position = Move.Position + Direction * Move.Radius;
 	Projectile->PrevPosition = Projectile->Position;
 	Projectile->Velocity = Direction * Speed;
-	Projectile->Damage = Combat.AttackDamage;
+	Projectile->Damage = Combat.AttackDamage + GetRoomBonus(Slot).Damage;
 	Projectile->RemainingLife = 3.f;
 	Projectile->Faction = Units.Brain[Slot].Faction;
 	Projectile->Owner = Units.MakeHandle(Slot);
@@ -137,6 +148,18 @@ void FDungeonSimulation::ResolveCombat()
 			continue;
 		}
 
+		const FDungeonRoomBonus Bonus = GetRoomBonus(Slot);
+		if (Bonus.HealPerSecond > 0.f)
+		{
+			Combat.CurrentHealth = FMath::Min(Combat.MaxHealth, Combat.CurrentHealth + Bonus.HealPerSecond * StepSeconds);
+		}
+
+		// Healing and charging occupy the hero's hands.
+		if (Brain.HealTime > 0.f || Brain.ChargeTime > 0.f)
+		{
+			continue;
+		}
+
 		if (Brain.Action == EUnitAction::Attacking)
 		{
 			if (Units.IsValid(Brain.CombatTarget))
@@ -154,14 +177,14 @@ void FDungeonSimulation::ResolveCombat()
 				if (GapBetween(Slot, TargetSlot) <= Combat.AttackRange && Combat.AttackCooldown <= 0.f
 					&& (!bRanged || Grid.HasLineOfSight(Move.Position, Units.Movement[TargetSlot].Position)))
 				{
-					Combat.AttackCooldown = Combat.AttackInterval;
+					Combat.AttackCooldown = Combat.AttackInterval / Bonus.AttackSpeedScale;
 					if (bRanged)
 					{
 						FireProjectile(Slot, TargetSlot);
 					}
 					else
 					{
-						ApplyDamage(TargetSlot, Combat.AttackDamage, Units.MakeHandle(Slot));
+						ApplyDamage(TargetSlot, Combat.AttackDamage + Bonus.Damage, Units.MakeHandle(Slot));
 					}
 				}
 			}
@@ -177,9 +200,9 @@ void FDungeonSimulation::ResolveCombat()
 
 				if (Combat.AttackCooldown <= 0.f && GapToCell(Units.Movement[Slot].Position, Units.Movement[Slot].Radius, Structure->Cell) <= Combat.AttackRange + 5.f)
 				{
-					Combat.AttackCooldown = Combat.AttackInterval;
+					Combat.AttackCooldown = Combat.AttackInterval / Bonus.AttackSpeedScale;
 					// Walls only yield to siege damage; the relic takes ordinary attacks.
-					const float Amount = Structure->IsWall() ? Combat.SiegeDPS * Combat.AttackInterval : Combat.AttackDamage;
+					const float Amount = Structure->IsWall() ? Combat.SiegeDPS * Combat.AttackInterval : Combat.AttackDamage + Bonus.Damage;
 					DamageStructure(Brain.TargetStructure, Amount, Units.MakeHandle(Slot));
 				}
 			}

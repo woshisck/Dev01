@@ -131,7 +131,7 @@ void FDungeonSimulation::SteerToward(int32 Slot, const FVector2f& Target, float 
 	{
 		return;
 	}
-	Move.DesiredVelocity = (Delta / Distance) * (Move.MovementSpeed * SpeedScale);
+	Move.DesiredVelocity = (Delta / Distance) * (Move.MovementSpeed * SpeedScale * GetRoomBonus(Slot).MoveSpeedScale);
 }
 
 bool FDungeonSimulation::BeginBreach(int32 Slot, int32 StructureID)
@@ -286,6 +286,153 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 	return true;
 }
 
+// Attackers this close wait for an opening instead of pushing on.
+static const float DungeonMeleeWaitGap = 150.f;
+
+bool FDungeonSimulation::IsEngaged(int32 Slot) const
+{
+	const FUnitBrainData& Brain = Units.Brain[Slot];
+	if (Brain.Action == EUnitAction::BreakingWall)
+	{
+		return true;
+	}
+	if (Brain.Action != EUnitAction::Attacking)
+	{
+		return false;
+	}
+
+	const float Range = Units.Combat[Slot].AttackRange;
+	if (Units.IsValid(Brain.CombatTarget))
+	{
+		return GapBetween(Slot, Brain.CombatTarget.Index) <= Range;
+	}
+
+	const FDungeonStructure* Structure = Structures.Find(Brain.TargetStructure);
+	const FUnitMovementData& Move = Units.Movement[Slot];
+	return Structure && GapToCell(Move.Position, Move.Radius, Structure->Cell) <= Range + 5.f;
+}
+
+bool FDungeonSimulation::FindMeleeSpot(int32 Slot, int32 TargetSlot, FVector2f& OutSpot) const
+{
+	const FUnitMovementData& Move = Units.Movement[Slot];
+	const FUnitMovementData& TargetMove = Units.Movement[TargetSlot];
+	const float Reach = TargetMove.Radius + Move.Radius + Units.Combat[Slot].AttackRange * 0.5f;
+
+	const auto IsClearFloor = [this, &Move](const FVector2f& Point)
+	{
+		for (const FVector2f& Edge : { FVector2f(1.f, 0.f), FVector2f(-1.f, 0.f), FVector2f(0.f, 1.f), FVector2f(0.f, -1.f) })
+		{
+			const FIntPoint Cell = Grid.PosToCell(Point + Edge * Move.Radius);
+			if (!Grid.IsInBounds(Cell) || !Grid.IsWalkable(Cell))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+
+	// Try the side the attacker is already on first, then fan out both ways around the target.
+	const FVector2f FromTarget = Move.Position - TargetMove.Position;
+	const float BaseAngle = FMath::Atan2(FromTarget.Y, FromTarget.X);
+	constexpr int32 Samples = 24;
+	for (int32 Index = 0; Index < Samples; ++Index)
+	{
+		const int32 Offset = (Index % 2 != 0) ? (Index + 1) / 2 : -(Index / 2);
+		const float Angle = BaseAngle + static_cast<float>(Offset) * (2.f * PI / Samples);
+		const FVector2f Spot = TargetMove.Position + FVector2f(FMath::Cos(Angle), FMath::Sin(Angle)) * Reach;
+		if (!IsClearFloor(Spot))
+		{
+			continue;
+		}
+
+		bool bTaken = false;
+		Spatial.ForEachNear(Spot, Move.Radius * 2.f + 30.f, [&](int32 Other)
+		{
+			if (bTaken || Other == Slot || Other == TargetSlot || !Units.IsSlotActive(Other) || !IsEngaged(Other))
+			{
+				return;
+			}
+			const FUnitMovementData& OtherMove = Units.Movement[Other];
+			bTaken = FVector2f::Distance(OtherMove.Position, Spot) < Move.Radius + OtherMove.Radius + 8.f;
+		});
+		if (!bTaken)
+		{
+			OutSpot = Spot;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool FDungeonSimulation::ApproachMeleeTarget(int32 Slot, int32 TargetSlot)
+{
+	const FUnitMovementData& Move = Units.Movement[Slot];
+	const FVector2f TargetPosition = Units.Movement[TargetSlot].Position;
+	FUnitBrainData& Brain = Units.Brain[Slot];
+
+	if (FVector2f::Distance(Move.Position, TargetPosition) >= Grid.GetCellSize() * 3.f
+		|| !Grid.HasLineOfSight(Move.Position, TargetPosition))
+	{
+		return false;
+	}
+
+	if (!(Brain.ApproachTarget == Brain.CombatTarget))
+	{
+		Brain.ApproachTarget = Brain.CombatTarget;
+		Brain.ApproachBestGap = TNumericLimits<float>::Max();
+		Brain.ApproachStallTime = 0.f;
+		Brain.ApproachWaitTime = 0.f;
+	}
+
+	const float Gap = GapBetween(Slot, TargetSlot);
+	const bool bClose = Gap <= DungeonMeleeWaitGap;
+	const auto Wait = [this, &Brain, Slot]()
+	{
+		if (Brain.NavState != EUnitNavState::None)
+		{
+			StopMoving(Slot);
+		}
+		return true;
+	};
+
+	if (Brain.ApproachWaitTime > 0.f)
+	{
+		Brain.ApproachWaitTime -= StepSeconds;
+		if (bClose)
+		{
+			return Wait();
+		}
+	}
+
+	FVector2f Spot;
+	if (!FindMeleeSpot(Slot, TargetSlot, Spot))
+	{
+		return bClose && Wait();
+	}
+
+	if (Gap < Brain.ApproachBestGap - 10.f)
+	{
+		Brain.ApproachBestGap = Gap;
+		Brain.ApproachStallTime = 0.f;
+	}
+	else
+	{
+		Brain.ApproachStallTime += StepSeconds;
+		// A free spot that cannot be reached, for example behind the target in a corridor.
+		if (bClose && Brain.ApproachStallTime > 1.5f)
+		{
+			Brain.ApproachWaitTime = 1.f;
+			Brain.ApproachStallTime = 0.f;
+			Brain.ApproachBestGap = TNumericLimits<float>::Max();
+			return Wait();
+		}
+	}
+
+	Wait();
+	SteerToward(Slot, Spot, 1.f);
+	return true;
+}
+
 void FDungeonSimulation::CalculateDesiredMovement()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(DungeonSimulation_Movement);
@@ -333,10 +480,18 @@ void FDungeonSimulation::CalculateDesiredMovement()
 				if (bInRange && bHasSight)
 				{
 					// Hold position and let combat resolve the hit.
+					Brain.ApproachBestGap = TNumericLimits<float>::Max();
+					Brain.ApproachStallTime = 0.f;
+					Brain.ApproachWaitTime = 0.f;
 					if (Brain.NavState != EUnitNavState::None)
 					{
 						StopMoving(Slot);
 					}
+					break;
+				}
+
+				if (Combat.ProjectileSpeed <= 0.f && ApproachMeleeTarget(Slot, TargetSlot))
+				{
 					break;
 				}
 
@@ -393,12 +548,30 @@ void FDungeonSimulation::CalculateDesiredMovement()
 		default:
 			break;
 		}
+
+		if (Brain.Role == EDungeonUnitRole::Hero)
+		{
+			UpdateHeroSkills(Slot);
+		}
 	}
 }
 
 void FDungeonSimulation::ResolveLocalAvoidance()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(DungeonSimulation_Avoidance);
+
+	// Units standing still to hit something are immovable to everyone else, otherwise a crowd shoves the fight around.
+	// Collected up front because the loop below changes the velocities this test reads.
+	TBitArray<> Anchored(false, Units.GetCapacity());
+	for (int32 Slot = 0; Slot < Units.GetCapacity(); ++Slot)
+	{
+		if (!Units.IsSlotActive(Slot))
+		{
+			continue;
+		}
+
+		Anchored[Slot] = Units.Movement[Slot].DesiredVelocity.IsZero() && IsEngaged(Slot);
+	}
 
 	for (int32 Slot = 0; Slot < Units.GetCapacity(); ++Slot)
 	{
@@ -409,10 +582,12 @@ void FDungeonSimulation::ResolveLocalAvoidance()
 
 		FUnitMovementData& Move = Units.Movement[Slot];
 		FVector2f Push = FVector2f::ZeroVector;
+		// Directions pointing away from the anchored units this one is touching.
+		TArray<FVector2f, TInlineAllocator<8>> Blockers;
 
 		Spatial.ForEachNear(Move.Position, Move.Radius * 2.f + 30.f, [&](int32 Other)
 		{
-			if (Other == Slot || !Units.IsSlotActive(Other))
+			if (Other == Slot || !Units.IsSlotActive(Other) || (Anchored[Slot] && !Anchored[Other]))
 			{
 				return;
 			}
@@ -436,12 +611,48 @@ void FDungeonSimulation::ResolveLocalAvoidance()
 			Away /= Distance;
 
 			Push += Away * ((Combined - FMath::Min(Distance, Combined)) / Combined);
+			if (!Anchored[Slot] && Anchored[Other])
+			{
+				Blockers.Add(Away);
+			}
 		});
+
+		// Walk around the most head-on blocker at unchanged speed instead of pressing into it.
+		const FVector2f Wanted = Move.DesiredVelocity;
+		const FVector2f* HeadOn = nullptr;
+		float MostInward = 0.f;
+		for (const FVector2f& Away : Blockers)
+		{
+			const float Inward = FVector2f::DotProduct(Wanted, Away);
+			if (Inward < MostInward)
+			{
+				MostInward = Inward;
+				HeadOn = &Away;
+			}
+		}
+		if (HeadOn)
+		{
+			const FVector2f Tangent(-HeadOn->Y, HeadOn->X);
+			const float Along = FVector2f::DotProduct(Wanted, Tangent);
+			// A dead-centre approach has no preferred side, so pick one from the slot to stay deterministic.
+			const float Side = FMath::Abs(Along) > 1.f ? FMath::Sign(Along) : ((Slot & 1) != 0 ? 1.f : -1.f);
+			Move.DesiredVelocity = Tangent * (Side * Wanted.Size());
+
+			// The new heading may run into a second blocker, so drop whatever still points inward.
+			for (const FVector2f& Away : Blockers)
+			{
+				const float Inward = FVector2f::DotProduct(Move.DesiredVelocity, Away);
+				if (Inward < 0.f)
+				{
+					Move.DesiredVelocity -= Away * Inward;
+				}
+			}
+		}
 
 		if (!Push.IsNearlyZero(0.01f))
 		{
 			Move.DesiredVelocity += Push * (Move.MovementSpeed * 1.5f);
-			Move.DesiredVelocity = Move.DesiredVelocity.GetClampedToMaxSize(Move.MovementSpeed * 1.3f);
+			Move.DesiredVelocity = Move.DesiredVelocity.GetClampedToMaxSize(FMath::Max(Move.MovementSpeed * 1.3f, Wanted.Size()));
 		}
 	}
 }

@@ -41,6 +41,7 @@ void FDungeonSimulation::ResetRuntimeState()
 	bWaveActive = false;
 	bWaveSpawningDone = true;
 	WaveAliveAtStart = 0;
+	LootEscaped = 0;
 	SimTime = 0.0;
 	Accumulator = 0.f;
 	LastGridRevision = Grid.GetRevision();
@@ -548,6 +549,11 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		if (!Def || Def->Faction != EDungeonFaction::Monster)
 		{
 			RejectCommand(TEXT("Unknown monster type"));
+			return;
+		}
+		if (Def->Role == EDungeonUnitRole::Worker && !Settings.bWorkersEnabled)
+		{
+			RejectCommand(TEXT("Workers are disabled"));
 			return;
 		}
 		if (Layout.LairCell == INDEX_NONE)

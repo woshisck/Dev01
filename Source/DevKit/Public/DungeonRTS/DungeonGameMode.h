@@ -6,6 +6,7 @@
 
 class ADungeonCameraPawn;
 class APlayerStart;
+class FDungeonSimulation;
 
 /**
  * Entry point for the dungeon defence mode. Works on any map: open it with
@@ -31,6 +32,10 @@ public:
 	/** Outer corner of grid cell (0,0). Z is the floor height. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Dungeon")
 	FVector GridWorldOrigin = FVector::ZeroVector;
+
+protected:
+	/** Applies mode rules to a freshly started simulation, before its first step. */
+	virtual void ConfigureSimulation(FDungeonSimulation& Sim) const {}
 
 private:
 	/** Starts the simulation once. Safe to call repeatedly. */

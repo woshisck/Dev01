@@ -507,7 +507,13 @@ void UDungeonPresentationSubsystem::LoadSkeletalArt(const FDungeonSimulation& Si
 	const UDungeonSettings* Settings = UDungeonSettings::Get();
 	for (int32 DefIndex = 0; DefIndex < Sim.Definitions.Num(); ++DefIndex)
 	{
-		if (const FDungeonSkeletalVisual* Source = Settings->SkeletalVisuals.Find(Sim.Definitions[DefIndex].ID))
+		const FDungeonSkeletalVisual* Source = Settings->SkeletalVisuals.Find(Sim.Definitions[DefIndex].ID);
+		if (!Source && Sim.Definitions[DefIndex].Role == EDungeonUnitRole::Hero)
+		{
+			// The hero borrows the knight's art until it has its own.
+			Source = Settings->SkeletalVisuals.Find(TEXT("Knight"));
+		}
+		if (Source)
 		{
 			FSkeletalArt& Art = SkeletalArt[DefIndex];
 			Art.Mesh = Load(Source->Mesh);
@@ -847,7 +853,7 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			}
 		}
 		// Rugs and low furnishings keep the entire playable footprint passable.
-		const int32 Rugs[] = {5,6,5,8,4};
+		const int32 Rugs[] = {5,6,5,8,4,6};
 		const int32 Rug = Room.Kind==INDEX_NONE ? 4 : Rugs[Room.Kind];
 		Block(3,W/2,D/2,0,W-.62f,D-.62f,.008f);
 		Block(Rug,W/2,D/2,.008f,W-.72f,D-.72f,.009f);
@@ -886,6 +892,14 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			{
 				Block(7,.84f+.46f*I,D-.26f,.38f,.07f,.07f,.68f);
 				Block(3,.84f+.46f*I,D-.26f,.56f,.3f,.12f,.06f);
+			}
+			break;
+		case 5:
+			// Ore crates topped with gold.
+			for (float X : {.6f,W/2,W-.6f})
+			{
+				Block(6,X,D-.5f,.02f,.6f,.6f,.34f);
+				Block(3,X,D-.5f,.36f,.36f,.36f,.14f);
 			}
 			break;
 		}

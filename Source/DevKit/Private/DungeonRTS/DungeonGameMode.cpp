@@ -25,7 +25,16 @@ bool ADungeonGameMode::EnsureSimulationStarted()
 	{
 		return false;
 	}
-	return SimSubsystem->IsRunning() || SimSubsystem->StartSimulation(GridWorldOrigin);
+	if (SimSubsystem->IsRunning())
+	{
+		return true;
+	}
+	if (!SimSubsystem->StartSimulation(GridWorldOrigin))
+	{
+		return false;
+	}
+	ConfigureSimulation(*SimSubsystem->GetSimulation());
+	return true;
 }
 
 FVector ADungeonGameMode::GetFocusLocation() const
@@ -147,6 +156,7 @@ void ADungeonGameMode::RestartDungeon()
 		return;
 	}
 
+	ConfigureSimulation(*SimSubsystem->GetSimulation());
 	bVisualsBuilt = Presentation->BuildVisuals();
 
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
