@@ -6,18 +6,31 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | UE 5.8 DevKitEditor built. All 15 dungeon tests passed. Headless launcher started a 128×128 grid with 6 units and 4 structures. |
-| Last updated | 2026-12-25 (gates and chests are not yet compiled or tested) |
+| Status | UE 5.8 DevKitEditor built. All 24 dungeon tests passed headlessly. |
+| Last updated | 2026-12-30 |
 
 ## 1. How to launch
 
 ### Runtime castle prototype
 
-Run `PlayCastle.bat` or play `/Game/RTS/RTS_Castle`. The map supplies lighting. DungeonGameMode creates the 4×4 throne room, relic and guard on Play. Restart resets the layout. The Raven map uses its existing floor sections.
+Play `/Game/RTS/RTS_Castle`. The map supplies lighting. DungeonGameMode creates the 4×4 throne room, relic and guard on Play. Restart resets the layout. The Raven map uses its existing floor sections.
 
-Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom) or M (barracks). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
+Hold **F4** for controls. Hover over a room card to see its effect, unit and size. Select a unit for HP, attack, armor and experience progress. The HUD shows up to three recent events.
 
-`FDungeonSimulation::BuildRoom` checks the footprint, shared edge, stone, unit definition and capacity. Success spends the displayed cost, opens the cells and adds one permanent unit at the indicated room's center. The entrance moves south when a new room extends its lane. Rooms use one floor and share open edges. Furnishings are visual and rooms have no production or respawn timer.
+Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom), M (barracks) or J (resource room). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
+
+`FDungeonSimulation::BuildRoom` checks the footprint, shared edge, stone, unit definition and capacity. Success spends the displayed cost, opens the cells and adds one permanent unit at the indicated room's center. The entrance moves south when a new room extends its lane. Rooms use one floor and share open edges. Units do not respawn.
+
+| Room | Unit on placement | Ongoing effect |
+|---|---|---|
+| Corridor | Worker | Friendly units move 20% faster inside. |
+| Treasury | Goblin Archer | Adds 5 gold to the stockpile every 10 simulation seconds from placement. |
+| Kitchen | Worker | Friendly units inside recover 3% of their maximum HP per second. |
+| Bedroom | Worker | All friendly units gain 10% maximum HP. Existing wounds retain their damage amount. |
+| Barracks | Goblin Warrior | Friendly combat units gain 15% attack damage. Workers are excluded. |
+| Resource Room | Worker | Each 3×3 room costs 8 stone and adds 1 stone to the stockpile every simulation second after placement. All resource rooms contribute. |
+
+Treasuries, bedrooms and barracks each contribute up to five times, for a combined maximum of 25 gold per 10 seconds, +50% HP and +75% attack damage. Additional rooms still grant their placement unit. Local effects follow the unit's center cell. Invaders receive no room bonuses.
 
 `/Game/RTS/RTS_Dungeon` uses the castle interior. On start and restart, the simulation reads the axis-aligned static mesh slabs tagged `DungeonCastleFloor`. Keep their edges on 200 cm boundaries and preserve the entrance, lair, relic and hoard locations in DungeonGenerator.cpp. The internal movement and placement cells are invisible. Areas outside the slabs block movement, sight and digging. Maps without tagged slabs use the original generated rooms.
 
@@ -67,7 +80,8 @@ Beta-test console commands. Units appear free at the cursor cell, or at the lair
 
 | Command | Spawns |
 |---|---|
-| `DungeonSpawn <UnitID> [Count]` | Any unit by ID: `GoblinWarrior`, `GoblinArcher`, `Worker`, `Knight`, `HumanArcher`, `Sapper`, `Thief` |
+| `DungeonSpawn <UnitID> [Count]` | Any unit by ID: `GoblinWarrior`, `GoblinArcher`, `Worker`, `Knight`, `HumanArcher`, `Sapper`, `Thief`, `Looter` |
+| `DungeonSpawn Looter` | Treasure hunter with 100 HP. From wave 2, one Looter replaces the first thief each wave. Below 60% HP it automatically casts Second Wind once, healing 30% of max HP even during escape. Watch the event log for the cast. |
 | `DungeonSpawnGoblinWarrior [Count]` | Goblin warrior (monster side) |
 | `DungeonSpawnGoblinArcher [Count]` | Goblin archer (monster side) |
 | `DungeonSpawnKnight [Count]` | Hero knight |
@@ -180,6 +194,10 @@ Source: `# Dungeon RTS — Building System Design D.md`, priorities 04 and 05.
 | `Structures.GateOpensAndCloses` | Gate delay, connected cells, navigation cost per faction |
 | `Economy.ChestGoldMovesWithoutDuplication` | Deposit and withdrawal keep the gold total |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
+| `Castle.ResourceRoomIncome` | Checks individual payout times, rejected placement and repeated stone income. |
+| `Castle.RoomStackLimits` | Checks six rooms of each global type, preserved wounds and two income cycles. |
+| `Castle.RoomEffects` | Covers room bonuses, corridor exit, treasury timing and enemy exclusions. |
+| `Combat.LooterSecondWind` | Checks that the Looter saves its heal until wounded and only casts once. |
 | `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
 | `Debug.SpawnHeroAndStartWaveCommands` | Spawn a knight, reject an unknown unit and start the wave early. |
 | `Waves.FirstWaveFightsTheStarterMinions` | Starter minions attack-move toward the entrance, fight the first party and resolve the wave within 300 s. Idle defenders can miss the party. |

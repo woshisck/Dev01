@@ -10,7 +10,7 @@
 #include "DungeonRTS/DungeonSimulationSubsystem.h"
 
 static const double DungeonLogLifetime = 7.0;
-static const int32 DungeonMaxLogLines = 8;
+static const int32 DungeonMaxLogLines = 3;
 
 void ADungeonHUD::BeginPlay()
 {
@@ -82,6 +82,9 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 			AddLogLine(FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.6f, 0.2f));
 		}
 		break;
+	case EDungeonEventType::SecondWindCast:
+		AddLogLine(FString::Printf(TEXT("Looter casts Second Wind (+%d HP)"), FMath::RoundToInt(Event.Value)), FLinearColor(0.4f, 1.f, 0.6f));
+		break;
 	case EDungeonEventType::LootStolen:
 		AddLogLine(FString::Printf(TEXT("%d gold stolen from the treasury"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.85f, 0.2f));
 		break;
@@ -112,6 +115,17 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 	}
 }
 
+// Fit text to the actual font metrics so cards stay readable across viewport sizes.
+void ADungeonHUD::DrawFitted(const FString& Text, float X, float Y, float W, float H, const FLinearColor& Color, bool bCenter)
+{
+	if (Text.IsEmpty() || W <= 0 || H <= 0) return;
+	float TW = 0.f, TH = 0.f;
+	GetTextSize(Text, TW, TH, GEngine->GetMediumFont(), 1.f);
+	if (TW <= 0.f || TH <= 0.f) return;
+	const float Scale = FMath::Min(W / TW, H / TH);
+	DrawLabel(Text, X + (bCenter ? (W - TW * Scale) * .5f : 0.f), Y + (H - TH * Scale) * .5f, Color, Scale);
+}
+
 void ADungeonHUD::DrawLabel(const FString& Text, float X, float Y, const FLinearColor& Color, float Scale)
 {
 	DrawText(Text, Color, X, Y, GEngine->GetMediumFont(), Scale, false);
@@ -134,22 +148,23 @@ void ADungeonHUD::DrawHUD()
 		return;
 	}
 
-	DrawResourceBar(*Sim);
-	DrawRelicBar(*Sim);
+	UIScale = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f), .8f, 2.5f);
 	DrawHealthBars(*Sim);
 	DrawStructureLabels(*Sim);
+	DrawResourceBar(*Sim);
+	DrawRelicBar(*Sim);
 	DrawHeroTracker(*Sim);
 	DrawSelectionPanel(*Sim);
 	DrawLog();
 	RoomButtons.Reset();
-	if (Sim->Layout.Rooms.IsEmpty()) DrawHelp();
-	else if (Sim->GameState != EDungeonGameState::Lost && Sim->GameState != EDungeonGameState::Won) DrawRooms(*Sim);
+	if (!Sim->Layout.Rooms.IsEmpty() && Sim->GameState != EDungeonGameState::Lost && Sim->GameState != EDungeonGameState::Won) DrawRooms(*Sim);
 	DrawMinimap(*Sim);
 	if (Cast<ADungeonPlayerController>(GetOwningPlayerController()) && Cast<ADungeonPlayerController>(GetOwningPlayerController())->IsDebugOverlayEnabled())
 	{
 		DrawStats(*Sim);
 	}
 	DrawEndScreen(*Sim);
+	if (auto* PC = GetOwningPlayerController(); PC && PC->IsInputKeyDown(EKeys::F4)) DrawHelp();
 
 	if (const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController()))
 	{
@@ -172,8 +187,16 @@ void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
 	const UDungeonSimulationSubsystem* SimSubsystem = GetWorld()->GetSubsystem<UDungeonSimulationSubsystem>();
 	const float Speed = SimSubsystem ? SimSubsystem->GetTimeScale() : 1.f;
 
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 8.f, 8.f, 460.f, 74.f);
-	DrawLabel(FString::Printf(TEXT("Stone %d    Gold %d    Exposed %d"), Sim.GetStone(), Sim.GetGold(), Sim.GetExposedGold()), 16.f, 12.f, FLinearColor::White, 1.2f);
+	const float S = UIScale;
+	const float W = FMath::Min(360.f * S, Canvas->SizeX * .33f);
+	const auto* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
+	const FString Mode = Controller && Controller->GetRoomKind() == INDEX_NONE ? Controller->GetModeLabel() : FString();
+	const bool bMode = !Mode.IsEmpty() && Mode != TEXT("Select");
+	DrawRect(FLinearColor(.01f,.02f,.035f,.92f), 10*S, 10*S, W, (bMode ? 98 : 70)*S);
+	FString Stock = FString::Printf(TEXT("Stone %d    Gold %d"), Sim.GetStone(), Sim.GetGold());
+	if (Sim.GetExposedGold() > 0) Stock += FString::Printf(TEXT("    Exposed %d"), Sim.GetExposedGold());
+	DrawFitted(Stock, 22*S, 16*S, W-24*S, 27*S, FLinearColor::White);
+	if (bMode) DrawFitted(Mode, 22*S, 76*S, W-24*S, 24*S, FLinearColor(.5f,.9f,1.f));
 
 	FString WaveText;
 	if (Sim.GameState == EDungeonGameState::Won)
@@ -186,30 +209,32 @@ void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
 	}
 	else if (Sim.WaveNumber == 0 || Sim.WaveCountdown > 0.f)
 	{
-		WaveText = FString::Printf(TEXT("Wave %d of %d in %ds"), Sim.GetNextWaveNumber(), Sim.Settings.WavesToWin, FMath::CeilToInt(Sim.WaveCountdown));
+		WaveText = FString::Printf(TEXT("Wave %d/%d   %ds"), Sim.GetNextWaveNumber(), Sim.Settings.WavesToWin, FMath::CeilToInt(Sim.WaveCountdown));
 	}
 	else
 	{
-		WaveText = FString::Printf(TEXT("Wave %d of %d in progress"), Sim.WaveNumber, Sim.Settings.WavesToWin);
+		WaveText = FString::Printf(TEXT("Wave %d/%d"), Sim.WaveNumber, Sim.Settings.WavesToWin);
 	}
 
-	DrawLabel(WaveText, 16.f, 36.f, FLinearColor(1.f, 0.85f, 0.5f));
-
-	const ADungeonPlayerController* Controller = Cast<ADungeonPlayerController>(GetOwningPlayerController());
-	const FString SpeedText = Speed <= 0.f ? TEXT("PAUSED") : FString::Printf(TEXT("%.0fx"), Speed);
-	DrawLabel(FString::Printf(TEXT("Mode: %s    Speed: %s"), Controller ? *Controller->GetModeLabel() : TEXT(""), *SpeedText), 16.f, 58.f, FLinearColor(0.7f, 0.9f, 1.f), 0.9f);
+	if (Speed <= 0.f) WaveText += TEXT("    PAUSED");
+	else if (Speed != 1.f) WaveText += FString::Printf(TEXT("    %gx"), Speed);
+	DrawFitted(WaveText, 22*S, 46*S, W-24*S, 25*S, FLinearColor(1.f,.76f,.35f));
+	const float HelpY = 24.f + FMath::Min(218.f*S, Canvas->SizeX*.23f);
+	DrawRect(FLinearColor(.01f,.02f,.035f,.85f), Canvas->SizeX-162*S, HelpY, 146*S, 30*S);
+	DrawFitted(TEXT("Hold F4   Help"), Canvas->SizeX-162*S, HelpY+3*S, 146*S, 23*S, FLinearColor::White, true);
 }
 
 void ADungeonHUD::DrawRelicBar(const FDungeonSimulation& Sim)
 {
 	const FDungeonStructure* Relic = Sim.Structures.Find(Sim.Layout.RelicStructureID);
 	const float Fraction = Relic && Relic->MaxHealth > 0.f ? Relic->Health / Relic->MaxHealth : 0.f;
-	const float Width = 360.f;
+	const float Width = FMath::Min(320.f * UIScale, Canvas->SizeX * .28f);
 	const float X = (Canvas->SizeX - Width) * 0.5f;
 
 	const bool bAlert = GetWorld()->GetTimeSeconds() < RelicAlertUntil;
-	DrawLabel(bAlert ? TEXT("RELIC UNDER ATTACK") : TEXT("Relic"), X, 8.f, bAlert ? FLinearColor(1.f, 0.3f, 0.3f) : FLinearColor(0.6f, 0.9f, 1.f));
-	DrawBar(X, 30.f, Width, 14.f, Fraction, bAlert ? FLinearColor(1.f, 0.25f, 0.25f) : FLinearColor(0.2f, 0.8f, 1.f));
+	DrawRect(FLinearColor(.01f,.02f,.035f,.9f), X-6*UIScale, 10*UIScale, Width+12*UIScale, 56*UIScale);
+	DrawFitted(bAlert ? TEXT("RELIC UNDER ATTACK") : FString::Printf(TEXT("Relic   %.0f%%"), Fraction*100), X, 14*UIScale, Width, 25*UIScale, bAlert ? FLinearColor(1.f,.3f,.3f) : FLinearColor::White, true);
+	DrawBar(X, 44*UIScale, Width, 14*UIScale, Fraction, bAlert ? FLinearColor(1.f,.25f,.25f) : FLinearColor(.2f,.8f,1.f));
 }
 
 void ADungeonHUD::DrawHealthBars(const FDungeonSimulation& Sim)
@@ -259,12 +284,11 @@ void ADungeonHUD::DrawHealthBars(const FDungeonSimulation& Sim)
 		}
 		DrawBar(Screen.X - BarWidth * 0.5f, Screen.Y, BarWidth, BarHeight, Combat.CurrentHealth / FMath::Max(1.f, Combat.MaxHealth), Fill);
 
-		const FString Label = FString::Printf(TEXT("%s %.0f/%.0f"), Def ? *Def->DisplayName : TEXT("?"), Combat.CurrentHealth, Combat.MaxHealth);
-		float TextWidth = 0.f;
-		float TextHeight = 0.f;
-		GetTextSize(Label, TextWidth, TextHeight, GEngine->GetMediumFont(), 0.75f);
-		DrawText(Label, bMonster ? FLinearColor(0.75f, 1.f, 0.75f) : FLinearColor(1.f, 0.7f, 0.65f),
-			Screen.X - TextWidth * 0.5f, Screen.Y + BarHeight + 2.f, GEngine->GetMediumFont(), 0.75f, false);
+		if (Def && (bSelected || Def->ID == TEXT("Looter")))
+		{
+			DrawFitted(Def->DisplayName, Screen.X - 78*UIScale, Screen.Y + BarHeight + 2.f, 156*UIScale, 21*UIScale,
+				bMonster ? FLinearColor::White : FLinearColor(1.f,.65f,.3f), true);
+		}
 	}
 }
 
@@ -322,7 +346,7 @@ void ADungeonHUD::DrawStructureLabels(const FDungeonSimulation& Sim)
 		{
 			Text = FString::Printf(TEXT("%s %.0f/%.0f"), Structure.bOpen ? TEXT("Open") : TEXT("Shut"), Structure.Health, Structure.MaxHealth);
 		}
-		DrawLabel(Text, Screen.X - 20.f, Screen.Y, bChest ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.8f, 0.85f, 0.9f), 0.75f);
+		DrawFitted(Text, Screen.X - 64*UIScale, Screen.Y, 128*UIScale, 21*UIScale, bChest ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.8f, 0.85f, 0.9f), true);
 	}
 }
 
@@ -373,7 +397,7 @@ void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
 	Min -= FIntPoint(2, 2);
 	Max += FIntPoint(2, 2);
 
-	const float Size = 260.f;
+	const float Size = FMath::Min(218.f * UIScale, Canvas->SizeX * .23f);
 	const float Margin = 16.f;
 	const int32 SpanX = Max.X - Min.X + 1;
 	const int32 SpanY = Max.Y - Min.Y + 1;
@@ -536,20 +560,11 @@ void ADungeonHUD::DrawHeroTracker(const FDungeonSimulation& Sim)
 		DrawLine(Edge.X, Edge.Y, Tip.X, Tip.Y, Red, 3.f);
 	}
 
-	const float Width = 360.f;
-	const float X = (Canvas->SizeX - Width) * 0.5f;
-	FString Text;
-	FLinearColor Color = FLinearColor(1.f, 0.4f, 0.35f);
-	if (Alive == 0)
+	if (Alive > 0)
 	{
-		Text = TEXT("No heroes on the map   (F6 start the wave now, console: DungeonSpawnKnight)");
-		Color = FLinearColor(0.75f, 0.75f, 0.75f);
+		DrawFitted(FString::Printf(TEXT("Invaders  %d   [F]"), Alive), Center.X - 120*UIScale, 70*UIScale,
+			240*UIScale, 25*UIScale, FLinearColor(1.f,.52f,.4f), true);
 	}
-	else
-	{
-		Text = FString::Printf(TEXT("Heroes alive: %d, off screen: %d   (F jump to next hero, Home lair)"), Alive, OffScreen);
-	}
-	DrawLabel(Text, X - 60.f, 50.f, Color, 0.85f);
 }
 
 void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
@@ -561,33 +576,32 @@ void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
 	}
 
 	const TArray<FUnitHandle>& Selection = Controller->GetSelection();
-	const float PanelHeight = Selection.Num() == 1 ? 104.f : 54.f;
-	const float Y = Canvas->SizeY - PanelHeight - (Sim.Layout.Rooms.IsEmpty() ? 12.f : 112.f);
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), 8.f, Y, 380.f, PanelHeight);
+	const float S = UIScale;
+	const float PanelHeight = (Selection.Num() == 1 ? 96.f : 40.f) * S;
+	const float Y = Canvas->SizeY - PanelHeight - (Sim.Layout.Rooms.IsEmpty() ? 12.f : 142.f)*S;
+	DrawRect(FLinearColor(.01f,.02f,.035f,.92f), 10*S, Y, 330*S, PanelHeight);
 
 	if (Selection.Num() > 1)
 	{
-		DrawLabel(FString::Printf(TEXT("%d units selected"), Selection.Num()), 16.f, Y + 8.f, FLinearColor::White, 1.1f);
-		DrawLabel(TEXT("Right click: move / attack    A: attack-move"), 16.f, Y + 30.f, FLinearColor(0.7f, 0.9f, 1.f), 0.85f);
+		DrawFitted(FString::Printf(TEXT("%d selected"), Selection.Num()), 22*S, Y+6*S, 306*S, 27*S, FLinearColor::White);
 		return;
 	}
 
 	const FUnitHandle Handle = Selection[0];
+	if (!Sim.Units.IsValid(Handle)) return;
 	const int32 Slot = Handle.Index;
 	const FUnitBrainData& Brain = Sim.Units.Brain[Slot];
 	const FUnitCombatData& Combat = Sim.Units.Combat[Slot];
 	const FDungeonUnitDefData* Def = Sim.GetDefinition(Brain.DefIndex);
 	const FMonsterCharacterRecord* Record = Sim.Characters.Find(Brain.CharacterIndex);
 
-	const FString Name = Record ? Record->GivenName : TEXT("Unnamed");
-	DrawLabel(FString::Printf(TEXT("%s the %s"), *Name, Def ? *Def->DisplayName : TEXT("monster")), 16.f, Y + 8.f, FLinearColor::White, 1.15f);
-	DrawLabel(FString::Printf(TEXT("HP %.0f / %.0f    Damage %.0f    Armor %.0f"), Combat.CurrentHealth, Combat.MaxHealth, Combat.AttackDamage, Combat.Armor), 16.f, Y + 32.f, FLinearColor(0.8f, 1.f, 0.8f), 0.9f);
-	if (Record)
-	{
-		DrawLabel(FString::Printf(TEXT("Level %d    XP %d / %d    Kills %d    Battles %d"), Record->Level, Record->Experience,
-			FDungeonCharacterManager::ExperienceForNextLevel(Record->Level), Record->KillCount, Record->BattlesSurvived), 16.f, Y + 52.f, FLinearColor(0.7f, 0.9f, 1.f), 0.9f);
-		DrawLabel(FString::Printf(TEXT("Aggression %.2f    Courage %.2f"), Record->Aggression, Record->Courage), 16.f, Y + 72.f, FLinearColor(0.8f, 0.8f, 0.8f), 0.85f);
-	}
+	FString Title = Def ? Def->DisplayName : TEXT("Unit");
+	if (Record) Title = FString::Printf(TEXT("%s   %s   Lv %d"), *Record->GivenName, *Title, Record->Level);
+	DrawFitted(Title, 22*S, Y+5*S, 306*S, 26*S, FLinearColor::White);
+	DrawBar(22*S, Y+36*S, 306*S, 10*S, Combat.CurrentHealth / FMath::Max(1.f, Combat.MaxHealth), FLinearColor(.2f,.86f,.52f));
+	DrawFitted(FString::Printf(TEXT("HP %.0f/%.0f   ATK %.0f   Armor %.0f"), Combat.CurrentHealth, Combat.MaxHealth, Combat.AttackDamage, Combat.Armor),
+		22*S, Y+51*S, 306*S, 24*S, FLinearColor::White);
+	if (Record) DrawBar(22*S, Y+81*S, 306*S, 5*S, float(Record->Experience) / FDungeonCharacterManager::ExperienceForNextLevel(Record->Level), FLinearColor(.3f,.65f,1.f));
 }
 
 void ADungeonHUD::DrawLog()
@@ -598,14 +612,14 @@ void ADungeonHUD::DrawLog()
 		return Now - Line.Time > DungeonLogLifetime;
 	});
 
-	float Y = 96.f;
+	float Y = 112.f * UIScale;
 	for (const FLogLine& Line : LogLines)
 	{
 		const float Alpha = FMath::Clamp(static_cast<float>((DungeonLogLifetime - (Now - Line.Time)) / 1.5), 0.f, 1.f);
 		FLinearColor Color = Line.Color;
 		Color.A = Alpha;
-		DrawLabel(Line.Text, 16.f, Y, Color, 0.95f);
-		Y += 20.f;
+		DrawFitted(Line.Text, 18*UIScale, Y, 400*UIScale, 23*UIScale, Color);
+		Y += 27*UIScale;
 	}
 }
 
@@ -620,18 +634,27 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	if (!PC) return;
 	const auto Types = Sim.RoomTypes();
 	const int32 Selected = PC->GetRoomKind();
-	const float W = FMath::Min(144.f, (Canvas->SizeX - 24.f) / Types.Num());
+	const float S = UIScale;
+	const float W = FMath::Min(180.f*S, (Canvas->SizeX - 24.f) / Types.Num());
 	const float X = (Canvas->SizeX - W * Types.Num()) * .5f;
-	const float Y = Canvas->SizeY - 76.f;
-	const float S = FMath::Min(1.f, W / 135.f);
+	const float Y = Canvas->SizeY - 88*S;
+	float MX = 0.f, MY = 0.f;
+	const bool bMouse = PC->GetMousePosition(MX, MY);
+	int32 Hovered = INDEX_NONE;
+	for (int32 I = 0; I < Types.Num(); ++I)
+	{
+		const float L = X + I*W + 3*S;
+		RoomButtons.Emplace(FVector2D(L,Y), FVector2D(L+W-6*S,Y+76*S));
+		if (bMouse && RoomButtons.Last().IsInside(FVector2D(MX,MY))) Hovered = I;
+	}
 	const FLinearColor Amber(1.f,.68f,.22f);
 	const FLinearColor Mint(.28f,1.f,.68f);
 	const FLinearColor Red(1.f,.29f,.22f);
-	FString Hint = TEXT("BUILD     Choose a room or press its key     |     Wheel zoom     Space pause");
+	FString Hint;
 	FLinearColor HintColor = Amber;
 	if (Selected != INDEX_NONE)
 	{
-		Hint = FString::Printf(TEXT("+1 %s     Click place     R rotate     Shift repeat     RMB cancel"), Types[Selected].Unit);
+		Hint = FString::Printf(TEXT("%s    R rotate    RMB cancel"), Types[Selected].EffectHint);
 		if (PC->HasHoverCell())
 		{
 			const FIntPoint Min = PC->RoomMin();
@@ -639,7 +662,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 			if (PC->IsRoomRotated()) Swap(Size.X, Size.Y);
 			const TCHAR* Error = Sim.RoomError(Selected, Min, PC->IsRoomRotated());
 			HintColor = Error ? Red : Mint;
-			if (Error) Hint = FString(Error) + TEXT("     |     R rotate     RMB cancel");
+			if (Error) Hint = Error;
 			const float Step = Sim.Grid.GetCellSize();
 			auto Corner = [&](int32 U, int32 V)
 			{
@@ -654,45 +677,54 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 			for (int32 I=0; I<=Size.Y; ++I) Line(Corner(0,I), Corner(Size.X,I), I==0 || I==Size.Y);
 		}
 	}
-	DrawRect(FLinearColor(.009f,.015f,.028f,.96f), X-5,Y-26,W*Types.Num()+10,96);
-	DrawLabel(Hint,X+8,Y-22,HintColor,.86f*S);
+	if (Hovered != INDEX_NONE)
+	{
+		const auto& Room = Types[Hovered];
+		Hint = FString::Printf(TEXT("%s    +1 %s    %dx%d"), Room.EffectHint, Room.Unit, Room.Size.X, Room.Size.Y);
+		HintColor = Sim.CanAfford(Room.Stone, 0) ? Mint : Red;
+	}
+	if (!Hint.IsEmpty())
+	{
+		const float Width = FMath::Min(660*S, W*Types.Num());
+		const float Left = (Canvas->SizeX - Width)*.5f;
+		DrawRect(FLinearColor(.01f,.02f,.035f,.94f), Left,Y-43*S,Width,37*S);
+		DrawFitted(Hint,Left+8*S,Y-37*S,Width-16*S,25*S,HintColor,true);
+	}
 	for (int32 I=0; I<Types.Num(); ++I)
 	{
 		const auto& Spec = Types[I];
-		const float L = X+I*W+2;
+		const float L = RoomButtons[I].Min.X;
 		const bool bActive = Selected == I;
 		const FLinearColor Accent = !Sim.CanAfford(Spec.Stone,0) ? Red : bActive ? Mint : Amber;
-		RoomButtons.Emplace(FVector2D(L,Y),FVector2D(L+W-4,Y+64));
-		DrawRect(bActive ? FLinearColor(.035f,.18f,.16f) : FLinearColor(.035f,.055f,.09f),L,Y,W-4,64);
-		DrawRect(Accent,L,Y,W-4,2);
-		FIntPoint Size = Spec.Size;
-		if (bActive && PC->IsRoomRotated()) Swap(Size.X,Size.Y);
-		DrawLabel(FString::Printf(TEXT("[%c]  %s"), Spec.Key, Spec.Name),L+7,Y+6,FLinearColor::White,S);
-		DrawLabel(FString::Printf(TEXT("%dx%d   %d stone"),Size.X,Size.Y,Spec.Stone),L+7,Y+26,Accent,.85f*S);
-		DrawLabel(FString::Printf(TEXT("+1 %s"),Spec.Unit),L+7,Y+44,FLinearColor(.69f,.8f,1.f),.78f*S);
+		const float Width = W - 6*S;
+		DrawRect(bActive ? FLinearColor(.035f,.18f,.16f) : Hovered == I ? FLinearColor(.08f,.13f,.19f) : FLinearColor(.02f,.035f,.06f,.96f),L,Y,Width,76*S);
+		DrawRect(Accent,L,Y,Width,(bActive ? 6 : 3)*S);
+		DrawFitted(Spec.Name,L+6*S,Y+10*S,Width-12*S,28*S,FLinearColor::White,true);
+		DrawFitted(FString::Printf(TEXT("[%c]   %d stone"),Spec.Key,Spec.Stone),L+6*S,Y+42*S,Width-12*S,23*S,Accent,true);
 	}
 }
 
 void ADungeonHUD::DrawHelp()
 {
-	static const TCHAR* const HelpLines[] =
-	{
-		TEXT("Select: click / drag    Right click: move or attack (Shift queues)"),
-		TEXT("A attack-move   P patrol   H hold   S stop   X retreat"),
-		TEXT("D dig   W wall   E reinforced   T trap   R remove   C cancel"),
-		TEXT("G gate   O open/close gate   B treasure chest"),
-		TEXT("F1 warrior   F2 archer   F3 worker   Ctrl+0-9 groups"),
-		TEXT("Arrows pan   Wheel zoom   Space pause   Tab speed   F10 debug"),
-		TEXT("Battle test: F next hero   Home lair   F6 start wave   Console: DungeonSpawn*"),
+	const bool bCastle = !RoomButtons.IsEmpty();
+	const TCHAR* Lines[] = {
+		TEXT("Controls"),
+		TEXT("Drag to select    Right click to move or attack"),
+		TEXT("A attack-move    P patrol    H hold    S stop    X retreat"),
+		bCastle ? TEXT("Q corridor   Z treasury   V kitchen   N bedroom   M barracks   J resource") : TEXT("D dig    W wall    E reinforce    T trap    R remove    C cancel"),
+		bCastle ? TEXT("R rotate    Shift repeat    Right click cancel") : TEXT("G gate    O toggle gate    B chest"),
+		TEXT("F1 warrior    F2 archer    F3 worker    Ctrl + number group"),
+		TEXT("Arrows pan    Wheel zoom    Space pause    Tab speed"),
+		TEXT("F next hero    Home lair    F6 start wave    F10 debug")
 	};
-
-	const float LineHeight = 18.f;
-	const float Y = Canvas->SizeY - LineHeight * UE_ARRAY_COUNT(HelpLines) - 12.f;
-	const float X = Canvas->SizeX - 470.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), X - 8.f, Y - 4.f, 470.f, LineHeight * UE_ARRAY_COUNT(HelpLines) + 8.f);
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(HelpLines); ++Index)
+	const float S = UIScale;
+	const float W = FMath::Min(780*S, Canvas->SizeX*.94f);
+	const float X = (Canvas->SizeX-W)*.5f;
+	const float Y = (Canvas->SizeY-320*S)*.5f;
+	DrawRect(FLinearColor(.01f,.02f,.04f,.98f), X,Y,W,320*S);
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Lines); ++I)
 	{
-		DrawLabel(HelpLines[Index], X, Y + LineHeight * Index, FLinearColor(0.85f, 0.85f, 0.85f), 0.8f);
+		DrawFitted(Lines[I], X+22*S,Y+(14+37*I)*S,W-44*S,(I ? 26 : 31)*S,I ? FLinearColor::White : FLinearColor(1.f,.75f,.3f));
 	}
 }
 

@@ -38,4 +38,5 @@ UDungeonSettings::UDungeonSettings()
 	AddToonyUnit(TEXT("HumanArcher"), TEXT("SK_Crossbowman"), TEXT("Crossbow"), TEXT("crossbow"), TEXT("Red"));
 	AddToonyUnit(TEXT("Sapper"), TEXT("SK_HeavySwordman"), TEXT("TwoHanded"), TEXT("twohanded"), TEXT("Red"));
 	AddToonyUnit(TEXT("Thief"), TEXT("SK_Scout"), TEXT("Infantry"), TEXT("infantry"), TEXT("Red"));
+	AddToonyUnit(TEXT("Looter"), TEXT("SK_Scout"), TEXT("Infantry"), TEXT("infantry"), TEXT("Red"));
 }

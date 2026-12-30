@@ -809,11 +809,24 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 {
 	FUnitBrainData& Brain = Units.Brain[Slot];
 	FUnitMovementData& Move = Units.Movement[Slot];
-	const FUnitCombatData& Combat = Units.Combat[Slot];
+	FUnitCombatData& Combat = Units.Combat[Slot];
 
-	if (Brain.bDying)
+	if (Brain.bDying || Combat.CurrentHealth <= 0.f)
 	{
 		return;
+	}
+
+	if (Brain.Role == EDungeonUnitRole::Thief && !Brain.bUsedSecondWind && Combat.CurrentHealth < Combat.MaxHealth * 0.6f)
+	{
+		static const FName LooterID(TEXT("Looter"));
+		const FDungeonUnitDefData* Def = GetDefinition(Brain.DefIndex);
+		if (Def && Def->ID == LooterID)
+		{
+			Brain.bUsedSecondWind = true;
+			const float Heal = Combat.MaxHealth * 0.3f;
+			Combat.CurrentHealth += Heal;
+			PublishEvent(EDungeonEventType::SecondWindCast, Units.MakeHandle(Slot), FUnitHandle(), Grid.ToPoint(Move.CurrentCell), Heal, 0);
+		}
 	}
 
 	const FAdventurerParty* Party = Parties.IsValidIndex(Brain.PartyID) && Parties[Brain.PartyID].bActive ? &Parties[Brain.PartyID] : nullptr;
@@ -967,6 +980,7 @@ void FDungeonSimulation::StartWave()
 	const int32 ArcherDef = FindDefinitionIndex(TEXT("HumanArcher"));
 	const int32 SapperDef = FindDefinitionIndex(TEXT("Sapper"));
 	const int32 ThiefDef = FindDefinitionIndex(TEXT("Thief"));
+	const int32 LooterDef = FindDefinitionIndex(TEXT("Looter"));
 
 	WaveSpawnQueue.Reset();
 	for (int32 Index = 0; Index < Knights && KnightDef != INDEX_NONE; ++Index)
@@ -981,7 +995,12 @@ void FDungeonSimulation::StartWave()
 	{
 		WaveSpawnQueue.Add(ArcherDef);
 	}
-	for (int32 Index = 0; Index < Thieves && ThiefDef != INDEX_NONE; ++Index)
+	const bool bSpawnLooter = Thieves > 0 && LooterDef != INDEX_NONE;
+	if (bSpawnLooter)
+	{
+		WaveSpawnQueue.Add(LooterDef);
+	}
+	for (int32 Index = bSpawnLooter ? 1 : 0; Index < Thieves && ThiefDef != INDEX_NONE; ++Index)
 	{
 		WaveSpawnQueue.Add(ThiefDef);
 	}

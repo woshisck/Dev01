@@ -122,6 +122,7 @@ struct FUnitBrainData
 	int32 PartyID = INDEX_NONE;
 	int32 CharacterIndex = INDEX_NONE;
 	int32 CarriedGold = 0;
+	bool bUsedSecondWind = false;
 
 	EUnitNavState NavState = EUnitNavState::None;
 

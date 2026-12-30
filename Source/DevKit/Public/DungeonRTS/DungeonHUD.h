@@ -52,6 +52,8 @@ private:
 	void DrawHealthBars(const FDungeonSimulation& Sim);
 	void DrawHeroTracker(const FDungeonSimulation& Sim);
 	void DrawLog();
+	float UIScale = 1.f;
+	void DrawFitted(const FString& Text, float X, float Y, float W, float H, const FLinearColor& Color, bool bCenter = false);
 	void DrawHelp();
 	void DrawStats(const FDungeonSimulation& Sim);
 	void DrawEndScreen(const FDungeonSimulation& Sim);

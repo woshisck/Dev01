@@ -137,7 +137,8 @@ void FDungeonSimulation::Step()
 	UpdateGates();
 	ApplyWorldChanges();
 
-	// 03 Attributes are event-driven (level-up recalculates them), nothing to do per step.
+	// 03 Apply room effects before AI and movement.
+	UpdateRoomEffects();
 
 	// 04, 05 Needs and AI decisions, task and order assignment
 	double Mark = FPlatformTime::Seconds();
@@ -695,6 +696,7 @@ FUnitHandle FDungeonSimulation::SpawnUnit(int32 DefIndex, const FVector2f& Posit
 	Brain.Faction = Def->Faction;
 	Brain.Role = Def->Role;
 	Brain.DefIndex = DefIndex;
+	RefreshRoomStats(Slot, 1.f);
 	Brain.NavProfile = ProfileForDefinition(*Def);
 	Brain.HomePos = Position;
 	Brain.Aggression = Def->Aggression;
@@ -738,10 +740,8 @@ void FDungeonSimulation::ApplyLevelStats(int32 Slot)
 
 	const float Multiplier = FDungeonCharacterManager::LevelMultiplier(Record->Level);
 	FUnitCombatData& Combat = Units.Combat[Slot];
-	const float OldMax = Combat.MaxHealth;
-	Combat.MaxHealth = Def->MaxHealth * Multiplier;
-	Combat.AttackDamage = Def->Damage * Multiplier;
-	Combat.CurrentHealth = FMath::Min(Combat.MaxHealth, Combat.CurrentHealth + (Combat.MaxHealth - OldMax) + Combat.MaxHealth * 0.2f);
+	RefreshRoomStats(Slot, Multiplier);
+	Combat.CurrentHealth = FMath::Min(Combat.MaxHealth, Combat.CurrentHealth + Combat.MaxHealth * 0.2f);
 }
 
 void FDungeonSimulation::ReleaseUnitResources(int32 Slot)
