@@ -40,6 +40,8 @@ private:
 	void DrawRelicBar(const FDungeonSimulation& Sim);
 	void DrawStructureLabels(const FDungeonSimulation& Sim);
 	void DrawMinimap(const FDungeonSimulation& Sim);
+	/** Side length of the minimap panel, which sits in the bottom-left corner. */
+	float GetMinimapSize() const;
 
 	/** Screen area of the minimap as last drawn; invalid until then. */
 	FBox2D MinimapRect = FBox2D(ForceInit);

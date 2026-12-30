@@ -152,8 +152,15 @@ bool UDungeonPresentationSubsystem::BuildVisuals()
 		AddLight(TEXT("FillLight"), FRotator(-35.f, 215.f, 0.f), 2.f, 0, false);
 	}
 
-	ProjectileComponent = CreateInstancedComponent(TEXT("Projectiles"), SphereMesh, GetMaterial(TEXT("Projectile"), FLinearColor(1.f, 0.9f, 0.4f)), true);
-	ProjectileComponent->SetCastShadow(false);
+	const FLinearColor ArrowColors[] = { FLinearColor(.55f, 1.f, .35f), FLinearColor(1.f, .5f, .15f) };
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FName Key = Side == 0 ? TEXT("ArrowsFriendly") : TEXT("ArrowsInvader");
+		ArrowComponents[Side] = CreateInstancedComponent(Key, CubeMesh, GetMaterial(Key, ArrowColors[Side]), true);
+		ArrowComponents[Side]->SetCastShadow(false);
+		ArrowTransforms[Side].Reset();
+		VisibleArrows[Side] = 0;
+	}
 
 	const FDungeonSimulation* Sim = SimSubsystem->GetSimulation();
 	const int32 ChunkCount = Sim->Grid.GetChunkCount();
@@ -194,7 +201,8 @@ void UDungeonPresentationSubsystem::ClearVisuals()
 	RoomMeshes.Reset();
 
 	ChunkComponents.Reset();
-	ProjectileComponent = nullptr;
+	ArrowComponents[0] = nullptr;
+	ArrowComponents[1] = nullptr;
 	UnitGroups.Reset();
 	SlotVisuals.Reset();
 	SkeletalArt.Reset();
@@ -424,7 +432,7 @@ void UDungeonPresentationSubsystem::RebuildChunk(int32 ChunkIndex)
 				}
 			}
 
-			if (CellIndex == Sim->Layout.EntranceCell)
+			if (Sim->IsEntranceCell(CellIndex))
 			{
 				Add(EChunkLayer::Entrance, 4.f, 0.8f, 0.f);
 			}
@@ -778,29 +786,54 @@ void UDungeonPresentationSubsystem::UpdateProjectiles()
 	UDungeonSimulationSubsystem* SimSubsystem = World ? World->GetSubsystem<UDungeonSimulationSubsystem>() : nullptr;
 	const UDungeonGridSubsystem* GridSubsystem = World ? World->GetSubsystem<UDungeonGridSubsystem>() : nullptr;
 	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
-	if (!Sim || !GridSubsystem || !ProjectileComponent)
+	if (!Sim || !GridSubsystem || !ArrowComponents[0] || !ArrowComponents[1])
 	{
 		return;
 	}
 
 	const float Alpha = Sim->GetInterpolationAlpha();
+	// A 70 x 5 x 5 cm sliver of the 100 cm engine cube, long axis along the flight direction.
+	const FVector ArrowScale(.7f, .05f, .05f);
 
-	TArray<FTransform> Transforms;
+	int32 Count[2] = {0, 0};
 	for (const FDungeonProjectile& Projectile : Sim->Projectiles)
 	{
-		if (!Projectile.bActive)
+		const int32 Side = Projectile.Faction == EDungeonFaction::Monster ? 0 : 1;
+		const FVector2f Position = FMath::Lerp(Projectile.PrevPosition, Projectile.Position, Alpha);
+		const float Z = GridSubsystem->FloorAt(Position) + 90.f;
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Projectile.Velocity.Y, Projectile.Velocity.X));
+		const FTransform Transform(FRotator(0.f, Yaw, 0.f), FVector(Position.X, Position.Y, Z), ArrowScale);
+		if (Count[Side] < ArrowTransforms[Side].Num())
+		{
+			ArrowTransforms[Side][Count[Side]] = Transform;
+		}
+		else
+		{
+			ArrowTransforms[Side].Add(Transform);
+		}
+		++Count[Side];
+	}
+
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		// Nothing flying now or last frame: leave the render data alone.
+		if (Count[Side] == 0 && VisibleArrows[Side] == 0)
 		{
 			continue;
 		}
-		const FVector2f Position = FMath::Lerp(Projectile.PrevPosition, Projectile.Position, Alpha);
-		const float Z = GridSubsystem->FloorAt(Position) + 90.f;
-		Transforms.Add(FTransform(FRotator::ZeroRotator, FVector(Position.X, Position.Y, Z), FVector(0.18f)));
-	}
+		TArray<FTransform>& Transforms = ArrowTransforms[Side];
+		for (int32 Index = Count[Side]; Index < VisibleArrows[Side]; ++Index)
+		{
+			Transforms[Index].SetScale3D(FVector::ZeroVector);
+		}
+		VisibleArrows[Side] = Count[Side];
 
-	ProjectileComponent->ClearInstances();
-	if (Transforms.Num() > 0)
-	{
-		ProjectileComponent->AddInstances(Transforms, false, true, false);
+		UInstancedStaticMeshComponent* Component = ArrowComponents[Side];
+		while (Component->GetInstanceCount() < Transforms.Num())
+		{
+			Component->AddInstance(Transforms[Component->GetInstanceCount()], true);
+		}
+		Component->BatchUpdateInstancesTransforms(0, Transforms, true, true, true);
 	}
 }
 
@@ -822,28 +855,45 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 	}
 	for (auto& Mesh : RoomMeshes) Mesh->ClearInstances();
 	const float Step = Sim.Grid.GetCellSize();
+	UDungeonGridSubsystem* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+	const float BaseZ = GridSubsystem ? GridSubsystem->GetBaseZ() : 0.f;
 	for (const FDungeonRoom& Room : Sim.Layout.Rooms)
 	{
 		const FVector2f Base = Sim.Grid.CellCenter(Room.Min);
 		const FVector Origin(Base.X-Step*.5f, Base.Y-Step*.5f, 0);
+		const bool bStairs = Sim.RoomTypes().IsValidIndex(Room.Kind) && Sim.RoomTypes()[Room.Kind].StairStep != 0;
+		// Floor height of whatever is being drawn, in cells.
+		float Lift = 0.f;
 		auto Block = [&](int32 Color, float X, float Y, float Z, float W, float D, float H)
 		{
-			const FVector Center = Origin + FVector(X,Y,Z + H*.5f)*Step;
+			const FVector Center = Origin + FVector(X,Y,Lift + Z + H*.5f)*Step;
 			RoomMeshes[Color]->AddInstance(FTransform(FQuat::Identity,Center,FVector(W,D,H)*(Step/100.f)),true);
 		};
 		const float W = Room.Size.X, D = Room.Size.Y;
-		Block(0,W/2,D/2,-1.5f,W,D,1.42f);
 		for (int32 Y=0; Y<Room.Size.Y; ++Y)
 		{
 			for (int32 X=0; X<Room.Size.X; ++X)
 			{
-				Block(1+(X+Y)%2,X+.5f,Y+.5f,-.09f,.986f,.986f,.09f);
 				const FIntPoint P = Room.Min + FIntPoint(X,Y);
+				const float Height = Sim.RoomFloorHeight(Room, P);
+				Lift = Height / Step;
+				Block(0,X+.5f,Y+.5f,-1.5f,1.f,1.f,1.42f);
+				// Solid fill under a raised tile.
+				if (Height > 0.f) Block(0,X+.5f,Y+.5f,-Lift-.09f,1.f,1.f,Lift);
+				Block(1+(X+Y)%2,X+.5f,Y+.5f,-.09f,.986f,.986f,.09f);
 				for (FIntPoint Dir : {FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,0),FIntPoint(-1,0)})
 				{
 					const auto* Other = Sim.Grid.FindCell(P+Dir);
-					if (Other && Other->GetTerrain()==EDungeonTerrainType::StoneFloor) continue;
-					if (Sim.Grid.ToIndex(P)==Sim.Layout.EntranceCell && Dir.Y==-1) continue;
+					// Doorways: red where invaders come in, teal where they leave toward the throne.
+					const bool bEntry = (Room.Kind!=INDEX_NONE && P==Room.Entry.Cell && Dir==Room.Entry.Dir)
+						|| Sim.Layout.OpenDoors.ContainsByPredicate([&](const FDungeonDoor& Door) { return Door.Cell==P && Door.Dir==Dir; });
+					const bool bExit = P==Room.Exit.Cell && Dir==Room.Exit.Dir;
+					if (bEntry || bExit)
+					{
+						Block(bEntry ? 4 : 5,X+.5f+.4f*Dir.X,Y+.5f+.4f*Dir.Y,.002f,Dir.X ? .16f : .8f,Dir.Y ? .16f : .8f,.02f);
+						continue;
+					}
+					if (Other && Other->GetTerrain()==EDungeonTerrainType::StoneFloor && !Sim.Grid.HasWall(P,Dir)) continue;
 					const float U=X+.5f+.47f*Dir.X, V=Y+.5f+.47f*Dir.Y;
 					const float A=Dir.X ? .1f : 1.f, B=Dir.Y ? .1f : 1.f;
 					Block(0,U,V,-.12f,A,B,.46f);
@@ -852,6 +902,8 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 				}
 			}
 		}
+		Lift = Room.Level * FDungeonSimulation::StairRise / Step;
+		if (bStairs) continue;
 		// Rugs and low furnishings keep the entire playable footprint passable.
 		const int32 Rugs[] = {5,6,5,8,4,6,1};
 		const int32 Rug = Room.Kind==INDEX_NONE ? 4 : Rugs[Room.Kind];
@@ -860,8 +912,8 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 		switch (Room.Kind)
 		{
 		case INDEX_NONE:
-			Block(3,2.5f,3.84f,0,.88f,.15f,1.18f);
-			Block(4,2.5f,3.74f,0,.64f,.08f,1.04f);
+			// Banners in the back corners, clear of the four doorways.
+			for (float X : {.7f, W-.7f}) Block(4,X,D-.16f,0,.64f,.08f,1.04f);
 			break;
 		case 0:
 			for (float X : {.23f,W-.23f}) Block(3,X,D/2,.01f,.04f,D-.3f,.018f);
@@ -912,6 +964,10 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			}
 			break;
 		}
+	}
+	if (GridSubsystem && Sim.Layout.bCastleInterior && !Sim.Layout.Rooms.IsEmpty())
+	{
+		GridSubsystem->SetBuildPlaneZ(BaseZ);
 	}
 	RenderedRooms = Sim.Layout.Rooms.Num();
 }

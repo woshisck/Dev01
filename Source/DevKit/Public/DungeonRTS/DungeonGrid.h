@@ -75,6 +75,22 @@ public:
 
 	bool HasLineOfSight(const FVector2f& From, const FVector2f& To) const;
 
+	// Thin walls on cell edges. Dir is one of the four cardinal unit offsets.
+
+	bool HasWall(const FIntPoint& Cell, const FIntPoint& Dir) const;
+
+	/** Sets or clears the wall on the edge shared by Cell and Cell + Dir. */
+	void SetWall(const FIntPoint& Cell, const FIntPoint& Dir, bool bWall);
+
+	/** Floor height in cm relative to the base floor. Zero outside the grid. */
+	float GetFloorHeight(const FIntPoint& Cell) const { return IsInBounds(Cell) ? Heights[ToIndex(Cell)] : 0.f; }
+	void SetFloorHeight(const FIntPoint& Cell, float InHeight);
+	/** Every height in use, highest first. */
+	const TArray<float>& GetHeightLevels() const { return HeightLevels; }
+
+	/** False when a wall separates two adjacent cells. Does not check the cells themselves. */
+	bool CanStep(const FIntPoint& From, const FIntPoint& To) const;
+
 	// Controlled modifications. Each returns false when validation rejects the change.
 
 	/** Fails when a structure occupies the cell. */
@@ -131,6 +147,10 @@ private:
 	uint32 NavigationRevision = 0;
 
 	TArray<FDungeonGridCell> Cells;
+	/** One bit per cardinal side of each cell. */
+	TArray<uint8> Walls;
+	TArray<float> Heights;
+	TArray<float> HeightLevels;
 	TArray<FDungeonChunk> Chunks;
 	TArray<int32> PendingChangedCells;
 };

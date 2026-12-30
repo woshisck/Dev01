@@ -378,6 +378,11 @@ bool ADungeonHUD::MinimapToWorld(const FVector2D& Screen, FVector& OutWorld) con
 	return true;
 }
 
+float ADungeonHUD::GetMinimapSize() const
+{
+	return FMath::Min(218.f * UIScale, Canvas->SizeX * .23f);
+}
+
 void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
 {
 	const FDungeonGrid& Grid = Sim.Grid;
@@ -408,12 +413,12 @@ void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
 	Min -= FIntPoint(2, 2);
 	Max += FIntPoint(2, 2);
 
-	const float Size = FMath::Min(218.f * UIScale, Canvas->SizeX * .23f);
+	const float Size = GetMinimapSize();
 	const float Margin = 16.f;
 	const int32 SpanX = Max.X - Min.X + 1;
 	const int32 SpanY = Max.Y - Min.Y + 1;
 	const float CellPixels = Size / static_cast<float>(FMath::Max(SpanX, SpanY));
-	const FVector2D PanelMin(Canvas->SizeX - Size - Margin, Margin);
+	const FVector2D PanelMin(Margin, Canvas->SizeY - Size - Margin);
 	const FVector2D MapMin = PanelMin + FVector2D(Size - SpanX * CellPixels, Size - SpanY * CellPixels) * 0.5;
 	const FVector2D MapMax = MapMin + FVector2D(SpanX, SpanY) * CellPixels;
 
@@ -476,6 +481,24 @@ void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
 			RunStart = X;
 			RunColor = Color;
 		}
+	}
+
+	// Room walls, then the open entrance on top.
+	for (const FDungeonRoom& Room : Sim.Layout.Rooms)
+	{
+		const FVector2D Low(Sim.Grid.CellMin(Room.Min));
+		const FVector2D A = ToScreen(Low);
+		const FVector2D B = ToScreen(Low + FVector2D(Room.Size.X, Room.Size.Y) * Grid.GetCellSize());
+		const FLinearColor Outline(.75f, .7f, .6f);
+		DrawLine(A.X, A.Y, B.X, A.Y, Outline);
+		DrawLine(B.X, A.Y, B.X, B.Y, Outline);
+		DrawLine(B.X, B.Y, A.X, B.Y, Outline);
+		DrawLine(A.X, B.Y, A.X, A.Y, Outline);
+	}
+	for (const FDungeonDoor& Open : Sim.Layout.OpenDoors)
+	{
+		const FVector2D Screen = ToScreen(FVector2D(Grid.CellCenter(Open.Cell)) + FVector2D(Open.Dir) * Grid.GetCellSize() * .5);
+		DrawRect(FLinearColor(1.f, .35f, .2f), Screen.X - 4.f, Screen.Y - 4.f, 8.f, 8.f);
 	}
 
 	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
@@ -589,7 +612,7 @@ void ADungeonHUD::DrawSelectionPanel(const FDungeonSimulation& Sim)
 	const TArray<FUnitHandle>& Selection = Controller->GetSelection();
 	const float S = UIScale;
 	const float PanelHeight = (Selection.Num() == 1 ? 96.f : 40.f) * S;
-	const float Y = Canvas->SizeY - PanelHeight - (Sim.Layout.Rooms.IsEmpty() ? 12.f : 142.f)*S;
+	const float Y = Canvas->SizeY - PanelHeight - GetMinimapSize() - 28.f;
 	DrawRect(FLinearColor(.01f,.02f,.035f,.92f), 10*S, Y, 330*S, PanelHeight);
 
 	if (Selection.Num() > 1)
@@ -646,8 +669,10 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	const auto Types = Sim.RoomTypes();
 	const int32 Selected = PC->GetRoomKind();
 	const float S = UIScale;
-	const float W = FMath::Min(180.f*S, (Canvas->SizeX - 24.f) / Types.Num());
-	const float X = (Canvas->SizeX - W * Types.Num()) * .5f;
+	// The bar is centred in the space right of the minimap.
+	const float BarLeft = GetMinimapSize() + 28.f;
+	const float W = FMath::Min(180.f*S, (Canvas->SizeX - BarLeft - 12.f) / Types.Num());
+	const float X = BarLeft + (Canvas->SizeX - BarLeft - W * Types.Num()) * .5f;
 	const float Y = Canvas->SizeY - 88*S;
 	float MX = 0.f, MY = 0.f;
 	const bool bMouse = PC->GetMousePosition(MX, MY);
@@ -665,20 +690,22 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	FLinearColor HintColor = Amber;
 	if (Selected != INDEX_NONE)
 	{
-		Hint = FString::Printf(TEXT("%s    R rotate    RMB cancel"), Types[Selected].BonusText);
+		Hint = FString::Printf(TEXT("%s    R rotate    E turn entry    RMB cancel"), Types[Selected].BonusText);
 		if (PC->HasHoverCell())
 		{
 			const FIntPoint Min = PC->RoomMin();
 			FIntPoint Size = Types[Selected].Size;
 			if (PC->IsRoomRotated()) Swap(Size.X, Size.Y);
-			const TCHAR* Error = Sim.RoomError(Selected, Min, PC->IsRoomRotated());
+			const TCHAR* Error = Sim.RoomError(Selected, Min, PC->IsRoomRotated(), PC->GetRoomTurn());
 			HintColor = Error ? Red : Mint;
 			if (Error) Hint = Error;
 			const float Step = Sim.Grid.GetCellSize();
+			const auto* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+			const float PreviewZ = (GridSubsystem ? GridSubsystem->GetBaseZ() : 0.f) + Sim.LevelAt(Min) * FDungeonSimulation::StairRise + 8.f;
 			auto Corner = [&](int32 U, int32 V)
 			{
 				const FVector2f P = Sim.Grid.CellCenter(Min + FIntPoint(U,V));
-				return Project(FVector(P.X-Step*.5f, P.Y-Step*.5f, 8.f));
+				return Project(FVector(P.X-Step*.5f, P.Y-Step*.5f, PreviewZ));
 			};
 			auto Line = [&](FVector A, FVector B, bool bEdge)
 			{
@@ -686,6 +713,21 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 			};
 			for (int32 I=0; I<=Size.X; ++I) Line(Corner(I,0), Corner(I,Size.Y), I==0 || I==Size.X);
 			for (int32 I=0; I<=Size.Y; ++I) Line(Corner(0,I), Corner(Size.X,I), I==0 || I==Size.Y);
+			// The doorway to cover (white), and where the new open entrance would end up (orange).
+			auto DoorLine = [&](const FDungeonDoor& Door, const FLinearColor& Color)
+			{
+				const FVector2f Mid = Sim.Grid.CellCenter(Door.Cell) + FVector2f(Door.Dir) * (Step*.5f);
+				const FVector2f Half = FVector2f(FIntPoint(Door.Dir.Y, Door.Dir.X)) * (Step*.4f);
+				const FVector A = Project(FVector(Mid.X-Half.X, Mid.Y-Half.Y, PreviewZ));
+				const FVector B = Project(FVector(Mid.X+Half.X, Mid.Y+Half.Y, PreviewZ));
+				if (A.Z > 0 && B.Z > 0) DrawLine(A.X,A.Y,B.X,B.Y,Color,7.f);
+			};
+			for (const FDungeonDoor& Door : Sim.Layout.OpenDoors) DoorLine(Door, FLinearColor::White);
+			FDungeonDoor Exit, Entry;
+			if (Sim.PlanDoors(Selected, Min, PC->IsRoomRotated(), PC->GetRoomTurn(), Exit, Entry))
+			{
+				DoorLine(Entry, FLinearColor(1.f,.45f,.1f));
+			}
 		}
 	}
 	if (Hovered != INDEX_NONE)
@@ -697,7 +739,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	if (!Hint.IsEmpty())
 	{
 		const float Width = FMath::Min(660*S, W*Types.Num());
-		const float Left = (Canvas->SizeX - Width)*.5f;
+		const float Left = X + (W*Types.Num() - Width)*.5f;
 		DrawRect(FLinearColor(.01f,.02f,.035f,.94f), Left,Y-43*S,Width,37*S);
 		DrawFitted(Hint,Left+8*S,Y-37*S,Width-16*S,25*S,HintColor,true);
 	}
@@ -722,8 +764,8 @@ void ADungeonHUD::DrawHelp()
 		TEXT("Controls"),
 		TEXT("Drag to select    Right click to move or attack"),
 		TEXT("A attack-move    P patrol    H hold    S stop    X retreat"),
-		bCastle ? TEXT("Q corridor   Z treasury   V kitchen   N bedroom   M barracks   I mine   J resource") : TEXT("D dig    W wall    E reinforce    T trap    R remove    C cancel"),
-		bCastle ? TEXT("R rotate    Shift repeat    Right click cancel") : TEXT("G gate    O toggle gate    B chest"),
+		bCastle ? TEXT("Q corridor   Z treasury   V kitchen   N bedroom   M barracks   I mine   J resource   U/L stairs up/down") : TEXT("D dig    W wall    E reinforce    T trap    R remove    C cancel"),
+		bCastle ? TEXT("R rotate    E turn entry    Shift repeat    Right click cancel") : TEXT("G gate    O toggle gate    B chest"),
 		TEXT("F1 warrior    F2 archer    F3 worker    Ctrl + number group"),
 		TEXT("Arrows pan    Wheel zoom    Space pause    Tab speed"),
 		TEXT("F next hero    Home lair    F6 start wave    F10 debug")

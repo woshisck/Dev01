@@ -33,6 +33,11 @@ public:
 	float GetFloorZ() const { return FloorZ; }
 
 	void SetFloorSections(const TArray<FBox>& Sections);
+	float GetBaseZ() const { return FloorZ; }
+
+	/** Plane the cursor lands on over empty rock, so building on a raised level lines up. */
+	void SetBuildPlaneZ(float Z) { BuildPlaneZ = Z; }
+
 	float FloorAt(const FVector2f& Position) const;
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon|Grid")
@@ -50,5 +55,6 @@ public:
 private:
 	FDungeonGrid Grid;
 	TArray<FBox> FloorSections;
+	float BuildPlaneZ = 0.f;
 	float FloorZ = 0.f;
 };

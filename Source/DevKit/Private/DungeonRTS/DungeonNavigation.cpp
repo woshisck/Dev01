@@ -103,6 +103,7 @@ bool FDungeonNavigation::IsCorridorClear(const FVector2f& From, const FVector2f&
 	const FVector2f Perp(-Dir.Y, Dir.X);
 	const float StepLength = Grid->GetCellSize() * 0.25f;
 
+	FIntPoint Previous[3];
 	for (float T = 0.f;; T += StepLength)
 	{
 		const float Clamped = FMath::Min(T, Distance);
@@ -110,10 +111,11 @@ bool FDungeonNavigation::IsCorridorClear(const FVector2f& From, const FVector2f&
 		for (int32 Side = -1; Side <= 1; ++Side)
 		{
 			const FIntPoint Cell = Grid->PosToCell(Point + Perp * (Radius * static_cast<float>(Side)));
-			if (!Grid->IsWalkable(Cell))
+			if (!Grid->IsWalkable(Cell) || (T > 0.f && !Grid->CanStep(Previous[Side + 1], Cell)))
 			{
 				return false;
 			}
+			Previous[Side + 1] = Cell;
 		}
 		if (Clamped >= Distance)
 		{
@@ -262,7 +264,7 @@ bool FDungeonNavigation::FindPath(int32 StartCell, int32 GoalCell, int32 Profile
 			}
 
 			const bool bDiagonal = Dir >= 4;
-			if (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir]))
+			if ((bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir])) || !Grid->CanStep(FIntPoint(CX, CY), FIntPoint(NX, NY)))
 			{
 				continue;
 			}
@@ -523,7 +525,7 @@ void FDungeonNavigation::BuildFlowField(FDungeonFlowField& Field)
 			}
 
 			const bool bDiagonal = Dir >= 4;
-			if (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir]))
+			if ((bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir])) || !Grid->CanStep(FIntPoint(CX, CY), FIntPoint(PX, PY)))
 			{
 				continue;
 			}
@@ -598,7 +600,7 @@ void FDungeonNavigation::CollectOpenCellsNear(int32 CenterCell, int32 Count, TAr
 		{
 			const int32 NX = CX + NavDirX[Dir];
 			const int32 NY = CY + NavDirY[Dir];
-			if (!Grid->IsInBounds(NX, NY))
+			if (!Grid->IsInBounds(NX, NY) || !Grid->CanStep(FIntPoint(CX, CY), FIntPoint(NX, NY)))
 			{
 				continue;
 			}

@@ -157,8 +157,14 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ChunkComponents;
 
+	/** One draw call per side: [0] the player's arrows, [1] the invaders'. */
 	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> ProjectileComponent;
+	TObjectPtr<UInstancedStaticMeshComponent> ArrowComponents[2];
+
+	/** Instance transforms, reused every frame. Instances are never removed, only hidden at zero scale. */
+	TArray<FTransform> ArrowTransforms[2];
+	/** Instances that were visible last frame. */
+	int32 VisibleArrows[2] = {0, 0};
 
 	TArray<FUnitVisualGroup> UnitGroups;
 	TArray<FSlotVisual> SlotVisuals;

@@ -112,6 +112,7 @@ void ADungeonPlayerController::SelectRoom(int32 Kind)
 	SetMode(EDungeonInteractMode::Select);
 	bBoxSelecting = false;
 	bRoomRotated = false;
+	RoomTurn = 0;
 	RoomKind = Kind;
 }
 
@@ -244,6 +245,15 @@ void ADungeonPlayerController::UpdateHover()
 		Hud->MinimapToWorld(FVector2D(MouseX, MouseY), MapPoint)))
 	{
 		return;
+	}
+
+	// Over empty rock the cursor lands on the floor level of the branch last pointed at.
+	const UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
+	if (Sim && Sim->Layout.bCastleInterior)
+	{
+		UDungeonGridSubsystem* MutableGrid = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+		MutableGrid->SetBuildPlaneZ(MutableGrid->GetBaseZ() + Sim->LevelAt(HoverCell) * FDungeonSimulation::StairRise);
 	}
 
 	if (DeprojectMousePositionToWorld(Origin, Direction) && GridSubsystem->RayToFloor(Origin, Direction, Hit) && GridSubsystem->WorldToCell(Hit, Cell))
@@ -622,6 +632,11 @@ void ADungeonPlayerController::HandleKeys()
 				bRoomRotated = !bRoomRotated;
 				return;
 			}
+			if (RoomKind != INDEX_NONE && WasInputKeyJustPressed(EKeys::E))
+			{
+				RoomTurn = (RoomTurn + 1) % 3;
+				return;
+			}
 		}
 		if (WasInputKeyJustPressed(EKeys::D))
 		{
@@ -796,7 +811,7 @@ void ADungeonPlayerController::HandleMouse()
 			SetMode(EDungeonInteractMode::Select);
 		}
 		else if (bHoverValid && WasInputKeyJustPressed(EKeys::LeftMouseButton) &&
-			Sim->BuildRoom(RoomKind, RoomMin(), bRoomRotated) && !bShift)
+			Sim->BuildRoom(RoomKind, RoomMin(), bRoomRotated, RoomTurn) && !bShift)
 		{
 			SetMode(EDungeonInteractMode::Select);
 		}

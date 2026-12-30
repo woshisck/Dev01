@@ -38,6 +38,7 @@ void FDungeonSimulation::ResetRuntimeState()
 	WaveCountdown = Settings.FirstWaveDelay;
 	WaveSpawnTimer = 0.f;
 	WavePartyID = INDEX_NONE;
+	NextEntrance = 0;
 	bWaveActive = false;
 	bWaveSpawningDone = true;
 	WaveAliveAtStart = 0;
@@ -217,19 +218,11 @@ void FDungeonSimulation::RefreshStats()
 			++TaskCount;
 		}
 	}
-	int32 ProjectileCount = 0;
-	for (const FDungeonProjectile& Projectile : Projectiles)
-	{
-		if (Projectile.bActive)
-		{
-			++ProjectileCount;
-		}
-	}
 
 	Stats.ActiveCharacters = Characters.CountAlive();
 	Stats.ActiveStructures = Structures.GetActiveCount();
 	Stats.ActiveTasks = TaskCount;
-	Stats.ActiveProjectiles = ProjectileCount;
+	Stats.ActiveProjectiles = Projectiles.Num();
 	Stats.PendingPathRequests = Navigation.GetPendingRequestCount();
 	Stats.ActivePaths = Navigation.GetActivePathCount();
 	Stats.FlowFieldBuilds = Navigation.StatFlowFieldBuilds;
@@ -876,7 +869,7 @@ bool FDungeonSimulation::CanPlaceStructure(EDungeonStructureType Type, const FIn
 	}
 
 	const int32 CellIndex = Grid.ToIndex(Cell);
-	if (CellIndex == Layout.EntranceCell || CellIndex == Layout.LairCell || CellIndex == Layout.RelicCell)
+	if (IsEntranceCell(CellIndex) || CellIndex == Layout.LairCell || CellIndex == Layout.RelicCell)
 	{
 		OutReason = TEXT("That cell is reserved");
 		return false;

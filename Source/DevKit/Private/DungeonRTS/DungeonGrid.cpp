@@ -4,6 +4,11 @@ DEFINE_LOG_CATEGORY(DevKitDungeon);
 
 void FDungeonGrid::Initialize(int32 InWidth, int32 InHeight, int32 InLayers, float InCellSize, const FVector2D& InOrigin, int32 InChunkSize)
 {
+	Heights.Reset();
+	Heights.SetNumZeroed(FMath::Max(1, InWidth) * FMath::Max(1, InHeight));
+	HeightLevels = { 0.f };
+	Walls.Reset();
+	Walls.SetNumZeroed(FMath::Max(1, InWidth) * FMath::Max(1, InHeight));
 	Width = FMath::Max(1, InWidth);
 	Height = FMath::Max(1, InHeight);
 	Layers = FMath::Max(1, InLayers);
@@ -75,6 +80,63 @@ bool FDungeonGrid::BlocksVision(int32 Index) const
 	return Cells[Index].HasFlag(EDungeonCellFlags::BlocksVision);
 }
 
+void FDungeonGrid::SetFloorHeight(const FIntPoint& Cell, float InHeight)
+{
+	if (!IsInBounds(Cell))
+	{
+		return;
+	}
+	Heights[ToIndex(Cell)] = InHeight;
+	if (!HeightLevels.Contains(InHeight))
+	{
+		HeightLevels.Add(InHeight);
+		HeightLevels.Sort(TGreater<float>());
+	}
+}
+
+static uint8 DungeonWallBit(const FIntPoint& Dir)
+{
+	return static_cast<uint8>(1 << (Dir.X > 0 ? 0 : Dir.X < 0 ? 1 : Dir.Y > 0 ? 2 : 3));
+}
+
+bool FDungeonGrid::HasWall(const FIntPoint& Cell, const FIntPoint& Dir) const
+{
+	return IsInBounds(Cell) && (Walls[ToIndex(Cell)] & DungeonWallBit(Dir)) != 0;
+}
+
+void FDungeonGrid::SetWall(const FIntPoint& Cell, const FIntPoint& Dir, bool bWall)
+{
+	const FIntPoint Sides[2] = { Cell, Cell + Dir };
+	const FIntPoint Dirs[2] = { Dir, FIntPoint(-Dir.X, -Dir.Y) };
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		if (!IsInBounds(Sides[Index]))
+		{
+			continue;
+		}
+		const int32 CellIndex = ToIndex(Sides[Index]);
+		const uint8 Bit = DungeonWallBit(Dirs[Index]);
+		const uint8 NewMask = bWall ? (Walls[CellIndex] | Bit) : (Walls[CellIndex] & ~Bit);
+		if (NewMask != Walls[CellIndex])
+		{
+			Walls[CellIndex] = NewMask;
+			MarkCellChanged(CellIndex, true);
+		}
+	}
+}
+
+bool FDungeonGrid::CanStep(const FIntPoint& From, const FIntPoint& To) const
+{
+	const FIntPoint Delta = To - From;
+	if (Delta.X != 0 && Delta.Y != 0)
+	{
+		const FIntPoint ViaX(To.X, From.Y);
+		const FIntPoint ViaY(From.X, To.Y);
+		return CanStep(From, ViaX) && CanStep(ViaX, To) && CanStep(From, ViaY) && CanStep(ViaY, To);
+	}
+	return Delta == FIntPoint::ZeroValue || !HasWall(From, Delta);
+}
+
 bool FDungeonGrid::HasLineOfSight(const FVector2f& From, const FVector2f& To) const
 {
 	FIntPoint Cell = PosToCell(From);
@@ -112,6 +174,7 @@ bool FDungeonGrid::HasLineOfSight(const FVector2f& From, const FVector2f& To) co
 	const int32 MaxSteps = FMath::Abs(EndCell.X - Cell.X) + FMath::Abs(EndCell.Y - Cell.Y) + 2;
 	for (int32 Step = 0; Step < MaxSteps; ++Step)
 	{
+		const FIntPoint Previous = Cell;
 		if (TMaxX < TMaxY)
 		{
 			Cell.X += StepX;
@@ -123,6 +186,10 @@ bool FDungeonGrid::HasLineOfSight(const FVector2f& From, const FVector2f& To) co
 			TMaxY += TDeltaY;
 		}
 
+		if (!CanStep(Previous, Cell))
+		{
+			return false;
+		}
 		if (Cell == EndCell)
 		{
 			return true;
