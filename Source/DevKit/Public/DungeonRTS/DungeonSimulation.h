@@ -76,7 +76,8 @@ enum class EDungeonEventType : uint8
 	GameLost,
 	CommandRejected,
 	LootStolen,
-	HeroSkill
+	HeroSkill,
+	SecondWindCast
 };
 
 struct FDungeonEvent
@@ -143,6 +144,7 @@ struct FDungeonRoom
 	FIntPoint Size;
 	FIntPoint Spawn;
 	int32 Kind;
+	int32 IncomeTicks = 0;
 };
 
 /** What a room grants to the player's units while they stand inside it. */
@@ -163,18 +165,13 @@ struct FDungeonRoomSpec
 	TCHAR Key;
 	FDungeonRoomBonus Bonus;
 	const TCHAR* BonusText;
-	/** Stone and gold each that one room of this type produces every second. */
-	int32 IncomePerSecond = 0;
+	int32 StonePerSecond = 0;
+	int32 GoldPerSecond = 0;
 };
 
 struct FDungeonLayout
 {
 	TArray<FDungeonRoom> Rooms;
-	TMap<int32, EDungeonRoomEffect> LocalEffects;
-	TArray<int32> TreasuryTicks;
-	TArray<int32> StoneIncomeTicks;
-	int32 Bedrooms = 0;
-	int32 Barracks = 0;
 	bool bCastleInterior = false;
 	int32 EntranceCell = INDEX_NONE;
 	int32 RelicCell = INDEX_NONE;
@@ -349,8 +346,6 @@ private:
 	void RemoveStructureAt(const FIntPoint& Cell);
 	void RefreshStats();
 	void ApplyLevelStats(int32 Slot);
-	void UpdateRoomEffects();
-	void RefreshRoomStats(int32 Slot, float LevelScale);
 	void ReleaseUnitResources(int32 Slot);
 	int32 ProfileForDefinition(const FDungeonUnitDefData& Def) const;
 

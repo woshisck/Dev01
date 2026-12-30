@@ -853,8 +853,7 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			}
 		}
 		// Rugs and low furnishings keep the entire playable footprint passable.
-		const int32 Rugs[] = {5,6,5,8,4,1};
-		const int32 Rugs[] = {5,6,5,8,4,6};
+		const int32 Rugs[] = {5,6,5,8,4,6,1};
 		const int32 Rug = Room.Kind==INDEX_NONE ? 4 : Rugs[Room.Kind];
 		Block(3,W/2,D/2,0,W-.62f,D-.62f,.008f);
 		Block(Rug,W/2,D/2,.008f,W-.72f,D-.72f,.009f);
@@ -895,7 +894,7 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 				Block(3,.84f+.46f*I,D-.26f,.56f,.3f,.12f,.06f);
 			}
 			break;
-		case 5:
+		case 6:
 			// Stacked stone blocks along the back edge, leaving the center clear.
 			for (float X : {.65f, W-.65f})
 			{

@@ -6,7 +6,7 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | UE 5.8 DevKitEditor built. All 24 dungeon tests passed headlessly. |
+| Status | UE 5.8 DevKitEditor built. All 27 dungeon tests passed headlessly. |
 | Last updated | 2026-12-30 |
 
 ## 1. How to launch
@@ -15,22 +15,11 @@
 
 Play `/Game/RTS/RTS_Castle`. The map supplies lighting. DungeonGameMode creates the 4×4 throne room, relic and guard on Play. Restart resets the layout. The Raven map uses its existing floor sections.
 
-Hold **F4** for controls. Hover over a room card to see its effect, unit and size. Select a unit for HP, attack, armor and experience progress. The HUD shows up to three recent events.
+Hold **F4** for controls. Hover over a room card to see its effect and size. Select a unit for HP, attack, armor and experience progress. The HUD shows up to three recent events.
 
-Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom), M (barracks) or J (resource room). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
+Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom), M (barracks), I (mine) or J (resource room). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
 
-`FDungeonSimulation::BuildRoom` checks the footprint, shared edge, stone, unit definition and capacity. Success spends the displayed cost, opens the cells and adds one permanent unit at the indicated room's center. The entrance moves south when a new room extends its lane. Rooms use one floor and share open edges. Units do not respawn.
-
-| Room | Unit on placement | Ongoing effect |
-|---|---|---|
-| Corridor | Worker | Friendly units move 20% faster inside. |
-| Treasury | Goblin Archer | Adds 5 gold to the stockpile every 10 simulation seconds from placement. |
-| Kitchen | Worker | Friendly units inside recover 3% of their maximum HP per second. |
-| Bedroom | Worker | All friendly units gain 10% maximum HP. Existing wounds retain their damage amount. |
-| Barracks | Goblin Warrior | Friendly combat units gain 15% attack damage. Workers are excluded. |
-| Resource Room | Worker | Each 3×3 room costs 8 stone and adds 1 stone to the stockpile every simulation second after placement. All resource rooms contribute. |
-
-Treasuries, bedrooms and barracks each contribute up to five times, for a combined maximum of 25 gold per 10 seconds, +50% HP and +75% attack damage. Additional rooms still grant their placement unit. Local effects follow the unit's center cell. Invaders receive no room bonuses.
+`FDungeonSimulation::BuildRoom` checks the footprint, shared edge and stone. Success spends the displayed cost and opens the cells. The entrance moves south when a new room extends its lane.
 
 `/Game/RTS/RTS_Dungeon` uses the castle interior. On start and restart, the simulation reads the axis-aligned static mesh slabs tagged `DungeonCastleFloor`. Keep their edges on 200 cm boundaries and preserve the entrance, lair, relic and hoard locations in DungeonGenerator.cpp. The internal movement and placement cells are invisible. Areas outside the slabs block movement, sight and digging. Maps without tagged slabs use the original generated rooms.
 
@@ -51,7 +40,7 @@ The editor, game and [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat) default to `
 Tunables live in **Project Settings > Game > Dungeon RTS** (`FDungeonSimSettings`): grid size, economy, wall health, wave sizes, `WavesToWin`, `bInstantConstruction` (skip workers while prototyping).
 Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets are listed in the same settings page.
 
-### Room bonuses (not yet compiled or tested)
+### Room bonuses and income
 
 A bonus applies to the player's units while they stand inside a built room, and ends when they leave. The throne room grants none. Values live in the room table in `DungeonRooms.cpp`.
 
@@ -62,7 +51,10 @@ A bonus applies to the player's units while they stand inside a built room, and 
 | Kitchen | +1 HP per second |
 | Bedroom | +20% attack speed |
 | Barracks | +5 attack damage |
-| Mine (`I`, 3x3, 20 stone) | +10 stone and +10 gold per second, per room |
+| Mine (`I`, 3×3, 20 stone) | +10 stone and +10 gold per second, per room |
+| Resource Room (`J`, 3×3, 8 stone) | +1 stone per second, per room |
+
+Each income room pays after its first full simulation second and every second thereafter, regardless of occupancy.
 
 Workers are disabled (`bWorkersEnabled` off): they cannot be recruited, none start in the dungeon, and dig and build orders complete instantly.
 
@@ -221,9 +213,9 @@ Source: `# Dungeon RTS — Building System Design D.md`, priorities 04 and 05.
 | `Structures.GateOpensAndCloses` | Gate delay, connected cells, navigation cost per faction |
 | `Economy.ChestGoldMovesWithoutDuplication` | Deposit and withdrawal keep the gold total |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
-| `Castle.ResourceRoomIncome` | Checks individual payout times, rejected placement and repeated stone income. |
-| `Castle.RoomStackLimits` | Checks six rooms of each global type, preserved wounds and two income cycles. |
-| `Castle.RoomEffects` | Covers room bonuses, corridor exit, treasury timing and enemy exclusions. |
+| `Castle.ResourceRoomIncome` | Checks Mine stone and gold income. |
+| `Castle.StoneRoomIncome` | Checks separate Resource Room payout times, rejected placement and repeated income. |
+| `Castle.RoomBonuses` | Checks kitchen healing, barracks damage and enemy exclusion. |
 | `Combat.LooterSecondWind` | Checks that the Looter saves its heal until wounded and only casts once. |
 | `Combat.MinionsKillALoneHeroInOpenGround` | Three goblin warriors engage and kill a marching knight; at least one minion survives |
 | `Debug.SpawnHeroAndStartWaveCommands` | Spawn a knight, reject an unknown unit and start the wave early. |

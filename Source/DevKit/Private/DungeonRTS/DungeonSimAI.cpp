@@ -19,14 +19,16 @@ void FDungeonSimulation::UpdateAI()
 	if (Stats.StepCount % StepsPerSecond == 0)
 	{
 		UpdateParties();
-
-		for (const FDungeonRoom& Room : Layout.Rooms)
+	}
+	const auto Types = RoomTypes();
+	for (FDungeonRoom& Room : Layout.Rooms)
+	{
+		if (!Types.IsValidIndex(Room.Kind)) continue;
+		const auto& Spec = Types[Room.Kind];
+		if ((Spec.StonePerSecond || Spec.GoldPerSecond) && ++Room.IncomeTicks >= StepsPerSecond)
 		{
-			if (RoomTypes().IsValidIndex(Room.Kind) && RoomTypes()[Room.Kind].IncomePerSecond > 0)
-			{
-				const int32 Income = RoomTypes()[Room.Kind].IncomePerSecond;
-				AddResources(Income, Income);
-			}
+			Room.IncomeTicks = 0;
+			AddResources(Spec.StonePerSecond, Spec.GoldPerSecond);
 		}
 	}
 	if (Stats.StepCount % FMath::Max(1, StepsPerSecond / 2) == 0)

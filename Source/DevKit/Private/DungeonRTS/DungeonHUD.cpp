@@ -665,7 +665,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	FLinearColor HintColor = Amber;
 	if (Selected != INDEX_NONE)
 	{
-		Hint = FString::Printf(TEXT("%s    R rotate    RMB cancel"), Types[Selected].EffectHint);
+		Hint = FString::Printf(TEXT("%s    R rotate    RMB cancel"), Types[Selected].BonusText);
 		if (PC->HasHoverCell())
 		{
 			const FIntPoint Min = PC->RoomMin();
@@ -691,7 +691,7 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 	if (Hovered != INDEX_NONE)
 	{
 		const auto& Room = Types[Hovered];
-		Hint = FString::Printf(TEXT("%s    +1 %s    %dx%d"), Room.EffectHint, Room.Unit, Room.Size.X, Room.Size.Y);
+		Hint = FString::Printf(TEXT("%s    %dx%d"), Room.BonusText, Room.Size.X, Room.Size.Y);
 		HintColor = Sim.CanAfford(Room.Stone, 0) ? Mint : Red;
 	}
 	if (!Hint.IsEmpty())
@@ -722,7 +722,7 @@ void ADungeonHUD::DrawHelp()
 		TEXT("Controls"),
 		TEXT("Drag to select    Right click to move or attack"),
 		TEXT("A attack-move    P patrol    H hold    S stop    X retreat"),
-		bCastle ? TEXT("Q corridor   Z treasury   V kitchen   N bedroom   M barracks   J resource") : TEXT("D dig    W wall    E reinforce    T trap    R remove    C cancel"),
+		bCastle ? TEXT("Q corridor   Z treasury   V kitchen   N bedroom   M barracks   I mine   J resource") : TEXT("D dig    W wall    E reinforce    T trap    R remove    C cancel"),
 		bCastle ? TEXT("R rotate    Shift repeat    Right click cancel") : TEXT("G gate    O toggle gate    B chest"),
 		TEXT("F1 warrior    F2 archer    F3 worker    Ctrl + number group"),
 		TEXT("Arrows pan    Wheel zoom    Space pause    Tab speed"),

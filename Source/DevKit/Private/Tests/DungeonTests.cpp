@@ -127,18 +127,18 @@ struct FDungeonEventTally
 	}
 };
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonResourceRoomTest,
-	"DevKit.Dungeon.Castle.ResourceRoomIncome",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonStoneRoomTest,
+	"DevKit.Dungeon.Castle.StoneRoomIncome",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FDungeonResourceRoomTest::RunTest(const FString& Parameters)
+bool FDungeonStoneRoomTest::RunTest(const FString& Parameters)
 {
 	FDungeonTestWorld World(32,32);
 	auto& Sim = *World.Sim;
 	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
 	const int32 Kind = Sim.RoomTypes().IndexOfByPredicate([](const FDungeonRoomSpec& Room)
 	{
-		return Room.Effect == EDungeonRoomEffect::StoneIncome;
+		return Room.Key == 'J';
 	});
 	if (!TestTrue(TEXT("First resource room"), Sim.BuildRoom(Kind, {18,14}, false))) return false;
 	const int32 Second = FMath::RoundToInt(1.f / Sim.StepSeconds);
@@ -155,83 +155,6 @@ bool FDungeonResourceRoomTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Independent second payout"), Sim.GetStone(), Stone + 2);
 	World.StepFor(3 * Second);
 	TestEqual(TEXT("Two stone per second"), Sim.GetStone(), Stone + 8);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonRoomStackTest,
-	"DevKit.Dungeon.Castle.RoomStackLimits",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FDungeonRoomStackTest::RunTest(const FString& Parameters)
-{
-	FDungeonTestWorld World(64,64);
-	auto& Sim = *World.Sim;
-	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
-	Sim.AddResources(200, 0);
-	const float HP = Sim.Units.Combat[0].MaxHealth;
-	const float Damage = Sim.Units.Combat[0].AttackDamage;
-	Sim.Units.Combat[0].CurrentHealth -= 10.f;
-	for (int32 I = 0; I < 6; ++I)
-	{
-		if (!TestTrue(TEXT("Bedroom"), Sim.BuildRoom(3, {34 + 3*I, 30}, false))
-			|| !TestTrue(TEXT("Barracks"), Sim.BuildRoom(4, {26 - 4*I, 30}, false))
-			|| !TestTrue(TEXT("Treasury"), Sim.BuildRoom(1, {30, 34 + 3*I}, false))) return false;
-	}
-	TestEqual(TEXT("HP cap"), Sim.Units.Combat[0].MaxHealth, HP * 1.5f);
-	TestEqual(TEXT("Wounds preserved"), Sim.Units.Combat[0].CurrentHealth, HP * 1.5f - 10.f, 0.001f);
-	TestEqual(TEXT("Damage cap"), Sim.Units.Combat[0].AttackDamage, Damage * 1.75f);
-	const int32 Gold = Sim.GetGold();
-	World.StepFor(FMath::RoundToInt(20.f / Sim.StepSeconds));
-	TestEqual(TEXT("Two capped payouts"), Sim.GetGold(), Gold + 50);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonRoomEffectsTest,
-	"DevKit.Dungeon.Castle.RoomEffects",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FDungeonRoomEffectsTest::RunTest(const FString& Parameters)
-{
-	FDungeonTestWorld World(32,32);
-	auto& Sim = *World.Sim;
-	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
-	const float BaseHP = Sim.Units.Combat[0].MaxHealth;
-	const float BaseDamage = Sim.Units.Combat[0].AttackDamage;
-	const FIntPoint Origins[] = {{14,10},{18,14},{10,14},{14,18},{18,10}};
-	for (int32 I = 0; I < 5; ++I)
-	{
-		if (!TestTrue(TEXT("Placed room"), Sim.BuildRoom(I, Origins[I], I == 2))) return false;
-	}
-	TestEqual(TEXT("Existing guard HP"), Sim.Units.Combat[0].MaxHealth, BaseHP * 1.1f);
-	TestEqual(TEXT("Guard attack"), Sim.Units.Combat[0].AttackDamage, BaseDamage * 1.15f);
-	TestEqual(TEXT("New warrior HP"), Sim.Units.Combat[5].MaxHealth, BaseHP * 1.1f);
-	TestEqual(TEXT("New warrior damage"), Sim.Units.Combat[5].AttackDamage, BaseDamage * 1.15f);
-	const int32 Gold = Sim.GetGold();
-	const int32 Second = FMath::RoundToInt(1.f / Sim.StepSeconds);
-	const float Speed = Sim.Units.Movement[1].MovementSpeed;
-	const float HP = Sim.Units.Combat[3].MaxHealth;
-	Sim.Units.Combat[3].CurrentHealth = HP * 0.5f;
-	World.StepFor(Second);
-	TestEqual(TEXT("Kitchen regen"), Sim.Units.Combat[3].CurrentHealth, HP * 0.53f, 0.01f);
-	TestEqual(TEXT("Corridor speed"), Sim.Units.Movement[1].MovementSpeed, Speed * 1.2f);
-	auto& Move = Sim.Units.Movement[1];
-	Move.Position = World.Grid.CellCenter(FIntPoint(16,14));
-	Move.CurrentCell = World.Grid.ToIndex(16,14);
-	World.StepFor(1);
-	TestEqual(TEXT("Speed resets outside"), Move.MovementSpeed, Speed);
-	World.StepFor(9 * Second - 2);
-	TestEqual(TEXT("No early income"), Sim.GetGold(), Gold);
-	World.StepFor(1);
-	TestEqual(TEXT("Treasury pays"), Sim.GetGold(), Gold + 5);
-	const int32 Knight = Sim.FindDefinitionIndex(TEXT("Knight"));
-	const auto Enemy = Sim.SpawnUnit(Knight, World.Grid.CellCenter(FIntPoint(10,14)), false);
-	if (!TestTrue(TEXT("Enemy entered"), Sim.Units.IsValid(Enemy))) return false;
-	auto& Combat = Sim.Units.Combat[Enemy.Index];
-	TestEqual(TEXT("No enemy HP bonus"), Combat.MaxHealth, Sim.GetDefinition(Knight)->MaxHealth);
-	TestEqual(TEXT("No enemy damage bonus"), Combat.AttackDamage, Sim.GetDefinition(Knight)->Damage);
-	Combat.CurrentHealth = 40.f;
-	World.StepFor(1);
-	TestEqual(TEXT("No enemy healing"), Combat.CurrentHealth, 40.f);
 	return true;
 }
 
@@ -301,6 +224,10 @@ bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
 	Sim.SetUnitHome(Warrior, World.Grid.CellCenter(FIntPoint(20, 16)));
 	const FUnitHandle Knight = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Knight")), World.Grid.CellCenter(FIntPoint(20, 16)), false);
 	Sim.Units.Movement[Knight.Index].Position.X += 80.f;
+	// Test the barracks damage calculation independently of autonomous target acquisition.
+	Sim.Units.Brain[Warrior.Index].CombatTarget = Knight;
+	Sim.Units.Brain[Warrior.Index].Action = EUnitAction::Attacking;
+	Sim.Units.Combat[Warrior.Index].AttackCooldown = 0.f;
 	const float Expected = (Sim.Units.Combat[Warrior.Index].AttackDamage + 5.f) * 10.f / (10.f + Sim.Units.Combat[Knight.Index].Armor);
 
 	TArray<FDungeonEvent> Events;
@@ -319,7 +246,7 @@ bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	TestTrue(TEXT("Barracks adds 5 attack damage"), FMath::IsNearlyEqual(Dealt, Expected, 0.01f));
+	TestEqual(TEXT("Barracks adds 5 attack damage"), Dealt, Expected, 0.01f);
 	TestNull(TEXT("Adventurers get no room bonus"), Sim.FindUnitRoom(Knight.Index));
 	return true;
 }
