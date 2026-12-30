@@ -51,6 +51,33 @@ The editor, game and [PlayDungeonRTS.bat](../../PlayDungeonRTS.bat) default to `
 Tunables live in **Project Settings > Game > Dungeon RTS** (`FDungeonSimSettings`): grid size, economy, wall health, wave sizes, `WavesToWin`, `bInstantConstruction` (skip workers while prototyping).
 Unit stats come from built-in defaults unless `UDungeonUnitDefinition` assets are listed in the same settings page.
 
+### Room bonuses (not yet compiled or tested)
+
+A bonus applies to the player's units while they stand inside a built room, and ends when they leave. The throne room grants none. Values live in the room table in `DungeonRooms.cpp`.
+
+| Room | Bonus |
+|---|---|
+| Corridor | +30% move speed |
+| Treasury | +3 armor |
+| Kitchen | +1 HP per second |
+| Bedroom | +20% attack speed |
+| Barracks | +5 attack damage |
+| Mine (`I`, 3x3, 20 stone) | +10 stone and +10 gold per second, per room |
+
+Workers are disabled (`bWorkersEnabled` off): they cannot be recruited, none start in the dungeon, and dig and build orders complete instantly.
+
+### Hero looter raid (not yet compiled or tested)
+
+Open a map with `?game=/Script/DevKit.DungeonLooterGameMode` or set it as the GameMode Override. Each wave is one `HeroLooter`, 25% tougher every raid. The hero empties chests first, then takes stockpile gold at the throne, and runs for the entrance. Killing the hero returns the gold. The player loses when `LooterGoldToLose` gold has left the dungeon (or the relic breaks) and wins after `WavesToWin` raids.
+
+| Skill | Trigger | Effect | Cooldown |
+|---|---|---|---|
+| Charge | Target 200-700 cm away, in sight | 3x speed for up to 0.8 s, double-damage hit | 8 s |
+| Shield | Enemy within 300 cm | 80% less damage from the front 120 degrees for 3 s | 10 s |
+| Heal | Below 45% health | Stands for 1.5 s, restores 35% of max health | 15 s |
+
+Building a room no longer spawns a unit. Recruit with F1 and F2.
+
 ## 2. Controls
 
 | Input | Action |

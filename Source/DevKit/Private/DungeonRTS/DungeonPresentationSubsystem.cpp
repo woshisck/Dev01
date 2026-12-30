@@ -507,7 +507,13 @@ void UDungeonPresentationSubsystem::LoadSkeletalArt(const FDungeonSimulation& Si
 	const UDungeonSettings* Settings = UDungeonSettings::Get();
 	for (int32 DefIndex = 0; DefIndex < Sim.Definitions.Num(); ++DefIndex)
 	{
-		if (const FDungeonSkeletalVisual* Source = Settings->SkeletalVisuals.Find(Sim.Definitions[DefIndex].ID))
+		const FDungeonSkeletalVisual* Source = Settings->SkeletalVisuals.Find(Sim.Definitions[DefIndex].ID);
+		if (!Source && Sim.Definitions[DefIndex].Role == EDungeonUnitRole::Hero)
+		{
+			// The hero borrows the knight's art until it has its own.
+			Source = Settings->SkeletalVisuals.Find(TEXT("Knight"));
+		}
+		if (Source)
 		{
 			FSkeletalArt& Art = SkeletalArt[DefIndex];
 			Art.Mesh = Load(Source->Mesh);
@@ -847,7 +853,7 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			}
 		}
 		// Rugs and low furnishings keep the entire playable footprint passable.
-		const int32 Rugs[] = {5,6,5,8,4,1};
+		const int32 Rugs[] = {5,6,5,8,4};
 		const int32 Rug = Room.Kind==INDEX_NONE ? 4 : Rugs[Room.Kind];
 		Block(3,W/2,D/2,0,W-.62f,D-.62f,.008f);
 		Block(Rug,W/2,D/2,.008f,W-.72f,D-.72f,.009f);
@@ -886,15 +892,6 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			{
 				Block(7,.84f+.46f*I,D-.26f,.38f,.07f,.07f,.68f);
 				Block(3,.84f+.46f*I,D-.26f,.56f,.3f,.12f,.06f);
-			}
-			break;
-		case 5:
-			// Stacked stone blocks along the back edge, leaving the center clear.
-			for (float X : {.65f, W-.65f})
-			{
-				Block(0,X,D-.48f,.02f,.94f,.66f,.08f);
-				for (float Offset : {-.22f,.22f}) Block(2,X+Offset,D-.48f,.1f,.41f,.56f,.2f);
-				Block(1,X,D-.48f,.3f,.52f,.5f,.2f);
 			}
 			break;
 		}

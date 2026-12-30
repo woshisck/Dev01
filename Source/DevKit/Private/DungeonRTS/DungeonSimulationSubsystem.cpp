@@ -54,6 +54,9 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 	SimSettings.GridWidth = FMath::Max(SimSettings.GridWidth, FDungeonGenerator::MinWidth);
 	SimSettings.GridHeight = FMath::Max(SimSettings.GridHeight, FDungeonGenerator::MinHeight);
 
+	// Without workers nothing would ever carry out a dig or build order.
+	SimSettings.bInstantConstruction |= !SimSettings.bWorkersEnabled;
+
 	TArray<FBox> CastleFloors;
 	for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 	{

@@ -54,7 +54,15 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 
 	switch (Event.Type)
 	{
+	case EDungeonEventType::HeroSkill:
+		AddLogLine(Event.Text, FLinearColor(1.f, 0.85f, 0.3f));
+		break;
 	case EDungeonEventType::WaveStarted:
+		if (Sim && Sim->bLooterRaid)
+		{
+			AddLogLine(FString::Printf(TEXT("Raid %d: a hero looter has broken into the basement"), Event.Param), FLinearColor(1.f, 0.7f, 0.3f));
+			break;
+		}
 		AddLogLine(FString::Printf(TEXT("Wave %d: %d adventurers are entering the dungeon"), Event.Param, FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.7f, 0.3f));
 		break;
 	case EDungeonEventType::WaveCleared:
@@ -79,7 +87,10 @@ void ADungeonHUD::HandleDungeonEvent(const FDungeonEvent& Event)
 	case EDungeonEventType::UnitEscaped:
 		if (Event.Value > 0.f)
 		{
-			AddLogLine(FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value)), FLinearColor(1.f, 0.6f, 0.2f));
+			const FString Who = Sim && Sim->bLooterRaid
+				? FString::Printf(TEXT("The hero escaped with %d gold (%d / %d lost)"), FMath::RoundToInt(Event.Value), Sim->LootEscaped, Sim->Settings.LooterGoldToLose)
+				: FString::Printf(TEXT("A thief escaped with %d gold"), FMath::RoundToInt(Event.Value));
+			AddLogLine(Who, FLinearColor(1.f, 0.6f, 0.2f));
 		}
 		break;
 	case EDungeonEventType::SecondWindCast:

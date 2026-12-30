@@ -160,6 +160,26 @@ struct DEVKIT_API FDungeonSimSettings
 	UPROPERTY(EditAnywhere, Category = "Construction")
 	bool bInstantConstruction = false;
 
+	// Workers
+
+	/** Off for now: workers cannot be recruited or start in the dungeon, and construction is instant. */
+	UPROPERTY(EditAnywhere, Category = "Workers")
+	bool bWorkersEnabled = false;
+
+	// Looter raid
+
+	/** The defender loses once the hero has carried this much gold out. */
+	UPROPERTY(EditAnywhere, Category = "Looter Raid", meta = (ClampMin = "1"))
+	int32 LooterGoldToLose = 200;
+
+	/** Most gold the hero takes in one raid. */
+	UPROPERTY(EditAnywhere, Category = "Looter Raid", meta = (ClampMin = "1"))
+	int32 LooterCarry = 100;
+
+	/** Extra starting gold in the raid mode, since rooms no longer grant units. */
+	UPROPERTY(EditAnywhere, Category = "Looter Raid", meta = (ClampMin = "0"))
+	int32 LooterBonusGold = 180;
+
 	// Relic and treasure
 
 	UPROPERTY(EditAnywhere, Category = "Defense")

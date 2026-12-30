@@ -76,7 +76,7 @@ enum class EDungeonEventType : uint8
 	GameLost,
 	CommandRejected,
 	LootStolen,
-	SecondWindCast
+	HeroSkill
 };
 
 struct FDungeonEvent
@@ -145,17 +145,26 @@ struct FDungeonRoom
 	int32 Kind;
 };
 
-enum class EDungeonRoomEffect : uint8 { Speed, Income, Healing, Health, Attack, StoneIncome };
+/** What a room grants to the player's units while they stand inside it. */
+struct FDungeonRoomBonus
+{
+	float HealPerSecond = 0.f;
+	float Damage = 0.f;
+	float Armor = 0.f;
+	float MoveSpeedScale = 1.f;
+	float AttackSpeedScale = 1.f;
+};
 
 struct FDungeonRoomSpec
 {
 	const TCHAR* Name;
-	const TCHAR* Unit;
 	FIntPoint Size;
 	int32 Stone;
 	TCHAR Key;
-	EDungeonRoomEffect Effect;
-	const TCHAR* EffectHint;
+	FDungeonRoomBonus Bonus;
+	const TCHAR* BonusText;
+	/** Stone and gold each that one room of this type produces every second. */
+	int32 IncomePerSecond = 0;
 };
 
 struct FDungeonLayout
@@ -286,6 +295,9 @@ public:
 	bool StartCastle();
 	const TCHAR* RoomError(int32 Kind, FIntPoint Min, bool bRotate) const;
 	bool BuildRoom(int32 Kind, FIntPoint Min, bool bRotate);
+	/** The built room a monster is standing in. Null for adventurers, the throne room and open floor. */
+	const FDungeonRoomSpec* FindUnitRoom(int32 Slot) const;
+	FDungeonRoomBonus GetRoomBonus(int32 Slot) const;
 	FDungeonSimStats Stats;
 
 	TArray<FDungeonTask> Tasks;
@@ -295,6 +307,9 @@ public:
 	EDungeonGameState GameState = EDungeonGameState::Preparing;
 	int32 WaveNumber = 0;
 	int32 WavesCleared = 0;
+	/** Set by the raid game mode: each wave is a single hero looter. */
+	bool bLooterRaid = false;
+	int32 LootEscaped = 0;
 	float WaveCountdown = 0.f;
 
 	double SimTime = 0.0;
@@ -352,6 +367,15 @@ private:
 	void ResolveStaticCollision(FUnitMovementData& Move) const;
 	float GapToCell(const FVector2f& Position, float Radius, const FIntPoint& Cell) const;
 	void StopMoving(int32 Slot);
+	/** True when the unit is in reach of what it is hitting, so it should not be walking or shoved. */
+	bool IsEngaged(int32 Slot) const;
+	/** Closest open position beside the target from which this unit could hit it. */
+	bool FindMeleeSpot(int32 Slot, int32 TargetSlot, FVector2f& OutSpot) const;
+	/** Moves a nearby melee attacker onto a free spot or makes it wait. False leaves the normal chase in charge. */
+	bool ApproachMeleeTarget(int32 Slot, int32 TargetSlot);
+
+	// DungeonHero.cpp
+	void UpdateHeroSkills(int32 Slot);
 
 	// DungeonSimCombat.cpp
 	void ResolveCombat();

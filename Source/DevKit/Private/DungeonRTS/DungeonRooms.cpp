@@ -3,14 +3,39 @@
 TConstArrayView<FDungeonRoomSpec> FDungeonSimulation::RoomTypes()
 {
 	static const FDungeonRoomSpec Types[] = {
-		{TEXT("Corridor"), TEXT("Worker"), {2,4}, 3, 'Q', EDungeonRoomEffect::Speed, TEXT("+20% speed inside")},
-		{TEXT("Treasury"), TEXT("GoblinArcher"), {3,3}, 8, 'Z', EDungeonRoomEffect::Income, TEXT("+5 gold / 10s (max 5 rooms)")},
-		{TEXT("Kitchen"), TEXT("Worker"), {3,4}, 6, 'V', EDungeonRoomEffect::Healing, TEXT("Heal 3% HP/s inside")},
-		{TEXT("Bedroom"), TEXT("Worker"), {3,3}, 5, 'N', EDungeonRoomEffect::Health, TEXT("+10% max HP (max 5 rooms)")},
-		{TEXT("Barracks"), TEXT("GoblinWarrior"), {4,4}, 10, 'M', EDungeonRoomEffect::Attack, TEXT("+15% fighter damage (max 5 rooms)")},
-		{TEXT("Resource Room"), TEXT("Worker"), {3,3}, 8, 'J', EDungeonRoomEffect::StoneIncome, TEXT("+1 stone / second")}
+		{TEXT("Corridor"), {2,4}, 3, 'Q', {0.f, 0.f, 0.f, 1.3f, 1.f}, TEXT("+30% move speed")},
+		{TEXT("Treasury"), {3,3}, 8, 'Z', {0.f, 0.f, 3.f, 1.f, 1.f}, TEXT("+3 armor")},
+		{TEXT("Kitchen"), {3,4}, 6, 'V', {1.f, 0.f, 0.f, 1.f, 1.f}, TEXT("+1 HP per second")},
+		{TEXT("Bedroom"), {3,3}, 5, 'N', {0.f, 0.f, 0.f, 1.f, 1.2f}, TEXT("+20% attack speed")},
+		{TEXT("Barracks"), {4,4}, 10, 'M', {0.f, 5.f, 0.f, 1.f, 1.f}, TEXT("+5 attack damage")},
+		{TEXT("Mine"), {3,3}, 20, 'I', {}, TEXT("+10 stone, +10 gold /s"), 10}
 	};
 	return MakeArrayView(Types);
+}
+
+const FDungeonRoomSpec* FDungeonSimulation::FindUnitRoom(int32 Slot) const
+{
+	const int32 CellIndex = Units.Movement[Slot].CurrentCell;
+	if (Units.Brain[Slot].Faction != EDungeonFaction::Monster || CellIndex == INDEX_NONE)
+	{
+		return nullptr;
+	}
+
+	const FIntPoint Cell = Grid.ToPoint(CellIndex);
+	for (const FDungeonRoom& Room : Layout.Rooms)
+	{
+		if (Cell.X >= Room.Min.X && Cell.Y >= Room.Min.Y && Cell.X < Room.Min.X + Room.Size.X && Cell.Y < Room.Min.Y + Room.Size.Y)
+		{
+			return RoomTypes().IsValidIndex(Room.Kind) ? &RoomTypes()[Room.Kind] : nullptr;
+		}
+	}
+	return nullptr;
+}
+
+FDungeonRoomBonus FDungeonSimulation::GetRoomBonus(int32 Slot) const
+{
+	const FDungeonRoomSpec* Room = FindUnitRoom(Slot);
+	return Room ? Room->Bonus : FDungeonRoomBonus();
 }
 
 bool FDungeonSimulation::StartCastle()
@@ -53,8 +78,6 @@ const TCHAR* FDungeonSimulation::RoomError(int32 Kind, FIntPoint Min, bool bRota
 	if (bRotate) Swap(Size.X, Size.Y);
 	if (!Grid.IsInBounds(Min) || !Grid.IsInBounds(Min + Size - FIntPoint(1,1))) return TEXT("Outside the grid");
 	if (!CanAfford(Spec.Stone, 0)) return TEXT("Need more stone");
-	if (Units.GetActiveCount() >= Settings.MaxUnits) return TEXT("Unit limit reached");
-	if (FindDefinitionIndex(Spec.Unit) == INDEX_NONE) return TEXT("Minion unavailable");
 
 	bool bConnected = false;
 	for (int32 Y = 0; Y < Size.Y; ++Y)
@@ -81,7 +104,6 @@ bool FDungeonSimulation::BuildRoom(int32 Kind, FIntPoint Min, bool bRotate)
 	FIntPoint Size = Spec.Size;
 	if (bRotate) Swap(Size.X, Size.Y);
 	const FIntPoint Spawn = Min + FIntPoint(Size.X/2, Size.Y/2);
-	if (SpawnUnit(FindDefinitionIndex(Spec.Unit), Grid.CellCenter(Spawn), true).IsNull()) return false;
 	TrySpend(Spec.Stone, 0);
 	for (int32 Y = 0; Y < Size.Y; ++Y)
 	{
