@@ -42,7 +42,7 @@ FUnitHandle FDungeonSimulation::FindNearestEnemy(int32 Slot, float Range, bool b
 		{
 			return;
 		}
-		if (bRequireLineOfSight && !Grid.HasLineOfSight(Move.Position, Units.Movement[Other].Position))
+		if (bRequireLineOfSight && !Grid.HasLineOfSight(Move.Position, Units.Movement[Other].Position, Move.CurrentCell, Units.Movement[Other].CurrentCell))
 		{
 			return;
 		}
@@ -101,8 +101,8 @@ float FDungeonSimulation::AttackRangeAgainst(int32 Slot, int32 TargetSlot) const
 	{
 		return Combat.AttackRange;
 	}
-	const float Above = Grid.GetFloorHeight(Grid.PosToCell(Units.Movement[Slot].Position))
-		- Grid.GetFloorHeight(Grid.PosToCell(Units.Movement[TargetSlot].Position));
+	const float Above = Grid.NodeHeight(Units.Movement[Slot].CurrentCell)
+		- Grid.NodeHeight(Units.Movement[TargetSlot].CurrentCell);
 	return Combat.AttackRange + FMath::Max(0.f, Above) / StairRise * HighGroundRange;
 }
 
@@ -120,6 +120,7 @@ void FDungeonSimulation::FireProjectile(int32 Slot, int32 TargetSlot)
 	FDungeonProjectile* Projectile = &Projectiles.AddDefaulted_GetRef();
 
 	Projectile->Position = Move.Position + Direction * Move.Radius;
+	Projectile->FloorNode = Move.CurrentCell;
 	Projectile->PrevPosition = Projectile->Position;
 	Projectile->Velocity = Direction * Speed;
 	Projectile->Damage = Combat.AttackDamage + GetRoomBonus(Slot).Damage;
@@ -174,7 +175,7 @@ void FDungeonSimulation::ResolveCombat()
 				const FUnitMovementData& Move = Units.Movement[Slot];
 				const bool bRanged = Combat.ProjectileSpeed > 0.f;
 				if (GapBetween(Slot, TargetSlot) <= AttackRangeAgainst(Slot, TargetSlot) && Combat.AttackCooldown <= 0.f
-					&& Grid.HasLineOfSight(Move.Position, Units.Movement[TargetSlot].Position))
+					&& Grid.HasLineOfSight(Move.Position, Units.Movement[TargetSlot].Position, Move.CurrentCell, Units.Movement[TargetSlot].CurrentCell))
 				{
 					Combat.AttackCooldown = Combat.AttackInterval / Bonus.AttackSpeedScale;
 					if (bRanged)
@@ -244,16 +245,16 @@ void FDungeonSimulation::UpdateProjectiles()
 		const float Length = Delta.Size();
 		const int32 Samples = FMath::Max(1, FMath::CeilToInt(Length / HalfCell));
 		bool bHitWall = false;
-		FIntPoint Previous = Grid.PosToCell(Projectile.PrevPosition);
+		if (Projectile.FloorNode == INDEX_NONE) Projectile.FloorNode = Grid.TopDeck(Grid.PosToCell(Projectile.PrevPosition));
 		for (int32 Sample = 1; Sample <= Samples; ++Sample)
 		{
 			const FIntPoint Cell = Grid.PosToCell(Projectile.PrevPosition + Delta * (static_cast<float>(Sample) / static_cast<float>(Samples)));
-			if (!Grid.IsInBounds(Cell) || Grid.BlocksMovement(Grid.ToIndex(Cell)) || !Grid.CanStep(Previous, Cell))
+			Projectile.FloorNode = Grid.NextNode(Projectile.FloorNode, Cell);
+			if (Projectile.FloorNode == INDEX_NONE || Grid.BlocksMovement(Projectile.FloorNode))
 			{
 				bHitWall = true;
 				break;
 			}
-			Previous = Cell;
 		}
 		if (bHitWall)
 		{
@@ -266,7 +267,8 @@ void FDungeonSimulation::UpdateProjectiles()
 		const FVector2f Midpoint = (Projectile.Position + Projectile.PrevPosition) * 0.5f;
 		Spatial.ForEachNear(Midpoint, Length * 0.5f + 120.f, [&](int32 Other)
 		{
-			if (HitSlot != INDEX_NONE || !Units.IsSlotActive(Other))
+			if (HitSlot != INDEX_NONE || !Units.IsSlotActive(Other)
+				|| FMath::Abs(Grid.NodeHeight(Projectile.FloorNode) - Grid.NodeHeight(Units.Movement[Other].CurrentCell)) >= DeckClearance)
 			{
 				return;
 			}

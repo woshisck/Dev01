@@ -6,20 +6,26 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | UE 5.8 DevKitEditor built. All 27 dungeon tests passed headlessly. |
-| Last updated | 2026-12-30 |
+| Status | UE 5.8 DevKitEditor built. All 31 dungeon tests passed headlessly. |
+| Last updated | 2026-12-31 |
 
 ## 1. How to launch
 
 ### Runtime castle prototype
 
-Play `/Game/RTS/RTS_Castle`. The map supplies lighting. DungeonGameMode creates the 4×4 throne room, relic and guard on Play. Restart resets the layout. The Raven map uses its existing floor sections.
+Follow the [castle playtest guide](DungeonRTS_CastlePlaytest.md) to build and verify the stair underpass.
+
+Play `/Game/RTS/RTS_Castle`. The castle starts paused with the keep closed. Click or press **F5** for the interior cutaway, then press **Space** to run. **F5** switches views without changing simulation speed. The optional `-CastleCutaway` launch argument starts in the running interior view. The Raven map uses its existing floor sections.
+
+The gatehouse follows the outer end of the first branch. Invaders spawn at its interior landing and return there with loot. The other three branches provide room connections. The bridge and gatehouse are visual geometry outside the simulation grid.
 
 Hold **F4** for controls. Hover over a room card to see its effect and size. Select a unit for HP, attack, armor and experience progress. The HUD shows up to three recent events.
 
-Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom), M (barracks), I (mine) or J (resource room). Move the footprint against a walkable edge, press R to rotate and click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
+Choose a bottom card or press Q (corridor), Z (treasury), V (kitchen), N (bedroom), M (barracks), I (mine), J (resource room), U (stairs up) or L (stairs down). Cover an open doorway, press R to rotate the footprint or E to turn the next doorway, then click to build. Hold Shift to place multiple rooms. Right-click to cancel. Space pauses waves while you build.
 
-`FDungeonSimulation::BuildRoom` checks the footprint, shared edge and stone. Success spends the displayed cost and opens the cells. The entrance moves south when a new room extends its lane.
+Stairs change the branch elevation by 360 cm. Each overlapping tile needs 260 cm between floor surfaces, so a crossing can pass under a raised gallery or the high end of a stair. The low end blocks construction. A* and invader flow fields follow the room's floor and its doorway links. Movement orders on overlapping tiles select the upper surface. To send a guard underneath, target the exposed floor beyond the crossing.
+
+The grassy terrain, river and trees are decorative. They do not create extra entrances or walkable cells.
 
 `/Game/RTS/RTS_Dungeon` uses the castle interior. On start and restart, the simulation reads the axis-aligned static mesh slabs tagged `DungeonCastleFloor`. Keep their edges on 200 cm boundaries and preserve the entrance, lair, relic and hoard locations in DungeonGenerator.cpp. The internal movement and placement cells are invisible. Areas outside the slabs block movement, sight and digging. Maps without tagged slabs use the original generated rooms.
 
@@ -213,6 +219,8 @@ Source: `# Dungeon RTS — Building System Design D.md`, priorities 04 and 05.
 | `Structures.GateOpensAndCloses` | Gate delay, connected cells, navigation cost per faction |
 | `Economy.ChestGoldMovesWithoutDuplication` | Deposit and withdrawal keep the gold total |
 | `Characters.ExperienceRaisesLevelAndStats` | XP and level curve |
+| `Castle.SingleGate` | A four-hero wave uses the main gate branch after the player turns the entrance and adds a side room. |
+| `Castle.StairUnderpass` | Builds a crossing under the top stair, checks floor separation and both navigation systems, then moves a guard through it. |
 | `Castle.ResourceRoomIncome` | Checks Mine stone and gold income. |
 | `Castle.StoneRoomIncome` | Checks separate Resource Room payout times, rejected placement and repeated income. |
 | `Castle.RoomBonuses` | Checks kitchen healing, barracks damage and enemy exclusion. |

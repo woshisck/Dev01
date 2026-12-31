@@ -27,7 +27,7 @@ const FDungeonRoomSpec* FDungeonSimulation::FindUnitRoom(int32 Slot) const
 	const FIntPoint Cell = Grid.ToPoint(CellIndex);
 	for (const FDungeonRoom& Room : Layout.Rooms)
 	{
-		if (Cell.X >= Room.Min.X && Cell.Y >= Room.Min.Y && Cell.X < Room.Min.X + Room.Size.X && Cell.Y < Room.Min.Y + Room.Size.Y)
+		if (Grid.NodeHeight(CellIndex) == RoomFloorHeight(Room, Cell) && Cell.X >= Room.Min.X && Cell.Y >= Room.Min.Y && Cell.X < Room.Min.X + Room.Size.X && Cell.Y < Room.Min.Y + Room.Size.Y)
 		{
 			return RoomTypes().IsValidIndex(Room.Kind) ? &RoomTypes()[Room.Kind] : nullptr;
 		}
@@ -54,7 +54,13 @@ bool FDungeonSimulation::StartCastle()
 		for (int32 X = 0; X < Grid.GetWidth(); ++X)
 		{
 			const bool bInside = X >= Min.X && X < Min.X+5 && Y >= Min.Y && Y < Min.Y+5;
-			Grid.SetTerrain({X,Y}, bInside ? EDungeonTerrainType::StoneFloor : EDungeonTerrainType::ReinforcedRock);
+			if (!bInside) Grid.SetTerrain({X,Y}, EDungeonTerrainType::ReinforcedRock);
+			else
+			{
+				const int32 Node = Grid.AddDeck({X,Y}, 0.f);
+				if (X > Min.X) Grid.LinkDecks(Node, Grid.ToIndex(X-1,Y));
+				if (Y > Min.Y) Grid.LinkDecks(Node, Grid.ToIndex(X,Y-1));
+			}
 		}
 	}
 	const FIntPoint Throne = Min + FIntPoint(2,2);
@@ -70,7 +76,7 @@ bool FDungeonSimulation::StartCastle()
 	};
 	Layout.RelicCell = Grid.ToIndex(Throne);
 	Layout.LairCell = Grid.ToIndex(Spawn);
-	Layout.EntranceCell = Grid.ToIndex(Layout.OpenDoors[0].Cell);
+	Layout.EntranceCell = GetEntranceCell(0);
 	Layout.RelicStructureID = PlaceStructure(EDungeonStructureType::Relic, Throne);
 	Grid.MarkAllChunksVisualDirty();
 	return Layout.RelicStructureID != INDEX_NONE && !SpawnUnit(Guard, Grid.CellCenter(Spawn), true).IsNull();
@@ -137,12 +143,12 @@ int32 FDungeonSimulation::LevelAt(const FIntPoint& Cell) const
 bool FDungeonSimulation::IsEntranceCell(int32 CellIndex) const
 {
 	return CellIndex == Layout.EntranceCell || Layout.OpenDoors.ContainsByPredicate(
-		[this, CellIndex](const FDungeonDoor& Door) { return Grid.ToIndex(Door.Cell) == CellIndex; });
+		[this, CellIndex](const FDungeonDoor& Door) { return Grid.DeckAt(Door.Cell, Door.Level * StairRise) == CellIndex; });
 }
 
 int32 FDungeonSimulation::GetEntranceCell(int32 Branch) const
 {
-	return Layout.OpenDoors.IsValidIndex(Branch) ? Grid.ToIndex(Layout.OpenDoors[Branch].Cell) : Layout.EntranceCell;
+	return Layout.OpenDoors.IsValidIndex(Branch) ? Grid.DeckAt(Layout.OpenDoors[Branch].Cell, Layout.OpenDoors[Branch].Level * StairRise) : Layout.EntranceCell;
 }
 
 float FDungeonSimulation::RoomFloorHeight(const FDungeonRoom& Room, const FIntPoint& Cell) const
@@ -152,8 +158,13 @@ float FDungeonSimulation::RoomFloorHeight(const FDungeonRoom& Room, const FIntPo
 	if (StairStep != 0)
 	{
 		const auto Distance = [](const FIntPoint& A, const FIntPoint& B) { return FMath::Abs(A.X - B.X) + FMath::Abs(A.Y - B.Y); };
+		// Straight flights have level treads across their width. Turning flights follow the two door axes.
+		const FIntPoint Run = Room.Entry.Cell - Room.Exit.Cell;
+		const FIntPoint Offset = Cell - Room.Exit.Cell;
 		const int32 Steps = Distance(Room.Exit.Cell, Room.Entry.Cell) + 1;
-		Height += StairStep * StairRise * FMath::Min(Distance(Room.Exit.Cell, Cell) + 1, Steps) / Steps;
+		const int32 Along = FMath::Clamp(Offset.X * FMath::Sign(Run.X), 0, FMath::Abs(Run.X))
+			+ FMath::Clamp(Offset.Y * FMath::Sign(Run.Y), 0, FMath::Abs(Run.Y));
+		Height += StairStep * StairRise * (Along + 1) / Steps;
 	}
 	return Height;
 }
@@ -170,34 +181,34 @@ const TCHAR* FDungeonSimulation::RoomError(int32 Kind, FIntPoint Min, bool bRota
 	if (!Grid.IsInBounds(Min) || !Grid.IsInBounds(Min + Size - FIntPoint(1,1))) return TEXT("Outside the grid");
 	if (!CanAfford(Spec.Stone, 0)) return TEXT("Need more stone");
 
-	const auto IsFree = [this](const FIntPoint& Cell)
-	{
-		if (!Grid.IsInBounds(Cell)) return false;
-		const auto& Tile = Grid.GetCell(Grid.ToIndex(Cell));
-		return Tile.GetTerrain() == EDungeonTerrainType::ReinforcedRock && Tile.StructureID == INDEX_NONE;
-	};
+	FDungeonRoom Plan{Min, Size, Min, Kind};
+	if (!PlanDoors(Kind, Min, bRotate, Turn, Plan.Exit, Plan.Entry)) return TEXT("Cover an open entrance");
+	Plan.Level = Plan.Exit.Level;
+	const auto& Entry = Plan.Entry;
+	const int32 Branch = FindCoveredDoor(Min, Size);
 	for (int32 Y = 0; Y < Size.Y; ++Y)
 	{
 		for (int32 X = 0; X < Size.X; ++X)
 		{
-			if (!IsFree(Min + FIntPoint(X,Y))) return TEXT("Already occupied");
+			const FIntPoint Cell = Min + FIntPoint(X,Y);
+			if (!Grid.HasClearance(Cell, RoomFloorHeight(Plan, Cell), DeckClearance)) return TEXT("Insufficient clearance");
 		}
 	}
-	FDungeonDoor Exit, Entry;
-	if (!PlanDoors(Kind, Min, bRotate, Turn, Exit, Entry)) return TEXT("Cover an open entrance");
-	const int32 Branch = FindCoveredDoor(Min, Size);
 	for (int32 Index = 0; Index < Layout.OpenDoors.Num(); ++Index)
 	{
 		if (Index == Branch) continue;
 		// Building over another entrance's doorstep, or facing into it, would seal one of them for good.
 		const FIntPoint Front = Layout.OpenDoors[Index].Cell + Layout.OpenDoors[Index].Dir;
 		const FIntPoint Inside = Front - Min;
-		if ((Inside.X >= 0 && Inside.Y >= 0 && Inside.X < Size.X && Inside.Y < Size.Y) || Front == Entry.Cell + Entry.Dir)
+		const float OtherZ = Layout.OpenDoors[Index].Level * StairRise;
+		if ((Inside.X >= 0 && Inside.Y >= 0 && Inside.X < Size.X && Inside.Y < Size.Y
+			&& FMath::Abs(RoomFloorHeight(Plan, Front) - OtherZ) < DeckClearance)
+			|| (Front == Entry.Cell + Entry.Dir && Entry.Level == Layout.OpenDoors[Index].Level))
 		{
 			return TEXT("Would block another entrance");
 		}
 	}
-	return IsFree(Entry.Cell + Entry.Dir) ? nullptr : TEXT("The new entry would be blocked (E to turn)");
+	return Grid.HasClearance(Entry.Cell + Entry.Dir, Entry.Level * StairRise, DeckClearance) ? nullptr : TEXT("The new entry would be blocked (E to turn)");
 }
 
 bool FDungeonSimulation::BuildRoom(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn)
@@ -215,19 +226,20 @@ bool FDungeonSimulation::BuildRoom(int32 Kind, FIntPoint Min, bool bRotate, int3
 		for (int32 X = 0; X < Size.X; ++X)
 		{
 			const FIntPoint Cell = Min + FIntPoint(X,Y);
-			Grid.SetTerrain(Cell, EDungeonTerrainType::StoneFloor);
-			Grid.SetFloorHeight(Cell, RoomFloorHeight(Room, Cell));
-			// Wall in the whole perimeter, then open the one connection below.
-			if (X == 0) Grid.SetWall(Cell, {-1,0}, true);
-			if (X == Size.X-1) Grid.SetWall(Cell, {1,0}, true);
-			if (Y == 0) Grid.SetWall(Cell, {0,-1}, true);
-			if (Y == Size.Y-1) Grid.SetWall(Cell, {0,1}, true);
+			const int32 Node = Grid.AddDeck(Cell, RoomFloorHeight(Room, Cell));
+			for (const FIntPoint Delta : {FIntPoint(-1,0), FIntPoint(0,-1)})
+			{
+				const FIntPoint Other = Cell + Delta;
+				if (Other.X >= Min.X && Other.Y >= Min.Y)
+					Grid.LinkDecks(Node, Grid.DeckAt(Other, RoomFloorHeight(Room, Other)));
+			}
 		}
 	}
-	Grid.SetWall(Room.Exit.Cell, Room.Exit.Dir, false);
+	Grid.LinkDecks(Grid.DeckAt(Room.Exit.Cell, RoomFloorHeight(Room, Room.Exit.Cell)),
+		Grid.DeckAt(Room.Exit.Cell + Room.Exit.Dir, Room.Level * StairRise));
 	Layout.Rooms.Add(Room);
 	Layout.OpenDoors[Branch] = Room.Entry;
-	Layout.EntranceCell = Grid.ToIndex(Layout.OpenDoors[0].Cell);
+	Layout.EntranceCell = GetEntranceCell(0);
 	Grid.MarkAllChunksVisualDirty();
 	return true;
 }
@@ -242,6 +254,7 @@ void FDungeonSimulation::TrainUnit(const FDungeonRoom& Room, const TCHAR* UnitID
 	const FIntPoint Cell = Room.Min + FIntPoint(Random.RandRange(0, Room.Size.X - 1), Random.RandRange(0, Room.Size.Y - 1));
 	if (Grid.IsWalkable(Cell))
 	{
-		SpawnUnit(DefIndex, Grid.CellCenter(Cell), true);
+		const auto Unit = SpawnUnit(DefIndex, Grid.CellCenter(Cell), true);
+		if (Units.IsValid(Unit)) Units.Movement[Unit.Index].CurrentCell = Grid.DeckAt(Cell, RoomFloorHeight(Room, Cell));
 	}
 }

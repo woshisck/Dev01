@@ -799,7 +799,8 @@ void FDungeonSimulation::TryLoot(int32 Slot)
 		{
 			continue;
 		}
-		if (FVector2f::Distance(Position, Grid.CellCenter(Structure.Cell)) > Reach)
+		if (FVector2f::Distance(Position, Grid.CellCenter(Structure.Cell)) > Reach
+			|| (Grid.HasDecks() && Grid.NextNode(Units.Movement[Slot].CurrentCell, Structure.Cell) != Grid.ToIndex(Structure.Cell)))
 		{
 			continue;
 		}
@@ -818,7 +819,8 @@ void FDungeonSimulation::TryLoot(int32 Slot)
 
 	// With no chest in reach the hero raids the stockpile kept at the throne.
 	if (bHero && GoldAmount > 0 && Layout.RelicCell != INDEX_NONE
-		&& FVector2f::Distance(Position, Grid.CellCenter(Grid.ToPoint(Layout.RelicCell))) <= Reach)
+		&& FVector2f::Distance(Position, Grid.CellCenter(Grid.ToPoint(Layout.RelicCell))) <= Reach
+		&& (!Grid.HasDecks() || Grid.NextNode(Units.Movement[Slot].CurrentCell, Grid.ToPoint(Layout.RelicCell)) == Layout.RelicCell))
 	{
 		const int32 Taken = FMath::Min(GoldAmount, Settings.LooterCarry);
 		TrySpend(0, Taken);
@@ -878,7 +880,8 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 	if (bRetreating && ExitCell != INDEX_NONE)
 	{
 		const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(ExitCell));
-		if (FVector2f::Distance(Move.Position, Entrance) <= CellSize * 1.2f)
+		if (FVector2f::Distance(Move.Position, Entrance) <= CellSize * 1.2f
+			&& Grid.NextNode(Move.CurrentCell, Grid.ToPoint(ExitCell)) == ExitCell)
 		{
 			HandleEscape(Slot);
 			return;
@@ -977,7 +980,7 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 	// The hero only smashes the relic once there is no gold left to take.
 	if (bGoalIsTarget && Layout.RelicStructureID != INDEX_NONE && !(bHero && GoldAmount > 0)
 		&& GapToCell(Move.Position, Move.Radius, Grid.ToPoint(GoalCell)) <= Combat.AttackRange + 30.f
-		&& Grid.HasLineOfSight(Move.Position, Grid.CellCenter(Grid.ToPoint(GoalCell))))
+		&& Grid.HasLineOfSight(Move.Position, Grid.CellCenter(Grid.ToPoint(GoalCell)), Move.CurrentCell, GoalCell))
 	{
 		StopMoving(Slot);
 		Brain.TargetStructure = Layout.RelicStructureID;
@@ -1001,10 +1004,12 @@ void FDungeonSimulation::SpawnWaveUnit(int32 DefIndex, int32 PartyID)
 		return;
 	}
 
-	const int32 Branch = Layout.OpenDoors.IsEmpty() ? 0 : NextEntrance++ % Layout.OpenDoors.Num();
+	// Branch zero leads to the gatehouse. The other doors connect interior rooms.
+	const int32 Branch = 0;
 	const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(GetEntranceCell(Branch)));
 	const FVector2f Offset(Random.FRandRange(-50.f, 50.f), Random.FRandRange(-50.f, 50.f));
 	const FUnitHandle Handle = SpawnUnit(DefIndex, Entrance + Offset, false);
+	if (Units.IsValid(Handle)) Units.Movement[Handle.Index].CurrentCell = GetEntranceCell(Branch);
 	if (!Units.IsValid(Handle) || !Parties.IsValidIndex(PartyID))
 	{
 		return;

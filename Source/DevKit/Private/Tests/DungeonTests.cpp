@@ -229,6 +229,57 @@ bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonUnderpassTest,
+	"DevKit.Dungeon.Castle.StairUnderpass",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonUnderpassTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	auto& Grid = World.Grid;
+	const int32 Up = Sim.RoomTypes().IndexOfByPredicate([](const auto& Spec) { return Spec.StairStep > 0; });
+	Sim.AddResources(100,0);
+	if (!TestTrue(TEXT("North staircase"), Sim.StartCastle() && Sim.BuildRoom(Up,{15,11},false))
+		|| !TestTrue(TEXT("Upper gallery"), Sim.BuildRoom(1,{15,8},false))
+		|| !TestTrue(TEXT("East branch bends north"), Sim.BuildRoom(1,{19,15},false,2))
+		|| !TestTrue(TEXT("Continue north"), Sim.BuildRoom(1,{19,12},false))
+		|| !TestTrue(TEXT("Turn west"), Sim.BuildRoom(1,{19,9},false,2))) return false;
+	const int32 Upper = Grid.ToIndex(16,11);
+	Sim.Navigation.GetFlowField(Sim.Layout.LairCell, Sim.ProfileMonster, 0.0);
+	if (!TestTrue(TEXT("Pass below high end of stair"), Sim.BuildRoom(1,{16,9},false))
+		|| !TestTrue(TEXT("Continue beneath gallery"), Sim.BuildRoom(1,{13,9},false))) return false;
+	const int32 Lower = Grid.DeckAt({16,11},0.f);
+	if (!TestTrue(TEXT("Distinct floors"), Lower != INDEX_NONE && Upper != Lower)) return false;
+	TestFalse(TEXT("Low stair blocks a room"), Grid.HasClearance({16,13},0,Sim.DeckClearance));
+	TestFalse(TEXT("No sight through overlapping floors"), Grid.HasLineOfSight(Grid.CellCenter({16,11}), Grid.CellCenter({16,11}), Lower, Upper));
+	TestEqual(TEXT("Straight stair tread is level"), Grid.NodeHeight(Grid.ToIndex(15,13)), Grid.NodeHeight(Grid.ToIndex(16,13)));
+	TestEqual(TEXT("Upper deck remains selectable"), Grid.TopDeck({16,11}), Upper);
+	FDungeonPath Path;
+	if (!TestTrue(TEXT("A* routes between floors via throne"), Sim.Navigation.FindPath(Lower, Upper, Sim.ProfileMonster, false, Path))) return false;
+	TestTrue(TEXT("No vertical shortcut"), Path.Steps.Num() > 10);
+	const auto* Field = Sim.Navigation.GetFlowField(Sim.Layout.LairCell, Sim.ProfileMonster, 0.0);
+	if (!TestTrue(TEXT("Flow field resized"), Field && Field->NextCell.IsValidIndex(Lower))) return false;
+	TestTrue(TEXT("Both floors reach throne"), Field->NextCell[Lower] != INDEX_NONE && Field->NextCell[Upper] != INDEX_NONE);
+	const auto Guard = Sim.Units.MakeHandle(0);
+	FDungeonCommand Move;
+	Move.Type = EDungeonCommandType::Move;
+	Move.Cell = {13,10};
+	Move.Units.Add(Guard);
+	Sim.SubmitCommand(MoveTemp(Move));
+	bool bPassedBelow = false;
+	for (int32 Tick = 0; Tick < 600; ++Tick)
+	{
+		World.StepFor(1);
+		const int32 Cell = Sim.Units.Movement[Guard.Index].CurrentCell;
+		if (Cell == Grid.ToIndex(13,10)) break;
+		if (Cell >= Grid.GetCellCountPerLayer() && Grid.NodeHeight(Cell) == 0.f) bPassedBelow = true;
+	}
+	TestTrue(TEXT("Guard traverses the covered passage"), bPassedBelow);
+	TestEqual(TEXT("Guard reaches the far side"), Sim.Units.Movement[Guard.Index].CurrentCell, Grid.ToIndex(13,10));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonStairsTest,
 	"DevKit.Dungeon.Castle.StairsRaiseTheNextRoom",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -245,8 +296,8 @@ bool FDungeonStairsTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const FDungeonRoom& Flight = Sim.Layout.Rooms[1];
-	TestEqual(TEXT("First step"), Sim.RoomFloorHeight(Flight, {16, 13}), 50.f);
-	TestEqual(TEXT("Top step"), Sim.RoomFloorHeight(Flight, {16, 11}), 150.f);
+	TestEqual(TEXT("First step"), Sim.RoomFloorHeight(Flight, {16, 13}), Sim.StairRise / 3.f);
+	TestEqual(TEXT("Top step"), Sim.RoomFloorHeight(Flight, {16, 11}), Sim.StairRise);
 	TestEqual(TEXT("Next room is one floor up"), Sim.Layout.Rooms[2].Level, 1);
 
 	// An archer one floor up reaches further down; the reverse shot gets nothing.
@@ -289,6 +340,36 @@ bool FDungeonArrowWallTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Still flying before the wall"), Sim.Projectiles.Num(), 1);
 	World.StepFor(2);
 	TestEqual(TEXT("Removed at the wall"), Sim.Projectiles.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonKeepGateTest,
+	"DevKit.Dungeon.Castle.SingleGate",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonKeepGateTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!Sim.StartCastle() || !Sim.BuildRoom(1,{15,11},false,1) || !Sim.BuildRoom(1,{19,15},false))
+	{
+		AddError(TEXT("Could not build gate branch and side room"));
+		return false;
+	}
+	Sim.Settings.WaveBaseSize = 4;
+	Sim.Settings.WaveSpawnInterval = 0.f;
+	FDungeonCommand Start;
+	Start.Type = EDungeonCommandType::DebugStartWave;
+	Sim.SubmitCommand(MoveTemp(Start));
+	World.StepFor(6);
+	int32 Count = 0;
+	for (int32 Slot=0; Slot<Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (!Sim.Units.IsSlotActive(Slot) || Sim.Units.Brain[Slot].Faction != EDungeonFaction::Adventurer) continue;
+		++Count;
+		TestEqual(TEXT("Invader uses main gate"), Sim.GetEntranceCell(Sim.Units.Brain[Slot].EntryBranch), Sim.Layout.EntranceCell);
+	}
+	TestEqual(TEXT("All four invaders spawned"), Count, 4);
 	return true;
 }
 

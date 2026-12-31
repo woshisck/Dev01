@@ -93,6 +93,7 @@ struct FDungeonEvent
 
 struct FDungeonProjectile
 {
+	int32 FloorNode = INDEX_NONE;
 	FVector2f Position = FVector2f::ZeroVector;
 	FVector2f PrevPosition = FVector2f::ZeroVector;
 	FVector2f Velocity = FVector2f::ZeroVector;
@@ -193,9 +194,9 @@ struct FDungeonLayout
 {
 	TArray<FDungeonRoom> Rooms;
 	bool bCastleInterior = false;
-	/** The first way in. Built castles can have several, see OpenDoors. */
+	/** Interior landing of the main gate. */
 	int32 EntranceCell = INDEX_NONE;
-	/** One per branch of a built castle: the unconnected door invaders come through. */
+	/** Build sockets. The first branch connects to the exterior gate. */
 	TArray<FDungeonDoor> OpenDoors;
 	int32 RelicCell = INDEX_NONE;
 	int32 LairCell = INDEX_NONE;
@@ -327,7 +328,8 @@ public:
 	bool IsEntranceCell(int32 CellIndex) const;
 	/** Cell invaders of a branch arrive on and flee back to. */
 	int32 GetEntranceCell(int32 Branch) const;
-	static constexpr float StairRise = 150.f;
+	static constexpr float StairRise = 360.f;
+	static constexpr float DeckClearance = 260.f;
 	/** Extra ranged attack distance for each floor the shooter stands above the target. */
 	static constexpr float HighGroundRange = 150.f;
 	float AttackRangeAgainst(int32 Slot, int32 TargetSlot) const;
@@ -468,8 +470,6 @@ private:
 	TArray<int32> WaveSpawnQueue;
 	float WaveSpawnTimer = 0.f;
 	int32 WavePartyID = INDEX_NONE;
-	/** Cycles invaders through the open entrances. */
-	int32 NextEntrance = 0;
 	bool bWaveActive = false;
 	bool bWaveSpawningDone = true;
 	int32 WaveAliveAtStart = 0;

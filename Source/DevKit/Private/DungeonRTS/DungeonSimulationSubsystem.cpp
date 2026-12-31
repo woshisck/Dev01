@@ -90,7 +90,7 @@ bool UDungeonSimulationSubsystem::StartSimulation(const FVector& WorldOrigin)
 		FDungeonGenerator::GenerateStarterDungeon(*Simulation, CastleFloors);
 	}
 
-	TimeScale = 1.f;
+	TimeScale = !Simulation->Layout.Rooms.IsEmpty() && !FParse::Param(FCommandLine::Get(), TEXT("CastleCutaway")) ? 0.f : 1.f;
 	UE_LOG(DevKitDungeon, Log, TEXT("Dungeon simulation started: %dx%d grid, %d units, %d structures"),
 		SimSettings.GridWidth, SimSettings.GridHeight, Simulation->Units.GetActiveCount(), Simulation->Structures.GetActiveCount());
 	return true;

@@ -245,7 +245,7 @@ bool FDungeonSimulation::FollowNavigation(int32 Slot)
 		const bool bIsLast = Move.PathStep == Path->Steps.Num() - 1;
 
 		if (bIsLast && Brain.bGoalIsTarget && GapToCell(Move.Position, Move.Radius, StepCell) <= Combat.AttackRange + 30.f
-			&& Grid.HasLineOfSight(Move.Position, Grid.CellCenter(StepCell)))
+			&& Grid.HasLineOfSight(Move.Position, Grid.CellCenter(StepCell), Move.CurrentCell, Step.Cell))
 		{
 			StopMoving(Slot);
 			return true;
@@ -401,7 +401,7 @@ bool FDungeonSimulation::ApproachMeleeTarget(int32 Slot, int32 TargetSlot)
 	FUnitBrainData& Brain = Units.Brain[Slot];
 
 	if (FVector2f::Distance(Move.Position, TargetPosition) >= Grid.GetCellSize() * 3.f
-		|| !Grid.HasLineOfSight(Move.Position, TargetPosition))
+		|| !Grid.HasLineOfSight(Move.Position, TargetPosition, Move.CurrentCell, Units.Movement[TargetSlot].CurrentCell))
 	{
 		return false;
 	}
@@ -504,7 +504,7 @@ void FDungeonSimulation::CalculateDesiredMovement()
 				const FUnitMovementData& TargetMove = Units.Movement[TargetSlot];
 				const float Gap = GapBetween(Slot, TargetSlot);
 				const bool bInRange = Gap <= AttackRangeAgainst(Slot, TargetSlot) * 0.9f;
-				const bool bHasSight = Grid.HasLineOfSight(Move.Position, TargetMove.Position);
+				const bool bHasSight = Grid.HasLineOfSight(Move.Position, TargetMove.Position, Move.CurrentCell, TargetMove.CurrentCell);
 
 				const FVector2f ToTarget = TargetMove.Position - Move.Position;
 				if (ToTarget.SizeSquared() > 1.f)
@@ -529,7 +529,7 @@ void FDungeonSimulation::CalculateDesiredMovement()
 					break;
 				}
 
-				const bool bDirect = ToTarget.Size() < Grid.GetCellSize() * 3.f && Grid.HasLineOfSight(Move.Position, TargetMove.Position);
+				const bool bDirect = ToTarget.Size() < Grid.GetCellSize() * 3.f && bHasSight;
 				if (bDirect)
 				{
 					if (Brain.NavState != EUnitNavState::None)
@@ -621,7 +621,8 @@ void FDungeonSimulation::ResolveLocalAvoidance()
 
 		Spatial.ForEachNear(Move.Position, Move.Radius * 2.f + 30.f, [&](int32 Other)
 		{
-			if (Other == Slot || !Units.IsSlotActive(Other) || (Anchored[Slot] && !Anchored[Other]))
+			if (Other == Slot || !Units.IsSlotActive(Other) || (Anchored[Slot] && !Anchored[Other])
+				|| FMath::Abs(Grid.NodeHeight(Units.Movement[Slot].CurrentCell) - Grid.NodeHeight(Units.Movement[Other].CurrentCell)) >= DeckClearance)
 			{
 				return;
 			}
@@ -694,6 +695,18 @@ void FDungeonSimulation::ResolveLocalAvoidance()
 void FDungeonSimulation::ResolveStaticCollision(FUnitMovementData& Move) const
 {
 	const float CellSize = Grid.GetCellSize();
+	if (Grid.IsRoomNode(Move.CurrentCell))
+	{
+		const FIntPoint From = Grid.ToPoint(Move.CurrentCell);
+		const FVector2f Min = Grid.CellMin(From);
+		const float R = FMath::Min(Move.Radius, CellSize*.49f);
+		if (Grid.NextNode(Move.CurrentCell, From + FIntPoint(-1,0)) == INDEX_NONE) Move.Position.X = FMath::Max(Move.Position.X, Min.X + R);
+		if (Grid.NextNode(Move.CurrentCell, From + FIntPoint(1,0)) == INDEX_NONE) Move.Position.X = FMath::Min(Move.Position.X, Min.X + CellSize - R);
+		if (Grid.NextNode(Move.CurrentCell, From + FIntPoint(0,-1)) == INDEX_NONE) Move.Position.Y = FMath::Max(Move.Position.Y, Min.Y + R);
+		if (Grid.NextNode(Move.CurrentCell, From + FIntPoint(0,1)) == INDEX_NONE) Move.Position.Y = FMath::Min(Move.Position.Y, Min.Y + CellSize - R);
+		if (Grid.NextNode(Move.CurrentCell, Grid.PosToCell(Move.Position)) == INDEX_NONE) Move.Position = Move.PrevPosition;
+		return;
+	}
 	for (int32 Iteration = 0; Iteration < 2; ++Iteration)
 	{
 		const FIntPoint Center = Grid.PosToCell(Move.Position);
@@ -794,6 +807,9 @@ void FDungeonSimulation::IntegrateMovement()
 		}
 
 		const FIntPoint Cell = Grid.PosToCell(Move.Position);
-		Move.CurrentCell = Grid.IsInBounds(Cell) ? Grid.ToIndex(Cell) : INDEX_NONE;
+		if (Grid.IsRoomNode(Move.CurrentCell) && Grid.PosToCell(Move.PrevPosition) == Grid.ToPoint(Move.CurrentCell))
+			Move.CurrentCell = Grid.NextNode(Move.CurrentCell, Cell);
+		else
+			Move.CurrentCell = Grid.TopDeck(Cell);
 	}
 }

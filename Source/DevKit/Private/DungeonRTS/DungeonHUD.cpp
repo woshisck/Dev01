@@ -160,6 +160,20 @@ void ADungeonHUD::DrawHUD()
 	}
 
 	UIScale = FMath::Clamp(FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f), .8f, 2.5f);
+	const auto* View = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
+	if (View && View->IsKeepClosed())
+	{
+		RoomButtons.Reset();
+		MinimapRect = FBox2D(ForceInit);
+		const float W = 382*UIScale, H = 48*UIScale;
+		const float X = (Canvas->SizeX-W)*.5f, Y = Canvas->SizeY-H-22*UIScale;
+		DrawRect(FLinearColor(.014f,.021f,.032f,.94f),X,Y,W,H);
+		DrawRect(FLinearColor(.86f,.54f,.2f),X,Y,W,2*UIScale);
+		DrawFitted(TEXT("Click to enter castle    [F5]"), X+10*UIScale,Y+10*UIScale,W-20*UIScale,27*UIScale,FLinearColor(1.f,.84f,.55f),true);
+		DrawResourceBar(*Sim);
+		DrawEndScreen(*Sim);
+		return;
+	}
 	DrawHealthBars(*Sim);
 	DrawStructureLabels(*Sim);
 	DrawResourceBar(*Sim);
@@ -230,9 +244,12 @@ void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
 	if (Speed <= 0.f) WaveText += TEXT("    PAUSED");
 	else if (Speed != 1.f) WaveText += FString::Printf(TEXT("    %gx"), Speed);
 	DrawFitted(WaveText, 22*S, 46*S, W-24*S, 25*S, FLinearColor(1.f,.76f,.35f));
-	const float HelpY = 24.f + FMath::Min(218.f*S, Canvas->SizeX*.23f);
+	const float HelpY = 12.f*S;
 	DrawRect(FLinearColor(.01f,.02f,.035f,.85f), Canvas->SizeX-162*S, HelpY, 146*S, 30*S);
-	DrawFitted(TEXT("Hold F4   Help"), Canvas->SizeX-162*S, HelpY+3*S, 146*S, 23*S, FLinearColor::White, true);
+	const auto* Presentation = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
+	const TCHAR* Hint = Sim.Layout.Rooms.IsEmpty() ? TEXT("Hold F4   Help") :
+		(Presentation && Presentation->IsKeepClosed() ? TEXT("Space   Pause / run") : TEXT("F5   Exterior"));
+	DrawFitted(Hint, Canvas->SizeX-162*S, HelpY+3*S, 146*S, 23*S, FLinearColor::White, true);
 }
 
 void ADungeonHUD::DrawRelicBar(const FDungeonSimulation& Sim)
@@ -498,7 +515,7 @@ void ADungeonHUD::DrawMinimap(const FDungeonSimulation& Sim)
 	for (const FDungeonDoor& Open : Sim.Layout.OpenDoors)
 	{
 		const FVector2D Screen = ToScreen(FVector2D(Grid.CellCenter(Open.Cell)) + FVector2D(Open.Dir) * Grid.GetCellSize() * .5);
-		DrawRect(FLinearColor(1.f, .35f, .2f), Screen.X - 4.f, Screen.Y - 4.f, 8.f, 8.f);
+		DrawRect(&Open == &Sim.Layout.OpenDoors[0] ? FLinearColor(1.f,.35f,.2f) : FLinearColor(.65f,.8f,.85f), Screen.X - 4.f, Screen.Y - 4.f, 8.f, 8.f);
 	}
 
 	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
@@ -701,7 +718,10 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 			if (Error) Hint = Error;
 			const float Step = Sim.Grid.GetCellSize();
 			const auto* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
-			const float PreviewZ = (GridSubsystem ? GridSubsystem->GetBaseZ() : 0.f) + Sim.LevelAt(Min) * FDungeonSimulation::StairRise + 8.f;
+			FDungeonDoor Exit, Entry;
+			const bool bPlanned = Sim.PlanDoors(Selected, Min, PC->IsRoomRotated(), PC->GetRoomTurn(), Exit, Entry);
+			const float BaseZ = (GridSubsystem ? GridSubsystem->GetBaseZ() : 0.f) + 8.f;
+			const float PreviewZ = BaseZ + (bPlanned ? Exit.Level : Sim.LevelAt(Min)) * FDungeonSimulation::StairRise;
 			auto Corner = [&](int32 U, int32 V)
 			{
 				const FVector2f P = Sim.Grid.CellCenter(Min + FIntPoint(U,V));
@@ -718,13 +738,13 @@ void ADungeonHUD::DrawRooms(const FDungeonSimulation& Sim)
 			{
 				const FVector2f Mid = Sim.Grid.CellCenter(Door.Cell) + FVector2f(Door.Dir) * (Step*.5f);
 				const FVector2f Half = FVector2f(FIntPoint(Door.Dir.Y, Door.Dir.X)) * (Step*.4f);
-				const FVector A = Project(FVector(Mid.X-Half.X, Mid.Y-Half.Y, PreviewZ));
-				const FVector B = Project(FVector(Mid.X+Half.X, Mid.Y+Half.Y, PreviewZ));
+				const float Z = BaseZ + Door.Level * Sim.StairRise;
+				const FVector A = Project(FVector(Mid.X-Half.X, Mid.Y-Half.Y, Z));
+				const FVector B = Project(FVector(Mid.X+Half.X, Mid.Y+Half.Y, Z));
 				if (A.Z > 0 && B.Z > 0) DrawLine(A.X,A.Y,B.X,B.Y,Color,7.f);
 			};
 			for (const FDungeonDoor& Door : Sim.Layout.OpenDoors) DoorLine(Door, FLinearColor::White);
-			FDungeonDoor Exit, Entry;
-			if (Sim.PlanDoors(Selected, Min, PC->IsRoomRotated(), PC->GetRoomTurn(), Exit, Entry))
+			if (bPlanned)
 			{
 				DoorLine(Entry, FLinearColor(1.f,.45f,.1f));
 			}

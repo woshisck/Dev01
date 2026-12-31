@@ -34,7 +34,7 @@ float UDungeonGridSubsystem::FloorAt(const FVector2f& Position) const
 	// Built rooms carry their own height, above or below the base floor.
 	if (Grid.IsInitialized())
 	{
-		const float Height = Grid.GetFloorHeight(Grid.PosToCell(Position));
+		const float Height = Grid.NodeHeight(Grid.TopDeck(Grid.PosToCell(Position)));
 		if (Height != 0.f)
 		{
 			return FloorZ + Height;
@@ -79,7 +79,9 @@ bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& 
 			const double Distance = (FloorZ + Level - RayOrigin.Z) / RayDirection.Z;
 			const FVector Point = RayOrigin + RayDirection * Distance;
 			const FIntPoint Cell = Grid.PosToCell(FVector2f(static_cast<float>(Point.X), static_cast<float>(Point.Y)));
-			if (Distance >= 0 && Grid.IsWalkable(Cell) && Grid.GetFloorHeight(Cell) == Level)
+			const int32 Node = Grid.DeckAt(Cell, Level);
+			if (Distance >= 0 && Node != INDEX_NONE && Grid.IsWalkable(Node)
+				&& (!Grid.HasDecks() || Grid.TopDeck(Cell) == Node))
 			{
 				OutHit = Point;
 				return true;

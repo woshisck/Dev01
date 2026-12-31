@@ -38,7 +38,6 @@ void FDungeonSimulation::ResetRuntimeState()
 	WaveCountdown = Settings.FirstWaveDelay;
 	WaveSpawnTimer = 0.f;
 	WavePartyID = INDEX_NONE;
-	NextEntrance = 0;
 	bWaveActive = false;
 	bWaveSpawningDone = true;
 	WaveAliveAtStart = 0;
@@ -297,7 +296,7 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		});
 		const int32 PerCell = bCompact ? 4 : 1;
 		TArray<int32> FormationCells;
-		Navigation.CollectOpenCellsNear(Grid.ToIndex(Goal), (Slots.Num() + PerCell - 1) / PerCell, FormationCells);
+		Navigation.CollectOpenCellsNear(Grid.TopDeck(Goal), (Slots.Num() + PerCell - 1) / PerCell, FormationCells);
 		if (FormationCells.Num() == 0)
 		{
 			RejectCommand(TEXT("No reachable ground there"));
@@ -348,7 +347,7 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		}
 		for (const int32 Slot : Slots)
 		{
-			IssueOrder(Slot, EUnitOrderType::Patrol, Grid.ToIndex(Goal), Units.Movement[Slot].CurrentCell, FUnitHandle(), Command.bQueue);
+			IssueOrder(Slot, EUnitOrderType::Patrol, Grid.TopDeck(Goal), Units.Movement[Slot].CurrentCell, FUnitHandle(), Command.bQueue);
 		}
 		return;
 	}
@@ -673,7 +672,7 @@ FUnitHandle FDungeonSimulation::SpawnUnit(int32 DefIndex, const FVector2f& Posit
 	Move.MovementSpeed = Def->MoveSpeed;
 	Move.Radius = Def->Radius;
 	const FIntPoint Cell = Grid.PosToCell(Position);
-	Move.CurrentCell = Grid.IsInBounds(Cell) ? Grid.ToIndex(Cell) : INDEX_NONE;
+	Move.CurrentCell = Grid.TopDeck(Cell);
 
 	FUnitCombatData& Combat = Units.Combat[Slot];
 	Combat.MaxHealth = Def->MaxHealth;
