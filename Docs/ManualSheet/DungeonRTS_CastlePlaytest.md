@@ -4,7 +4,7 @@ Allow about five minutes. Start with a fresh castle. The goal is to send the sam
 
 ## 1. Open the castle
 
-In Unreal Editor, open `/Game/RTS/RTS_Castle` and press **Play**. The castle starts paused. Look for the large arched gate, bridge, towers and roofed keep. The throne and basement should be hidden. Click to enter or press **F5**. Leave the simulation paused while building.
+In Unreal Editor, open `/Game/RTS/RTS_Castle` and press **Play**. The castle starts paused. Look for the large arched gate, bridge, towers and roofed keep. The throne and basement should be hidden. Click to enter or press **K**. Leave the simulation paused while building.
 
 Alternatively, run this in PowerShell on the development PC with an already built DevKitEditor.
 
@@ -15,13 +15,13 @@ Set-Location D:\Dev01
 
 The current checkout is missing `PlayDungeonRTS.bat`, which `PlayCastle.bat` calls. Use either route above.
 
-**Visual check** — In cutaway view, look for a 5×5 throne room inside the walls with a relic, one guard and four construction doors. The orange minimap marker is the main gate landing. The other three are interior expansion points. Press **F5** to inspect the intact castle again. Switching views preserves the current pause state. Press **Space** to resume when ready.
+**Visual check** — In cutaway view, look for a 5×5 throne room inside the walls with a relic, one guard and four construction doors. The orange minimap marker is the main gate landing. The other three are interior expansion points. Press **K** to inspect the intact castle again. Switching views preserves the current pause state. Press **Space** to resume when ready.
 
 ### Check automatic walls
 
 On a fresh paused castle, press **Z** and place a Treasury centered on the main gate, three tiles outward from the relic. The stone balance should drop from 60 to 52. Check for a single doorway where the gate used to be, a partition on each side and a new gate at the far end. Order the guard into the Treasury and resume with **Space**. The guard should use the doorway.
 
-Press **F5** to check that the gatehouse and bridge moved to the new wall and the roof hides both rooms. Toggle back, extend a side branch, and check that the main gate stays put. Restart before testing the crossing below.
+Press **K** to check that the gatehouse and bridge moved to the new wall and the roof hides both rooms. Toggle back, extend a side branch, and check that the main gate stays put. Restart before testing the crossing below.
 
 ## 2. Build the crossing while paused
 

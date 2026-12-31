@@ -169,7 +169,7 @@ void ADungeonHUD::DrawHUD()
 		const float X = (Canvas->SizeX-W)*.5f, Y = Canvas->SizeY-H-22*UIScale;
 		DrawRect(FLinearColor(.014f,.021f,.032f,.94f),X,Y,W,H);
 		DrawRect(FLinearColor(.86f,.54f,.2f),X,Y,W,2*UIScale);
-		DrawFitted(TEXT("Click to enter castle    [F5]"), X+10*UIScale,Y+10*UIScale,W-20*UIScale,27*UIScale,FLinearColor(1.f,.84f,.55f),true);
+		DrawFitted(TEXT("Click to enter castle    [K]"), X+10*UIScale,Y+10*UIScale,W-20*UIScale,27*UIScale,FLinearColor(1.f,.84f,.55f),true);
 		DrawResourceBar(*Sim);
 		DrawEndScreen(*Sim);
 		return;
@@ -248,7 +248,7 @@ void ADungeonHUD::DrawResourceBar(const FDungeonSimulation& Sim)
 	DrawRect(FLinearColor(.01f,.02f,.035f,.85f), Canvas->SizeX-162*S, HelpY, 146*S, 30*S);
 	const auto* Presentation = GetWorld()->GetSubsystem<UDungeonPresentationSubsystem>();
 	const TCHAR* Hint = Sim.Layout.Rooms.IsEmpty() ? TEXT("Hold F4   Help") :
-		(Presentation && Presentation->IsKeepClosed() ? TEXT("Space   Pause / run") : TEXT("F5   Exterior"));
+		(Presentation && Presentation->IsKeepClosed() ? TEXT("Space   Pause / run") : TEXT("K   Exterior"));
 	DrawFitted(Hint, Canvas->SizeX-162*S, HelpY+3*S, 146*S, 23*S, FLinearColor::White, true);
 }
 

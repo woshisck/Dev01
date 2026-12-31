@@ -17,7 +17,7 @@ Follow the [castle playtest guide](DungeonRTS_CastlePlaytest.md) to build and ve
 
 Room placement includes walls at no additional cost. The cutaway refreshes the placed room and its neighbors using the same deck links as movement. Shared edges become partitions except at linked doorways. The exterior follows the combined footprint, with battlements, corner towers and a gatehouse facing the main entrance. Changing the lowest floor also refreshes the foundations and terrain.
 
-Play `/Game/RTS/RTS_Castle`. The castle starts paused with the keep closed. Click or press **F5** for the interior cutaway, then press **Space** to run. **F5** switches views without changing simulation speed. The optional `-CastleCutaway` launch argument starts in the running interior view. The Raven map uses its existing floor sections.
+Play `/Game/RTS/RTS_Castle`. The castle starts paused with the keep closed. Click or press **K** for the interior cutaway, then press **Space** to run. **K** switches views without changing simulation speed. The optional `-CastleCutaway` launch argument starts in the running interior view. The Raven map uses its existing floor sections.
 
 The gatehouse follows the outer end of the first branch. Invaders spawn at its interior landing and return there with loot. The other three branches provide room connections. The bridge and gatehouse are visual geometry outside the simulation grid.
 

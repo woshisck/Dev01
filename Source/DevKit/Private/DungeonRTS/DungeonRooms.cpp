@@ -82,7 +82,7 @@ bool FDungeonSimulation::StartCastle()
 	return Layout.RelicStructureID != INDEX_NONE && !SpawnUnit(Guard, Grid.CellCenter(Spawn), true).IsNull();
 }
 
-static FIntPoint DungeonRoomSize(const FDungeonRoomSpec& Spec, bool bRotate)
+static FIntPoint GetRotatedDungeonRoomSize(const FDungeonRoomSpec& Spec, bool bRotate)
 {
 	return bRotate ? FIntPoint(Spec.Size.Y, Spec.Size.X) : Spec.Size;
 }
@@ -106,7 +106,7 @@ bool FDungeonSimulation::PlanDoors(int32 Kind, FIntPoint Min, bool bRotate, int3
 	{
 		return false;
 	}
-	const FIntPoint Size = DungeonRoomSize(RoomTypes()[Kind], bRotate);
+	const FIntPoint Size = GetRotatedDungeonRoomSize(RoomTypes()[Kind], bRotate);
 	const int32 Branch = FindCoveredDoor(Min, Size);
 	if (Branch == INDEX_NONE)
 	{
@@ -198,7 +198,7 @@ const TCHAR* FDungeonSimulation::RoomError(int32 Kind, FIntPoint Min, bool bRota
 		return TEXT("Building unavailable");
 	}
 	const auto& Spec = RoomTypes()[Kind];
-	const FIntPoint Size = DungeonRoomSize(Spec, bRotate);
+	const FIntPoint Size = GetRotatedDungeonRoomSize(Spec, bRotate);
 	if (!Grid.IsInBounds(Min) || !Grid.IsInBounds(Min + Size - FIntPoint(1,1))) return TEXT("Outside the grid");
 	if (!CanAfford(Spec.Stone, 0)) return TEXT("Need more stone");
 
@@ -236,7 +236,7 @@ bool FDungeonSimulation::BuildRoom(int32 Kind, FIntPoint Min, bool bRotate, int3
 {
 	if (RoomError(Kind, Min, bRotate, Turn)) return false;
 	const auto& Spec = RoomTypes()[Kind];
-	const FIntPoint Size = DungeonRoomSize(Spec, bRotate);
+	const FIntPoint Size = GetRotatedDungeonRoomSize(Spec, bRotate);
 	FDungeonRoom Room{Min, Size, Min + FIntPoint(Size.X/2, Size.Y/2), Kind};
 	PlanDoors(Kind, Min, bRotate, Turn, Room.Exit, Room.Entry);
 	const int32 Branch = FindCoveredDoor(Min, Size);

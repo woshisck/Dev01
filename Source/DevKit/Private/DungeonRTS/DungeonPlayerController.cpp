@@ -144,7 +144,7 @@ void ADungeonPlayerController::PlayerTick(float DeltaTime)
 		{
 			return WasInputKeyJustPressed(FKey(FName(*FString::Chr(Spec.Key))));
 		});
-		const bool bToggle = WasInputKeyJustPressed(EKeys::F5);
+		const bool bToggle = WasInputKeyJustPressed(EKeys::K);
 		const bool bEnter = bClosed && (bFocus || bBuild || WasInputKeyJustPressed(EKeys::LeftMouseButton)
 			|| WasInputKeyJustPressed(EKeys::MouseScrollUp) || WasInputKeyJustPressed(EKeys::F6));
 		if (bToggle || bEnter)
