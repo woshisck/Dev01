@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InstanceDataTypes.h"
 #include "GameFramework/Actor.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "DungeonRTS/DungeonTypes.h"
@@ -178,6 +179,18 @@ private:
 	TArray<TObjectPtr<UObject>> SkeletalAssets;
 	TSet<int32> PendingChunks;
 	int32 RenderedRooms = 0;
+	struct FRoomPart
+	{
+		int32 Material;
+		FPrimitiveInstanceId Id;
+	};
+	TArray<TArray<FRoomPart>> RoomParts;
+	TArray<FRoomPart> SceneryParts;
+	TArray<FRoomPart> GateParts;
+	FIntPoint SceneryMin = FIntPoint::ZeroValue;
+	FIntPoint SceneryMax = FIntPoint::ZeroValue;
+	float SceneryGround = 0.f;
+	void RemoveParts(TArray<FRoomPart>& Parts);
 	bool bKeepClosed = false;
 	void DrawKeep(const FDungeonSimulation& Sim, const FVector& Center, float Step, float Ground);
 	void UpdateRooms(const FDungeonSimulation& Sim);

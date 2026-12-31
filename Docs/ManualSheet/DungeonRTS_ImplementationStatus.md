@@ -6,7 +6,7 @@
 | Audience | Programmers, then designers tuning waves and units |
 | Companion | `Manual_DungeonRTS.md` (the Master TDD this slice follows) |
 | Source | `Source/DevKit/{Public,Private}/DungeonRTS/`, tests in `Private/Tests/DungeonTests.cpp` |
-| Status | UE 5.8 DevKitEditor built. All 31 dungeon tests passed headlessly. |
+| Status | UE 5.8 DevKitEditor built. All 32 dungeon tests passed headlessly. |
 | Last updated | 2026-12-31 |
 
 ## 1. How to launch
@@ -14,6 +14,8 @@
 ### Runtime castle prototype
 
 Follow the [castle playtest guide](DungeonRTS_CastlePlaytest.md) to build and verify the stair underpass.
+
+Room placement includes walls at no additional cost. The cutaway refreshes the placed room and its neighbors using the same deck links as movement. Shared edges become partitions except at linked doorways. The exterior follows the combined footprint, with battlements, corner towers and a gatehouse facing the main entrance. Changing the lowest floor also refreshes the foundations and terrain.
 
 Play `/Game/RTS/RTS_Castle`. The castle starts paused with the keep closed. Click or press **F5** for the interior cutaway, then press **Space** to run. **F5** switches views without changing simulation speed. The optional `-CastleCutaway` launch argument starts in the running interior view. The Raven map uses its existing floor sections.
 

@@ -147,6 +147,8 @@ struct FDungeonDoor
 	int32 Level = 0;
 };
 
+enum class ECastleEdge : uint8 { Open, Gate, Door, Partition, Exterior };
+
 struct FDungeonRoom
 {
 	FIntPoint Min;
@@ -321,6 +323,7 @@ public:
 	bool PlanDoors(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn, FDungeonDoor& OutExit, FDungeonDoor& OutEntry) const;
 	/** Floor height in cm above the throne room for a cell of a built room. */
 	float RoomFloorHeight(const FDungeonRoom& Room, const FIntPoint& Cell) const;
+	ECastleEdge RoomEdge(const FDungeonRoom& Room, FIntPoint Cell, FIntPoint Dir) const;
 	/** Level of the branch whose open entrance is nearest to the cell. */
 	int32 LevelAt(const FIntPoint& Cell) const;
 	/** Branch whose open entrance a footprint would attach to, or INDEX_NONE. */

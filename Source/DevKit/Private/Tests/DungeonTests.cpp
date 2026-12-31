@@ -229,6 +229,29 @@ bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonAutoWallsTest,
+	"DevKit.Dungeon.Castle.AutoWalls",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonAutoWallsTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
+	const auto& Rooms = Sim.Layout.Rooms;
+	const FIntPoint North(0,-1);
+	TestTrue(TEXT("Starting gate"), Sim.RoomEdge(Rooms[0],{16,14},North)==ECastleEdge::Gate);
+	if (!TestTrue(TEXT("Extend entrance"), Sim.BuildRoom(1,{15,11},false))) return false;
+	TestTrue(TEXT("New gate"), Sim.RoomEdge(Rooms[1],{16,11},North)==ECastleEdge::Gate);
+	TestTrue(TEXT("Old gate opens"), Sim.RoomEdge(Rooms[0],{16,14},North)==ECastleEdge::Door);
+	TestTrue(TEXT("Return doorway"), Sim.RoomEdge(Rooms[1],{16,13},{0,1})==ECastleEdge::Door);
+	TestTrue(TEXT("Shared partition"), Sim.RoomEdge(Rooms[0],{15,14},North)==ECastleEdge::Partition);
+	TestFalse(TEXT("Partition blocks movement"), World.Grid.CanStep({15,14},{15,13}));
+	TestTrue(TEXT("Exposed corner"), Sim.RoomEdge(Rooms[0],{14,14},North)==ECastleEdge::Exterior);
+	TestTrue(TEXT("Clear floor"), Sim.RoomEdge(Rooms[1],{16,12},North)==ECastleEdge::Open);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonUnderpassTest,
 	"DevKit.Dungeon.Castle.StairUnderpass",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

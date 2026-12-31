@@ -17,6 +17,12 @@ The current checkout is missing `PlayDungeonRTS.bat`, which `PlayCastle.bat` cal
 
 **Visual check** — In cutaway view, look for a 5×5 throne room inside the walls with a relic, one guard and four construction doors. The orange minimap marker is the main gate landing. The other three are interior expansion points. Press **F5** to inspect the intact castle again. Switching views preserves the current pause state. Press **Space** to resume when ready.
 
+### Check automatic walls
+
+On a fresh paused castle, press **Z** and place a Treasury centered on the main gate, three tiles outward from the relic. The stone balance should drop from 60 to 52. Check for a single doorway where the gate used to be, a partition on each side and a new gate at the far end. Order the guard into the Treasury and resume with **Space**. The guard should use the doorway.
+
+Press **F5** to check that the gatehouse and bridge moved to the new wall and the roof hides both rooms. Toggle back, extend a side branch, and check that the main gate stays put. Restart before testing the crossing below.
+
 ## 2. Build the crossing while paused
 
 Use **60 starting stone**. The layout costs **54 stone**. Press the room key again for each row, then press **E** the indicated number of times before left-clicking. Each fresh selection resets the turn. Leave **Shift** and **R** alone for this test. Right-click cancels a preview.

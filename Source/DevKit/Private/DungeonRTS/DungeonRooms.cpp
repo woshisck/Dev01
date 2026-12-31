@@ -169,6 +169,27 @@ float FDungeonSimulation::RoomFloorHeight(const FDungeonRoom& Room, const FIntPo
 	return Height;
 }
 
+ECastleEdge FDungeonSimulation::RoomEdge(const FDungeonRoom& Room, FIntPoint Cell, FIntPoint Dir) const
+{
+	const FIntPoint Other = Cell + Dir;
+	const FIntPoint Local = Other - Room.Min;
+	if (Local.X >= 0 && Local.Y >= 0 && Local.X < Room.Size.X && Local.Y < Room.Size.Y)
+		return ECastleEdge::Open;
+
+	const float Z = RoomFloorHeight(Room, Cell);
+	const int32 Node = Grid.DeckAt(Cell, Z);
+	if (Node == Layout.EntranceCell && !Layout.OpenDoors.IsEmpty() && Layout.OpenDoors[0].Dir == Dir)
+		return ECastleEdge::Gate;
+	if (Grid.NextNode(Node, Other) != INDEX_NONE) return ECastleEdge::Door;
+	// At a crossing, a room on a different floor does not turn this edge into a partition.
+	for (float Height : Grid.GetHeightLevels())
+	{
+		if (FMath::Abs(Z-Height) < DeckClearance && Grid.IsRoomNode(Grid.DeckAt(Other, Height)))
+			return ECastleEdge::Partition;
+	}
+	return ECastleEdge::Exterior;
+}
+
 const TCHAR* FDungeonSimulation::RoomError(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn) const
 {
 	if (Layout.OpenDoors.IsEmpty() || !RoomTypes().IsValidIndex(Kind) ||

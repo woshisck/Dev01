@@ -204,6 +204,9 @@ void UDungeonPresentationSubsystem::ClearVisuals()
 	RenderedRooms = 0;
 	bKeepClosed = false;
 	RoomMeshes.Reset();
+	RoomParts.Reset();
+	SceneryParts.Reset();
+	GateParts.Reset();
 
 	ChunkComponents.Reset();
 	ArrowComponents[0] = nullptr;
@@ -850,6 +853,13 @@ void UDungeonPresentationSubsystem::SetKeepClosed(bool bClosed, const FDungeonSi
 	RenderedRooms = 0;
 }
 
+void UDungeonPresentationSubsystem::RemoveParts(TArray<FRoomPart>& Parts)
+{
+	for (const auto& Part : Parts)
+		RoomMeshes[Part.Material]->RemoveInstanceById(Part.Id);
+	Parts.Reset();
+}
+
 void UDungeonPresentationSubsystem::DrawKeep(const FDungeonSimulation& Sim, const FVector& Center, float Step, float Ground)
 {
 	const FIntPoint Throne = Sim.Grid.ToPoint(Sim.Layout.RelicCell);
@@ -858,32 +868,42 @@ void UDungeonPresentationSubsystem::DrawKeep(const FDungeonSimulation& Sim, cons
 	const FIntPoint Across(-Forward.Y, Forward.X);
 	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(float(Across.Y),float(Across.X)));
 	const FQuat Basis = FRotator(0,Yaw,0).Quaternion();
-	float Left = -5.5f, Right = 5.5f, Front = -5.5f, Back = 5.5f, Top = 0.f;
+	// Project occupied columns into gate-local space. A one-cell curtain surrounds each wing.
+	TMap<FIntPoint,float> Roof;
+	float Left = -4.5f, Right = 4.5f, Front = -4.5f, Back = 4.5f, Top = 0.f;
 	for (const auto& Room : Sim.Layout.Rooms)
 	{
-		for (const FIntPoint P : {Room.Min, Room.Min+Room.Size-FIntPoint(1,1)})
+		const int32 Margin = Room.Kind == INDEX_NONE ? 2 : 1;
+		for (int32 Y=-Margin; Y<Room.Size.Y+Margin; ++Y)
+		for (int32 X=-Margin; X<Room.Size.X+Margin; ++X)
 		{
-			const FIntPoint D = P-Throne;
-			const float X = D.X*Across.X + D.Y*Across.Y;
-			const float Y = -D.X*Forward.X - D.Y*Forward.Y;
-			Left = FMath::Min(Left,X-2.5f);
-			Right = FMath::Max(Right,X+2.5f);
-			Front = FMath::Min(Front,Y-2.5f);
-			Back = FMath::Max(Back,Y+2.5f);
+			const FIntPoint Delta = Room.Min + FIntPoint(X,Y) - Throne;
+			const FIntPoint P(Delta.X*Across.X + Delta.Y*Across.Y, -Delta.X*Forward.X - Delta.Y*Forward.Y);
+			const float Level = FMath::Max(Room.Level,Room.Entry.Level)*Sim.StairRise/Step;
+			float& Height = Roof.FindOrAdd(P);
+			Height = FMath::Max(Height,Level);
+			Left = FMath::Min(Left,P.X-.5f);
+			Right = FMath::Max(Right,P.X+.5f);
+			Front = FMath::Min(Front,P.Y-.5f);
+			Back = FMath::Max(Back,P.Y+.5f);
+			Top = FMath::Max(Top,Height);
 		}
-		Top = FMath::Max(Top,FMath::Max(Room.Level,Room.Entry.Level)*Sim.StairRise/Step);
 	}
 	const float Mid = (Left+Right)/2, Depth = (Front+Back)/2;
 	const float W = Right-Left, D = Back-Front;
 	const float GateX = (Gate.Cell.X-Throne.X)*Across.X + (Gate.Cell.Y-Throne.Y)*Across.Y;
-	const float Deck = Top + 1.65f;
+	const float Deck = 1.65f;
+	const int32 GateRow = -(Gate.Cell.X-Throne.X)*Forward.X-(Gate.Cell.Y-Throne.Y)*Forward.Y;
+	int32 GateFront = GateRow;
+	while (Roof.Contains(FIntPoint(int32(GateX), GateFront-1))) --GateFront;
+	const float FaceY = GateFront-.5f;
 	const float EntryZ = Gate.Level*Sim.StairRise/Step;
-	const float Crown = Deck + 2.8f;
+	const float Crown = Deck + 2.8f + FMath::Max(0.f,EntryZ);
 	const auto Part = [&](int32 Mat,float X,float Y,float Z,float SX,float SY,float SZ, float Turn = 0.f, float Tilt = 0.f)
 	{
 		const FVector Location = Center + Basis.RotateVector(FVector(X,Y,Z+SZ*.5f)*Step);
-		RoomMeshes[Mat]->AddInstance(FTransform(Basis * FRotator(Tilt,Turn,0).Quaternion(), Location,
-			FVector(SX,SY,SZ)*(Step/100.f)),true);
+		const FTransform Transform(Basis * FRotator(Tilt,Turn,0).Quaternion(), Location, FVector(SX,SY,SZ)*(Step/100.f));
+		GateParts.Add({Mat,RoomMeshes[Mat]->AddInstanceById(Transform,true)});
 	};
 	const auto Flag = [&](float X,float Y,float Z)
 	{
@@ -931,14 +951,14 @@ void UDungeonPresentationSubsystem::DrawKeep(const FDungeonSimulation& Sim, cons
 			if (bKeepClosed)
 			{
 				Pawn->CameraYaw = Yaw+68.f;
-				Pawn->FrameKeep(Center+Basis.RotateVector(FVector(Mid,Depth-1.f,(Crown+Ground)*.5f+.9f)*Step),Span*Step,true);
+				Pawn->FrameKeep(Center+Basis.RotateVector(FVector(Mid,Depth-1.f,(Deck+2.8f+Ground+Top)*.5f+.9f)*Step),Span*Step,true);
 			}
 		}
 	}
 	// Bridge, timber rails and iron-studded gates remain visible in section.
 	for (int32 I=0; I<12; ++I)
 	{
-		const float Y = Front-.45f-I*.38f;
+		const float Y = FaceY-.45f-I*.38f;
 		Part(I%2 ? 6 : 24,GateX,Y,EntryZ-.15f,2.25f,.37f,.15f);
 		for (float Side : {-1.f,1.f})
 		{
@@ -946,97 +966,75 @@ void UDungeonPresentationSubsystem::DrawKeep(const FDungeonSimulation& Sim, cons
 			Part(6,GateX+Side*1.06f,Y,EntryZ+.41f,.11f,.39f,.12f);
 		}
 	}
-	Part(0,GateX,Front-4.9f,Ground-.15f,2.7f,.6f,EntryZ-Ground+.15f);
+	Part(0,GateX,FaceY-4.9f,Ground-.15f,2.7f,.6f,EntryZ-Ground+.15f);
 	for (int32 I=0; I<12; ++I)
 	{
 		const float Rise = (EntryZ-Ground)*(12-I)/12;
-		Part(1,GateX,Front-5.35f-I*.28f,Ground-.1f,2.55f,.29f,Rise+.1f);
+		Part(1,GateX,FaceY-5.35f-I*.28f,Ground-.1f,2.55f,.29f,Rise+.1f);
 	}
-	// In section the foreground wall is sliced away at the basement floor.
-	const float H = bKeepClosed ? Crown : Top+1.55f;
-	const float Low = bKeepClosed ? Crown : Ground+.52f;
-	for (float X : {Left,Right})
-	{
-		Part(22,X,Depth,Ground-.15f,.54f,D,H-Ground+.15f);
-		Part(2,X,Depth,H,.62f,D,.15f);
-		for (float Y=Front+.5f; Y<Back; Y+=.8f) Part(1,X,Y,H+.15f,.52f,.44f,.43f);
-	}
-	Part(1,Mid,Back,Ground-.15f,W,.58f,H-Ground+.15f);
-	Part(2,Mid,Back,H,W,.69f,.16f);
-	for (float X=Left+.5f; X<Right; X+=.8f) Part(1,X,Back,H+.16f,.44f,.52f,.43f);
-	for (float X : {Left,Right})
-	{
-		const float End = GateX+(X<GateX ? -1.f : 1.f);
-		const float Length = FMath::Abs(End-X);
-		Part(1,(X+End)*.5f,Front,Ground-.2f,Length,.65f,Low-Ground+.2f);
-		Part(31,(X+End)*.5f,Front,Low,Length,.78f,.14f);
-		for (float U=FMath::Min(X,End)+.4f; U<FMath::Max(X,End); U+=.8f)
-			Part(1,U,Front,Low+.14f,.43f,.58f,.44f);
-		Tower(X,Back,H+1.25f,1.04f,true);
-		Tower(X,Front,Low+.74f,1.02f,false);
-	}
+	// Outside view is rebuilt on demand. During placement only the gate and affected rooms change.
 	if (!bKeepClosed)
 	{
-		// Cut stone around the excavated floor and a passage from the gate landing.
-		Part(22,Mid,Depth,Ground-.15f,W,D,.34f);
-		for (float X=Left+.5f; X<Right; X+=1.f)
-		for (float Y=Front+.5f; Y<Back; Y+=1.f)
+		const float End = GateRow-.5f;
+		if (End > FaceY) Part(1,GateX,(FaceY+End)*.5f,EntryZ-.2f,1.f,End-FaceY,.19f);
+		for (float Side : {-1.f,1.f})
 		{
-			Part(0,X,Y,Ground+.19f,.985f,.985f,.04f);
+			Part(1,GateX+Side*.76f,FaceY,Ground,.47f,.63f,EntryZ-Ground+.48f);
+			Part(2,GateX+Side*.76f,FaceY,EntryZ+.48f,.58f,.73f,.12f);
 		}
-		Part(24,Mid,Back-.34f,H-.34f,W,.18f,.18f);
-		for (float X=Left+1.4f; X<Right-1.f; X+=1.65f)
-		{
-			Part(22,X,Back-.37f,Ground+.18f,.28f,.38f,H-Ground-.52f);
-			Part(31,X,Back-.4f,H-.61f,.43f,.51f,.21f);
-			if (X+.92f >= Right-.4f) continue;
-			Part(23,X+.8f,Back-.31f,H-1.5f,.32f,.06f,.8f);
-			Part(3,X+.8f,Back-.35f,H-1.44f,.19f,.05f,.69f);
-			Part(24,X+.8f,Back-.39f,H-1.45f,.04f,.04f,.7f);
-			Part(24,X+.8f,Back-.39f,H-1.08f,.24f,.04f,.05f);
-		}
-		for (float X : {Left,Right})
-		{
-			const float Inside = X+(X==Left ? .35f : -.35f);
-			Part(24,Inside,Depth,H-.34f,.18f,D,.18f);
-			for (float Y=Front+1.f; Y<Back; Y+=2.f)
-			{
-				Part(1,Inside,Y,Ground+.18f,.34f,.3f,H-Ground-.55f);
-				Part(31,Inside,Y,H-.58f,.46f,.42f,.21f);
-			}
-		}
-		const float End = -(Gate.Cell.X-Throne.X)*Forward.X-(Gate.Cell.Y-Throne.Y)*Forward.Y-.5f;
-		Part(1,GateX,(Front+End)*.5f,EntryZ-.2f,1.f,End-Front,.19f);
 		return;
 	}
-	// A solid plinth and roof hide every room even when the camera is high.
-	Part(22,Mid,Depth,Ground-.1f,W,D,Deck-Ground+.1f);
-	Part(2,Mid,Depth,Deck,W,D,.12f);
-	for (float Z=Ground+.66f; Z<Crown-.4f; Z+=1.45f)
+	const FIntPoint Directions[] = {{0,-1},{1,0},{0,1},{-1,0}};
+	for (const auto& Pair : Roof)
 	{
-		for (float X : {Left,Right})
+		const FIntPoint P = Pair.Key;
+		const float Surface = Deck+Pair.Value;
+		const float Rim = Surface+2.8f;
+		Part(22,P.X,P.Y,Ground-.12f,1.f,1.f,Surface-Ground+.12f);
+		Part(21,P.X,P.Y,Surface,1.f,1.f,.13f);
+		for (int32 I=0; I<4; ++I)
 		{
-			const float Side = X==Left ? -1.f : 1.f;
-			Part(2,X+.29f*Side,Depth,Z,.1f,D,.08f);
-			for (float Y=Front+1.5f; Y<Back-1; Y+=1.4f)
-				Part(23,X+.28f*Side,Y,Z+.19f,.045f,.115f,.54f);
+			const FIntPoint N = Directions[I];
+			const FIntPoint T = Directions[(I+1)%4];
+			const float* Adjacent = Roof.Find(P+N);
+			if (Adjacent && *Adjacent >= Pair.Value) continue;
+			if (P.Y == GateFront && N.Y == -1 && FMath::Abs(P.X-GateX) <= 1.f) continue;
+			const float X=P.X+.5f*N.X, Y=P.Y+.5f*N.Y;
+			const float Start = Adjacent ? Deck+*Adjacent+.13f : Ground-.1f;
+			const float End = Adjacent ? Surface+.14f : Rim;
+			const float Angle = I*90.f;
+			Part(1,X,Y,Start,1.f,.46f,End-Start,Angle);
+			Part(2,X,Y,End,1.f,.57f,.13f,Angle);
+			if (Adjacent) continue;
+			for (float Offset : {-.25f,.25f})
+				Part(1,X+Offset*T.X,Y+Offset*T.Y,Rim+.13f,.29f,.43f,.38f,Angle);
+			for (float Z=Rim-1.4f; Z>Ground+.28f; Z-=1.62f)
+			{
+				Part(23,X+.235f*N.X,Y+.235f*N.Y,Z,.115f,.045f,.58f,Angle);
+				Part(31,X+.25f*N.X,Y+.25f*N.Y,Z-.07f,.28f,.11f,.07f,Angle);
+				Part(2,X,Y,Z-.27f,1.f,.49f,.07f,Angle);
+			}
+			const float CX=X+.5f*T.X, CY=Y+.5f*T.Y;
+			const bool bConvex = !Roof.Contains(P+T) && !Roof.Contains(P+N+T);
+			const bool bLongSides = Roof.Contains(P-T) && Roof.Contains(P-N)
+				&& !Roof.Contains(P-T+N) && !Roof.Contains(P-N+T);
+			if (bConvex && bLongSides && (FMath::Abs(CX-GateX)>3.f || FMath::Abs(CY-FaceY)>2.f))
+				Tower(CX,CY,Rim+.8f,.76f,CY>0);
 		}
-		for (float X=Left+1.4f; X<Right-1; X+=1.5f)
-			if (FMath::Abs(X-GateX)>2.9f) Part(23,X,Front-.34f,Z+.19f,.12f,.05f,.54f);
 	}
 	for (int32 I=0; I<2; ++I)
 	{
 		const float Side=I ? 1.f : -1.f;
 		const float X=GateX+Side*1.96f;
-		Tower(X,Front-.35f,Crown+.82f,.93f,false);
-		Flag(X,Front-.35f,Crown+.84f);
-		Part(25,X,Front-1.29f,Crown-1.6f,.45f,.06f,1.7f);
-		Part(3,X,Front-1.33f,Crown-1.32f,.07f,.04f,1.18f);
-		Part(3,X,Front-1.34f,Crown-.64f,.33f,.04f,.08f);
+		Tower(X,FaceY-.35f,Crown+.82f,.93f,false);
+		Flag(X,FaceY-.35f,Crown+.84f);
+		Part(25,X,FaceY-1.29f,Crown-1.6f,.45f,.06f,1.7f);
+		Part(3,X,FaceY-1.33f,Crown-1.32f,.07f,.04f,1.18f);
+		Part(3,X,FaceY-1.34f,Crown-.64f,.33f,.04f,.08f);
 	}
 	// Recessed round arch, individual voussoirs, timber leaves and portcullis teeth.
-	const float Face = Front-.58f;
-	Part(0,GateX,Front,Ground-.15f,2.7f,1.1f,Crown-Ground+.15f);
+	const float Face = FaceY-.58f;
+	Part(0,GateX,FaceY,Ground-.15f,2.7f,1.1f,Crown-Ground+.15f);
 	Part(23,GateX,Face,EntryZ,2.04f,.08f,1.76f);
 	for (int32 I=0; I<20; ++I)
 	{
@@ -1059,26 +1057,26 @@ void UDungeonPresentationSubsystem::DrawKeep(const FDungeonSimulation& Sim, cons
 	}
 	// Great hall, steep slate roof and stacked rows of recessed windows.
 	const float Hall = Deck+5.35f;
-	Part(1,Mid,Depth,Deck,6.7f,5.8f,Hall-Deck);
-	for (float Z : {Deck+1.82f,Deck+3.56f,Hall-.16f}) Part(31,Mid,Depth,Z,6.92f,5.98f,.16f);
+	Part(1,0.f,0.f,Deck,6.7f,5.8f,Hall-Deck);
+	for (float Z : {Deck+1.82f,Deck+3.56f,Hall-.16f}) Part(31,0.f,0.f,Z,6.92f,5.98f,.16f);
 	for (int32 Floor=0; Floor<3; ++Floor)
 	for (int32 I=-2; I<=2; ++I)
 	{
-		const float X=Mid+I*1.14f, Z=Deck+.55f+Floor*1.73f;
-		Part(23,X,Depth-2.92f,Z,.38f,.08f,.92f);
-		Part(31,X,Depth-2.99f,Z-.07f,.55f,.2f,.09f);
-		Part(2,X,Depth-2.98f,Z,.045f,.05f,.92f);
-		Part(2,X,Depth-2.98f,Z+.58f,.38f,.05f,.055f);
+		const float X=0.f+I*1.14f, Z=Deck+.55f+Floor*1.73f;
+		Part(23,X,0.f-2.92f,Z,.38f,.08f,.92f);
+		Part(31,X,0.f-2.99f,Z-.07f,.55f,.2f,.09f);
+		Part(2,X,0.f-2.98f,Z,.045f,.05f,.92f);
+		Part(2,X,0.f-2.98f,Z+.58f,.38f,.05f,.055f);
 	}
 	for (int32 I=0; I<15; ++I)
-		Part(I%3 ? 20 : 21,Mid,Depth,Hall+I*.17f,7.36f-I*.245f,6.54f-I*.41f,.2f);
-	Part(0,Mid,Depth,Hall+2.55f,3.95f,.44f,.18f);
+		Part(I%3 ? 20 : 21,0.f,0.f,Hall+I*.17f,7.36f-I*.245f,6.54f-I*.41f,.2f);
+	Part(0,0.f,0.f,Hall+2.55f,3.95f,.44f,.18f);
 	for (float Side : {-1.f,1.f})
 	{
-		Tower(Mid+Side*3.24f,Depth-2.74f,Hall+.37f,.83f,true);
-		Tower(Mid+Side*3.24f,Depth+2.74f,Hall+1.f,.78f,true);
+		Tower(Side*3.24f,-2.74f,Hall+.37f,.83f,true);
+		Tower(Side*3.24f,2.74f,Hall+1.f,.78f,true);
 	}
-	Flag(Mid,Depth,Hall+2.7f);
+	Flag(0.f,0.f,Hall+2.7f);
 }
 
 // Low-poly landscape is visual only. Reuse instanced geometry and rebuild only when a
@@ -1109,7 +1107,7 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 			RoomMeshes.Add(CreateInstancedComponent(Key, Shape ? Shape : CubeMesh.Get(), GetMaterial(Key,Colors[I]),true));
 		}
 	}
-	for (auto& Mesh : RoomMeshes) Mesh->ClearInstances();
+	RemoveParts(GateParts);
 	const float Step = Sim.Grid.GetCellSize();
 	UDungeonGridSubsystem* GridSubsystem = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
 	const float BaseZ = GridSubsystem ? GridSubsystem->GetBaseZ() : 0.f;
@@ -1130,50 +1128,74 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 		return P.X >= BoundsMin.X-Margin && P.X <= BoundsMax.X+Margin &&
 			P.Y >= BoundsMin.Y-Margin && P.Y <= BoundsMax.Y+Margin;
 	};
-	const auto Landscape = [&](int32 Color, float X, float Y, float Z, float W, float D, float H, float Yaw = 0.f)
+	const bool bGroundChanged = Ground != SceneryGround;
+	if (bGroundChanged || BoundsMin != SceneryMin || BoundsMax != SceneryMax || SceneryParts.IsEmpty())
 	{
-		const FVector Center(Focus.X+Step*X, Focus.Y+Step*Y, BaseZ+Step*(Ground+Z));
-		RoomMeshes[Color]->AddInstance(FTransform(FRotator(0,Yaw,0),Center,FVector(W,D,H)*(Step/100.f)),true);
-	};
-	Landscape(9,0,0,-.56f,1600,1600,1);
-	FRandomStream Forest(9317);
-	const auto RiverX = [](float Y) { return 7.f + 2.4f*FMath::Sin(.27f*Y) + 1.8f*FMath::Sin(.08f*Y); };
-	for (int32 Y=-170; Y<=170; ++Y)
-	{
-		const float X = RiverX(Y);
-		const float Yaw = -FMath::RadiansToDegrees(FMath::Atan((RiverX(Y+1)-RiverX(Y-1))*.5f));
-		Landscape(19,X,Y,-.04f,3.8f,1.65f,.08f,Yaw);
-		Landscape(13,X,Y,.008f,3.2f,1.6f,.06f,Yaw);
-		Landscape(12,X,Y,.044f,2.6f,1.58f,.04f,Yaw);
-		Landscape(13,X+Forest.FRandRange(-.95f,.95f),Y,.07f,.055f,.64f,.02f,Yaw);
-	}
-	const int32 Radius = FMath::Max(48,Sim.Grid.GetWidth()/2);
-	for (int32 I=0; I<1200; ++I)
-	{
-		const float Span = I < 250 ? 24.f : Radius*1.5f;
-		const float X = Forest.FRandRange(-Span,Span), Y = Forest.FRandRange(-Span,Span);
-		const float Size = Forest.FRandRange(1.2f,4.8f);
-		if (FMath::Abs(X-RiverX(Y)) < Size*.7f+2.f || NearKeep(X,Y,Size*.8f)) continue;
-		Landscape(I%2 ? 10 : 11,X,Y,-.49f,Size*1.6f,Size*1.3f,1.1f+.13f*Size);
-		for (int32 Tree=0; Tree<3; ++Tree)
+		RemoveParts(SceneryParts);
+		SceneryMin = BoundsMin;
+		SceneryMax = BoundsMax;
+		SceneryGround = Ground;
+		const auto Landscape = [&](int32 Color, float X, float Y, float Z, float W, float D, float H, float Yaw = 0.f)
 		{
-			const float U=X+Forest.FRandRange(-.4f,.4f)*Size, V=Y+Forest.FRandRange(-.35f,.35f)*Size;
-			const float H=Forest.FRandRange(.65f,1.65f);
-			const FIntPoint Cell=Sim.Grid.PosToCell(Focus+FVector2f(U,V)*Step);
-			if (Sim.Grid.IsWalkable(Cell) || FMath::Abs(U-RiverX(V)) < 2.f || NearKeep(U,V,0.f) || (FMath::Abs(U) < 2 && V < 0 && V > -16)) continue;
-			Landscape(6,U,V,.28f,.105f,.105f,.68f);
-			Landscape(14,U,V,.39f+H*.26f,H*.57f,H*.57f,H*.73f);
-			Landscape(15+Tree%2,U,V,.39f+H*.54f,H*.41f,H*.41f,H*.74f);
+			const FVector Center(Focus.X+Step*X, Focus.Y+Step*Y, BaseZ+Step*(Ground+Z));
+			const FTransform Transform(FRotator(0,Yaw,0),Center,FVector(W,D,H)*(Step/100.f));
+			SceneryParts.Add({Color, RoomMeshes[Color]->AddInstanceById(Transform,true)});
+		};
+		Landscape(9,0,0,-.56f,1600,1600,1);
+		FRandomStream Forest(9317);
+		const auto RiverX = [](float Y) { return 7.f + 2.4f*FMath::Sin(.27f*Y) + 1.8f*FMath::Sin(.08f*Y); };
+		for (int32 Y=-170; Y<=170; ++Y)
+		{
+			const float X = RiverX(Y);
+			const float Yaw = -FMath::RadiansToDegrees(FMath::Atan((RiverX(Y+1)-RiverX(Y-1))*.5f));
+			Landscape(19,X,Y,-.04f,3.8f,1.65f,.08f,Yaw);
+			Landscape(13,X,Y,.008f,3.2f,1.6f,.06f,Yaw);
+			Landscape(12,X,Y,.044f,2.6f,1.58f,.04f,Yaw);
+			Landscape(13,X+Forest.FRandRange(-.95f,.95f),Y,.07f,.055f,.64f,.02f,Yaw);
+		}
+		const int32 Radius = FMath::Max(48,Sim.Grid.GetWidth()/2);
+		for (int32 I=0; I<1200; ++I)
+		{
+			const float Span = I < 250 ? 24.f : Radius*1.5f;
+			const float X = Forest.FRandRange(-Span,Span), Y = Forest.FRandRange(-Span,Span);
+			const float Size = Forest.FRandRange(1.2f,4.8f);
+			if (FMath::Abs(X-RiverX(Y)) < Size*.7f+2.f || NearKeep(X,Y,Size*.8f)) continue;
+			Landscape(I%2 ? 10 : 11,X,Y,-.49f,Size*1.6f,Size*1.3f,1.1f+.13f*Size);
+			for (int32 Tree=0; Tree<3; ++Tree)
+			{
+				const float U=X+Forest.FRandRange(-.4f,.4f)*Size, V=Y+Forest.FRandRange(-.35f,.35f)*Size;
+				const float H=Forest.FRandRange(.65f,1.65f);
+				const FIntPoint Cell=Sim.Grid.PosToCell(Focus+FVector2f(U,V)*Step);
+				if (Sim.Grid.IsWalkable(Cell) || FMath::Abs(U-RiverX(V)) < 2.f || NearKeep(U,V,0.f) || (FMath::Abs(U) < 2 && V < 0 && V > -16)) continue;
+				Landscape(6,U,V,.28f,.105f,.105f,.68f);
+				Landscape(14,U,V,.39f+H*.26f,H*.57f,H*.57f,H*.73f);
+				Landscape(15+Tree%2,U,V,.39f+H*.54f,H*.41f,H*.41f,H*.74f);
+			}
 		}
 	}
 	DrawKeep(Sim, FVector(Focus.X, Focus.Y, BaseZ), Step, Ground);
 	if (bKeepClosed)
 	{
+		for (auto& Parts : RoomParts) RemoveParts(Parts);
+		RoomParts.Reset();
 		RenderedRooms = Sim.Layout.Rooms.Num();
 		return;
 	}
-	for (const FDungeonRoom& Room : Sim.Layout.Rooms)
+	// Construction only appends rooms. Rebuild touched neighbours as their edges or supports may change.
+	RoomParts.SetNum(Sim.Layout.Rooms.Num());
+	for (int32 Index=0; Index<Sim.Layout.Rooms.Num(); ++Index)
 	{
+		const FDungeonRoom& Room = Sim.Layout.Rooms[Index];
+		bool bDirty = Index >= RenderedRooms || bGroundChanged;
+		for (int32 Added=RenderedRooms; !bDirty && Added<Sim.Layout.Rooms.Num(); ++Added)
+		{
+			const auto& NewRoom = Sim.Layout.Rooms[Added];
+			bDirty = Room.Min.X <= NewRoom.Min.X+NewRoom.Size.X && Room.Min.Y <= NewRoom.Min.Y+NewRoom.Size.Y
+				&& NewRoom.Min.X <= Room.Min.X+Room.Size.X && NewRoom.Min.Y <= Room.Min.Y+Room.Size.Y;
+		}
+		if (!bDirty) continue;
+		auto& Parts = RoomParts[Index];
+		RemoveParts(Parts);
 		const FVector2f Base = Sim.Grid.CellCenter(Room.Min);
 		const FVector Origin(Base.X-Step*.5f, Base.Y-Step*.5f, BaseZ);
 		const bool bStairs = Sim.RoomTypes().IsValidIndex(Room.Kind) && Sim.RoomTypes()[Room.Kind].StairStep != 0;
@@ -1182,7 +1204,8 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 		auto Block = [&](int32 Color, float X, float Y, float Z, float W, float D, float H)
 		{
 			const FVector Center = Origin + FVector(X,Y,Lift + Z + H*.5f)*Step;
-			RoomMeshes[Color]->AddInstance(FTransform(FQuat::Identity,Center,FVector(W,D,H)*(Step/100.f)),true);
+			const FTransform Transform(FQuat::Identity, Center, FVector(W,D,H)*(Step/100.f));
+			Parts.Add({Color,RoomMeshes[Color]->AddInstanceById(Transform,true)});
 		};
 		const float W = Room.Size.X, D = Room.Size.Y;
 		for (int32 Y=0; Y<Room.Size.Y; ++Y)
@@ -1222,23 +1245,50 @@ void UDungeonPresentationSubsystem::UpdateRooms(const FDungeonSimulation& Sim)
 				}
 				for (FIntPoint Dir : {FIntPoint(0,1),FIntPoint(0,-1),FIntPoint(1,0),FIntPoint(-1,0)})
 				{
-					const auto* Other = Sim.Grid.FindCell(P+Dir);
-					// Doorways: red where invaders come in, teal where they leave toward the throne.
-					const bool bEntry = (Room.Kind!=INDEX_NONE && P==Room.Entry.Cell && Dir==Room.Entry.Dir)
-						|| Sim.Layout.OpenDoors.ContainsByPredicate([&](const FDungeonDoor& Door) { return Door.Cell==P && Door.Dir==Dir; });
-					const bool bExit = P==Room.Exit.Cell && Dir==Room.Exit.Dir;
-					if (bEntry || bExit)
+					const ECastleEdge Edge = Sim.RoomEdge(Room,P,Dir);
+					if (Edge == ECastleEdge::Open) continue;
+					const float U=X+.5f+.5f*Dir.X, V=Y+.5f+.5f*Dir.Y;
+					auto EdgeBlock = [&](int32 Mat,float Along,float Z,float Length,float Thickness,float H)
 					{
-						Block(bEntry ? 4 : 5,X+.5f+.4f*Dir.X,Y+.5f+.4f*Dir.Y,.002f,Dir.X ? .16f : .8f,Dir.Y ? .16f : .8f,.02f);
+						Block(Mat,U+Along*Dir.Y,V+Along*Dir.X,Z,Dir.X ? Thickness : Length,Dir.Y ? Thickness : Length,H);
+					};
+					if (Edge == ECastleEdge::Gate || Edge == ECastleEdge::Door)
+					{
+						// Only the child owns the door frame. Leave its centre clear for movement.
+						if (Edge == ECastleEdge::Door && (P != Room.Exit.Cell || Dir != Room.Exit.Dir)) continue;
+						EdgeBlock(Edge == ECastleEdge::Gate ? 4 : 5,0,.008f,.82f,.22f,.022f);
+						for (float Side : {-.45f,.45f})
+						{
+							EdgeBlock(24,Side,0,.1f,.18f,.55f);
+							EdgeBlock(3,Side,.55f,.13f,.21f,.06f);
+						}
 						continue;
 					}
-					if (Other && Sim.Grid.NextNode(Sim.Grid.DeckAt(P, Height), P+Dir) != INDEX_NONE) continue;
-					const float U=X+.5f+.47f*Dir.X, V=Y+.5f+.47f*Dir.Y;
-					const float A=Dir.X ? .1f : 1.f, B=Dir.Y ? .1f : 1.f;
-					Block(0,U,V,-.12f,A,B,.46f);
-					Block(2,U,V,.34f,A+.02f,B+.02f,.08f);
+					const bool bOuter = Edge == ECastleEdge::Exterior;
+					if (!bOuter && (Dir.X < 0 || Dir.Y < 0))
+					{
+						// Same-level shared partitions are emitted once. Stair risers keep their own lip.
+						if (Sim.Grid.IsRoomNode(Sim.Grid.DeckAt(P+Dir,Height))) continue;
+					}
+					const bool bNear = Dir.Y < 0 || Dir.X < 0;
+					const float WallH = bOuter ? (bNear ? .36f : 1.05f) : .32f;
+					const float Thickness = bOuter ? .23f : .095f;
+					EdgeBlock(bOuter ? 1 : 22,0,-.08f,1.f,Thickness,WallH+.08f);
+					EdgeBlock(bOuter ? 2 : 6,0,WallH,1.f,Thickness+.04f,.065f);
+					if (!bOuter) continue;
 					for (float Offset : {-.25f,.25f})
-						Block(2,U+Offset*Dir.Y,V+Offset*Dir.X,.42f,Dir.X?.16f:.27f,Dir.Y?.16f:.27f,.19f);
+						EdgeBlock(1,Offset,WallH+.065f,.27f,Thickness,.17f);
+					if (!bNear)
+					{
+						EdgeBlock(23,0,.25f,.18f,Thickness+.02f,.53f);
+						EdgeBlock(3,0,.29f,.09f,Thickness+.03f,.43f);
+						EdgeBlock(2,0,.2f,.27f,Thickness+.07f,.06f);
+					}
+					if (!bCovered && Height > 0.f)
+					{
+						EdgeBlock(22,0,-Depth,.3f,.42f,Depth);
+						EdgeBlock(2,0,-.3f,.42f,.51f,.18f);
+					}
 				}
 			}
 		}
