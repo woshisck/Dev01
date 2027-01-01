@@ -45,8 +45,10 @@
         if(S.Happy(C))return TEXT("把绿色边框的虚弱麦酒拖给战士。");
         return TEXT("战士要虚弱麦酒，法师要拉丝面包。拖到客人身上即可。");
     }
+    #include "GuildTrial/Campaign/Interface.inl"
     void JourneyTotals()
     {
+        if(S.Formal()){SeasonHUD();return;}
         const bool Town=S.Inn(),Test=S.Testing;
         const bool Free=S.Finished();
         const bool Rate=S.Timed() || S.CanTime();
@@ -103,6 +105,7 @@
     }
     void JourneyControls()
     {
+        if(S.Formal())return;
         if(S.ShowHP && S.Beat!=Step::TestEnd)
         {
             Plate(1260,761,320,56);Hit(E::Block,1260,761,320,56);
@@ -126,7 +129,7 @@
             if(!S.Backstage && !S.OnStairs())
                 Btn(E::Build,S.Building?TEXT("退出建造模式"):TEXT("建造模式"),711,818,167,56,false,true,-1,15);
             Btn(E::Restart,TEXT("重新测试"),890,818,151,56,false,!S.OnStairs(),-1,15);
-            Btn(E::ComingSoon,TEXT("开始正式流程"),1052,818,182,56,false,!S.OnStairs(),-1,15);
+            Btn(E::Guild,TEXT("开始正式流程"),1052,818,182,56,true,!S.OnStairs(),Charter::Command(Charter::ECall::Begin),15);
         }
     }
     void OrderBubbles()

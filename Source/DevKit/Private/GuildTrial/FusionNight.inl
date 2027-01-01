@@ -214,6 +214,7 @@
     void GuildAction(EDeal Act)
     {
         if(!Fusion())return;
+        if(int(Act)>=0x10000){CampaignAction(int(Act));return;}
         if(Act==EDeal::StartInn && Beat==EBeat::Book){BeginBusiness(true);return;}
         if(Act==EDeal::Continue && Beat==EBeat::Book){ResumeBusiness();return;}
         if(!Live || Menu || WantReset)return;

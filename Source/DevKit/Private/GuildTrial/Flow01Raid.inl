@@ -419,6 +419,7 @@
             Cooldown=FMath::Max(0.,Cooldown-Sim);Dust=FMath::Max(0.,Dust-Sim);
             KingStrike=FMath::Max(0.,KingStrike-Sim);KingHit=FMath::Max(0.,KingHit-Sim);
         }
+        if(Formal()){CampaignTick(Dt);return;}
         switch(Beat)
         {
         case EBeat::Book: if(Page<5 && Age>=3.)PageNext();break;
@@ -462,7 +463,8 @@
     {
         if(Menu || WantReset || Shop || Sheet!=EPage::None){NoticeTime-=Dt;return;}
         if(Fitting){NoticeTime-=Dt;return;} // Like castle placement, editing does not spend service time.
-        if(Fusion() && ((CanTime() && Speed==0) || (Live && Desk==EPlace::Board)))return;
+        if(Fusion() && ((CanTime() && Speed==0) || (Live && Desk==EPlace::Board)))
+        {if(Formal())NoticeTime-=Dt;return;}
         // Speed changes simulation time only. Keep book pages, hover and camera
         // movement in wall time. Combat clocks already apply Speed internally.
         double Factor=1.;

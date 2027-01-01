@@ -27,8 +27,34 @@
         Lesson=FMath::Max(0,Which);
         if(Lesson)ReadLessons|=1u<<Lesson;
     }
+    bool PreviewEntered=false;
     void Introduce()
     {
+        if(!PreviewEntered && S.Chapter() && S.Beat==EBeat::Book &&
+            FParse::Param(FCommandLine::Get(),TEXT("GuildAfterLesson")))
+        {
+            PreviewEntered=true;bAwaitPlayer=false;
+            S.PreviewLessonEnd();S.BeginSeason();ResetCam();ResetInput();CheckFloor();
+            UE_LOG(LogGuildTrial,Display,TEXT("Campaign preview | day one | independent sample"));
+        }
+        if(S.Formal())
+        {
+            if(S.Menu){S.Menu=false;S.ShowDay(FRun::DayPage::Pause);}
+            if(S.Year.Page==FRun::DayPage::Service)
+            {
+                if(PC.IsValid() && PC->WasInputKeyJustPressed(EKeys::B))
+                {S.EndPage();Passage();return;}
+#if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
+                if(!Case.IsEmpty())HoldSalePointer();
+#endif
+                const auto Row=At(Mouse);
+                const int Id=Row.Act==EAct::Guild && Row.Param>=0x10000 && Charter::Decode(Row.Param)==Charter::ECall::Offer?
+                    Charter::Argument(Row.Param):-1;
+                if(S.Year.LastHover!=Id){S.Year.LastHover=Id;S.Year.HoverSince=RealTime;}
+                else if(Id>=0 && RealTime-S.Year.HoverSince>=1.)S.PickOffer(Id);
+            }
+            return;
+        }
         if(S.Chapter())return;
         if(!Fusion() || S.OnStairs() || Lesson || SkipLessons || S.Modal() || S.RoomView>=0 || S.Beat==EBeat::Book ||
             S.Beat==EBeat::Crossing || S.Age<.32 || Drag!=EItem::None || DragMeal>=0 || DragKit>=0 || Pad.IsSet())return;
@@ -218,6 +244,13 @@
     }
     void FollowRequest(EDeal Command)
     {
+        if(S.Formal() && int(Command)>=0x10000)
+        {
+            const auto Call=Charter::Decode(int(Command));
+            if(Call==Charter::ECall::Begin || Call==Charter::ECall::Switch || Call==Charter::ECall::EndDay)
+            {ResetInput();ResetCam();CheckFloor();}
+            return;
+        }
         if(!S.Trading() || S.Building || Command<EDeal::Order || Command>EDeal::Dealer)return;
         const auto Spot=ShopPlace(Command);
         if(S.Desk!=Spot && S.WalkingTo!=Spot)return;
@@ -284,6 +317,13 @@
     }
     void CamKeys(double Dt)
     {
+        if(S.Formal() && Drag==EItem::None)
+        {
+            if(PC->WasInputKeyJustPressed(EKeys::Tab))
+            {S.ChangeSide();if(!S.Year.InBattle()){ResetCam();CheckFloor();}return;}
+            if(PC->WasInputKeyJustPressed(EKeys::G)){S.CampaignAction(Charter::Command(Charter::ECall::Board));return;}
+            if(S.Year.InBattle() && PC->WasInputKeyJustPressed(EKeys::R))S.DefenceAction(Charter::ECall::Order,0);
+        }
         auto Axis=[&](FKey Key){return PC->IsInputKeyDown(Key)?1.:0.;};
         CheckFloor();
         if(FollowDesk && (!S.Trading() || (!S.Workshop() && !S.Panel())))ResetCam();
@@ -297,6 +337,8 @@
     }
     void Scroll(V2 Cursor,double Delta)
     {
+        if(S.Formal() && !S.Modal() && !Lesson && Cursor.Y>=729 && Cursor.X>=20 && Cursor.X<=804 && Delta!=0.)
+        {S.CampaignAction(Charter::Command(Charter::ECall::Scroll,Delta>0?-1:1));return;}
         if(S.Chapter() && !S.Shop && !S.Menu && S.Bag!=EBag::Shut && S.LastStack()>0 &&
            (S.Sheet==FRun::EPage::None || S.Sheet==FRun::EPage::Cauldron) &&
            Cursor.X>=23 && Cursor.X<=694 && Cursor.Y>=776 && Cursor.Y<=900)
@@ -432,6 +474,11 @@
     }
     bool RoomClick(V2 P)
     {
+        if(S.Formal() && S.Inn() && S.Backstage && !S.Modal())
+        {
+            if(ThroughDoor(P)){Passage();return true;}
+            return false;
+        }
         if(S.OnStairs())return true;
         if(!S.Fitting)
         {

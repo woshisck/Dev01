@@ -177,6 +177,7 @@
     }
     bool ChapterOverlay()
     {
+        if(S.Formal()){SeasonOverlay();return true;}
         if(S.Shop){DealerBook();return true;}
         if(S.Beat==Step::Audience){Audience();return true;}
         switch(S.Sheet)
@@ -212,7 +213,7 @@
             break;
         case PageKind::Soon:
             Veil(Shadow,.48);Sheet(533,316,534,268);
-            Text(TEXT("敬请期待"),583,400,434,29,Ink,1,true);
+            Text(TEXT("回到前厅，点击「开始正式流程」"),570,400,460,19,Ink,1,true);
             Btn(E::DismissPage,TEXT("继续试玩"),684,471,232,57,true);
             break;
         default:return false;

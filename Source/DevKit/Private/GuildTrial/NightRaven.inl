@@ -5,6 +5,7 @@
     USceneComponent *Machines[4]{},*Foreman=nullptr,*Mallet=nullptr,*Porter=nullptr;
     USceneComponent *Worktops[4]{},*Closures[4]{},*LeftCasement=nullptr,*RightCasement=nullptr;
     UStaticMeshComponent* Pennants[2]{};
+    UStaticMeshComponent* KitchenCasks=nullptr;
     UMaterialInstanceDynamic* WorkshopBoards=nullptr;
     float LastKit[4]={-2,-2,-2,-2};
     double DoorAngle=0.;
@@ -196,7 +197,7 @@
                 // M_NR_Deck uses the low two bits for orientation and two
                 // presence flags. The fraction fades in the builder's work.
                 static const FName Slots[]={TEXT("Bay0"),TEXT("Bay1"),TEXT("Bay2"),TEXT("Bay3")};
-                float Code=!Bay.Open?-1.f:Bay.Empty()?0.f:float(Bay.Trade()+(Bay.Bench>=0?4:0)+(Bay.Machine>=0?8:0));
+                float Code=S.Formal() && I==1?0.f:!Bay.Open?-1.f:Bay.Empty()?0.f:float(Bay.Trade()+(Bay.Bench>=0?4:0)+(Bay.Machine>=0?8:0));
                 if(S.CrewJob>=0 && S.CrewJob==Bay.Bench)Code+=FMath::Clamp(float(S.Built),0.f,.997f);
                 if(LastKit[I]!=Code)
                 {
@@ -218,9 +219,20 @@
                 Machines[I]->SetRelativeLocation(Origin);
                 Machines[I]->SetRelativeScale3D({Flip,1.,BuildingHere?.1+.9*S.Built:1.});
             }
-            Show(Worktops[I],Layout.Find(I)>=0);
-            Show(Machines[I],Layout.Find(I+4)>=0 || BuildingHere);
+            Show(Worktops[I],Layout.Find(I)>=0 && (!S.Formal() || I!=1));
+            Show(Machines[I],S.Formal()?I==3:Layout.Find(I+4)>=0 || BuildingHere);
         }
+        // Keep the tutorial's full-size brewery exactly where it was. The
+        // formal kitchen adds a copy of the authored cask rack beside the
+        // bread counter. Its old bay is reserved for the next workshop.
+        if(S.Formal() && !KitchenCasks)
+        {
+            constexpr double Size=.66;
+            const V2 RackOrigin=Charter::Casks()-V2(-399.,124.)*Size;
+            KitchenCasks=Joinery(CellarSet,TEXT("WingLedger"),true,XYZ(RackOrigin));
+            if(KitchenCasks)KitchenCasks->SetRelativeScale3D({Size,Size,.71});
+        }
+        Show(KitchenCasks,S.Formal());
         RefreshBread(S);
         // The same brass hinge is visible from either end of the stairwell.
         const double Target=(S.AtDoor() || S.DoorOpen)?92.:0.;

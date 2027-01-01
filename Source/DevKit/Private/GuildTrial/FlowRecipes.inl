@@ -5,7 +5,7 @@ namespace Kitchen
 {
     using I=EItem;
     constexpr int StackLimit=10,MeasureLimit=5,Window=7;
-    static_assert(Stock<=32);
+    static_assert(int(I::Wheat)<32);
     enum class EMethod : uint8 { Pair, Pot };
     enum class ESection : uint8 { Human, Monster, Spiked, Potion };
     enum class EBorder : uint8 { Plain, Blessing, Curse, Monster };
@@ -66,11 +66,11 @@ namespace Kitchen
         if(Weak(Item) || Sticky(Item))return EBorder::Curse;
         return Item==I::Stretch?EBorder::Monster:EBorder::Plain;
     }
-    inline uint32 Bit(I Item){return Item==I::None?0u:1u<<int(Item);}
+    inline uint32 Bit(I Item){return Item>=I::Slime && Item<=I::Wheat?1u<<int(Item):0u;}
     struct FMeasure
     {
         I Type=I::None;
         int Total=0;
     };
-    enum class EPage : uint8 { None, Notes, Letter, Cauldron, Discovery, Offering, CrystalHelp, Soon };
+    enum class EPage : uint8 { None, Notes, Letter, Cauldron, Discovery, Offering, CrystalHelp, Soon, Campaign };
 }

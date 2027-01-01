@@ -1,5 +1,6 @@
 #pragma once
 #include "GuildTrial/FusionMorning.h"
+#include "GuildTrial/Campaign/Season.h"
 
 namespace GuildFlow01
 {
@@ -36,6 +37,7 @@ struct FRun
     #include "GuildTrial/FusionNight.inl"
     #include "GuildTrial/FlowChapter.inl"
     #include "GuildTrial/FlowWaves.inl"
+    #include "GuildTrial/Campaign/Conduct.inl"
     explicit FRun(){Road=Data.Route();}
     bool Inn()const {return (Beat>=EBeat::Sit && Beat<=EBeat::ToCastle) || Beat==EBeat::Free;}
     bool Combat()const {return Beat==EBeat::March || Beat==EBeat::Escape;}
@@ -50,7 +52,12 @@ struct FRun
         return Combat() || Beat==EBeat::Ready || Beat==EBeat::ReadyAgain ||
             (Fusion() && (Inn() || Beat==EBeat::Castle || Beat==EBeat::Sandbox) && !Held() && !Modal());
     }
-    bool Seal()const {return Beat==EBeat::ToInn || Beat==EBeat::ToCastle || Beat==EBeat::Rest || Beat==EBeat::Free || Beat==EBeat::Castle || Beat==EBeat::Sandbox;}
+    bool Seal()const
+    {
+        if(Formal())return !Year.InBattle() && !Building;
+        return Beat==EBeat::ToInn || Beat==EBeat::ToCastle || Beat==EBeat::Rest || Beat==EBeat::Free ||
+               Beat==EBeat::Castle || Beat==EBeat::Sandbox;
+    }
     bool Modal()const {return Menu || Shop || WantReset || Sheet!=EPage::None || Beat==EBeat::Audience || Beat==EBeat::Results || Beat==EBeat::Panic || Beat==EBeat::Explain;}
     bool CanInspectRoom()const {return !Inn() && Beat>=EBeat::Warning && !Modal() && Beat!=EBeat::Crossing;}
     bool TimeStopped()const{return Held() || ((Timed() || CanTime()) && Speed==0) || Menu ||
@@ -80,6 +87,7 @@ struct FRun
     void Deselect()
     {
         if(Sheet!=EPage::None){CloseSheet();return;}
+        if(Formal() && !Menu && !WantReset){Year.Aim=Year.Area=-1;Year.Drop=EItem::None;return;}
         if(WantReset){WantReset=false;return;}
         if(Menu){Menu=false;return;}
         if(Shop)
@@ -95,6 +103,7 @@ struct FRun
     void ChooseRoom(int I)
     {
         if(I<0 || I>=Count || Inn() || Modal())return;
+        if(Formal()){TargetRoom(I);return;}
         if(Beat==EBeat::Repair || Beat==EBeat::Recover)
         {
             if(I!=OldTrap)return;
@@ -128,10 +137,12 @@ struct FRun
         if(Beat==EBeat::Free)
         {
             if(Chapter() && (Backstage || OnStairs() || Modal()))return;
+            if(Formal() && !Building && !Authorize())return;
             if(Live && (Workshop() || Panel() || Backstage || CrewBusy()))return;
             if(Live && Building && (!Data.Placed[0] || !Data.Placed[1] || !Data.Placed[2]))
             {Note(TEXT("先把桌椅和吧台放好，再继续接待客人。"));return;}
             Preview=false;Building=!Building;Bag=Building?EBag::Inn:EBag::Shut;
+            if(Formal())Year.SetShelf(Building?Charter::EShelf::Special:Charter::EShelf::Meals);
             Way.Reset();Focus=Profile=-1;
         }
         else if(Beat==EBeat::Build || Beat==EBeat::ReadyAgain)
@@ -162,6 +173,7 @@ struct FRun
     }
     void Travel()
     {
+        if(Formal()){ChangeSide();return;}
         if(!Seal() || (Live && !CanTransfer()))return;
         if(Chapter() && (Modal() || OnStairs() || Building || Backstage || Data.Summoned))return;
         if(Chapter() && Beat==EBeat::Free && ServedSinceTrade)
@@ -278,6 +290,7 @@ struct FRun
     }
     void OpenTrade()
     {
+        if(Formal()){CounterAction(DayCall::Visit,0);return;}
         if(Trading()){AskFor(EPlace::Dealer);return;}
         if(!DealerHere() || Building || Backstage || OnStairs() || Modal())return;
         RibbonStart=0;
@@ -292,14 +305,16 @@ struct FRun
     void RemoveFurniture()
     {
         if(!Building || Beat!=EBeat::Free || Focus<0 || Focus>2 || !Data.Placed[Focus])return;
+        if(Formal() && !Authorize())return;
         if(Live && TableInUse(Focus)){Note(TEXT("还有客人在用，等客人离开再收起。"));return;}
         const auto Item=Furniture(Focus);
         Data.Placed[Focus]=false;++Data.Qty(Item);Bag=EBag::Inn;Bell=0;Focus=-1;NoticeTime=0;
-        if(Chapter())ShowItem(Item);
+        if(Formal())Year.Reveal(Item,Data);
+        else if(Chapter())ShowItem(Item);
     }
     bool Fits(EItem Item,int I)const
     {
-        return Beat==EBeat::Free && Building && I>=0 && I<3 && !Data.Placed[I] && Furniture(I)==Item && Have(Item);
+        return (!Formal() || !Year.Locked(true)) && Beat==EBeat::Free && Building && I>=0 && I<3 && !Data.Placed[I] && Furniture(I)==Item && Have(Item);
     }
     void PutFurniture(EItem Item,int I)
     {
