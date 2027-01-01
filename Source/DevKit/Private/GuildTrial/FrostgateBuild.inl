@@ -98,6 +98,7 @@
     }
     void Place(EItem Item,int I)
     {
+        if(Formal()){DropDay(Item,I);return;}
         if(!CanPlace(Item,I))
         {
             if(I>=0 && I<Count && Data.Rooms[I].Shell==ERoom::Floor && !Data.Rooms[I].Accepts(Item))

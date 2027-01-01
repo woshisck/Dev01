@@ -53,6 +53,7 @@ public:
 	FString GetModeLabel() const;
 	int32 GetRoomKind() const { return RoomKind; }
 	bool IsRoomRotated() const { return bRoomRotated; }
+	int32 GetRoomTurn() const { return RoomTurn; }
 	FIntPoint RoomMin() const;
 	bool IsDebugOverlayEnabled() const { return bDebugOverlay; }
 
@@ -95,6 +96,7 @@ public:
 private:
 	int32 RoomKind = INDEX_NONE;
 	bool bRoomRotated = false;
+	int32 RoomTurn = 0;
 	void SelectRoom(int32 Kind);
 	UDungeonSimulationSubsystem* GetSimSubsystem() const;
 	UDungeonGridSubsystem* GetGridSubsystem() const;

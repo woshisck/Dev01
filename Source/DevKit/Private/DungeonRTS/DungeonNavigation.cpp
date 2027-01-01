@@ -21,7 +21,7 @@ void FDungeonNavigation::Initialize(const FDungeonGrid* InGrid, const FDungeonSt
 	RequestHead = 0;
 	FlowFields.Reset();
 
-	const int32 CellCount = Grid ? Grid->GetCellCountPerLayer() : 0;
+	const int32 CellCount = Grid ? Grid->GetCellCount() : 0;
 	ScratchG.SetNumZeroed(CellCount);
 	ScratchParent.SetNumZeroed(CellCount);
 	ScratchOpenStamp.SetNumZeroed(CellCount);
@@ -103,6 +103,7 @@ bool FDungeonNavigation::IsCorridorClear(const FVector2f& From, const FVector2f&
 	const FVector2f Perp(-Dir.Y, Dir.X);
 	const float StepLength = Grid->GetCellSize() * 0.25f;
 
+	FIntPoint Previous[3];
 	for (float T = 0.f;; T += StepLength)
 	{
 		const float Clamped = FMath::Min(T, Distance);
@@ -110,10 +111,11 @@ bool FDungeonNavigation::IsCorridorClear(const FVector2f& From, const FVector2f&
 		for (int32 Side = -1; Side <= 1; ++Side)
 		{
 			const FIntPoint Cell = Grid->PosToCell(Point + Perp * (Radius * static_cast<float>(Side)));
-			if (!Grid->IsWalkable(Cell))
+			if (!Grid->IsWalkable(Cell) || (T > 0.f && !Grid->CanStep(Previous[Side + 1], Cell)))
 			{
 				return false;
 			}
+			Previous[Side + 1] = Cell;
 		}
 		if (Clamped >= Distance)
 		{
@@ -126,7 +128,7 @@ bool FDungeonNavigation::IsCorridorClear(const FVector2f& From, const FVector2f&
 void FDungeonNavigation::SmoothPath(FDungeonPath& Path, int32 StartCell, float Radius) const
 {
 	const int32 StepCount = Path.Steps.Num();
-	if (StepCount < 3)
+	if (StepCount < 3 || Grid->HasDecks())
 	{
 		return;
 	}
@@ -183,7 +185,7 @@ bool FDungeonNavigation::FindPath(int32 StartCell, int32 GoalCell, int32 Profile
 
 	OutPath.Revision = Grid->GetNavigationRevision();
 
-	const int32 CellCount = Grid->GetCellCountPerLayer();
+	const int32 CellCount = Grid->GetCellCount();
 	if (StartCell < 0 || StartCell >= CellCount || GoalCell < 0 || GoalCell >= CellCount)
 	{
 		return false;
@@ -199,19 +201,25 @@ bool FDungeonNavigation::FindPath(int32 StartCell, int32 GoalCell, int32 Profile
 		return false;
 	}
 
+	if (ScratchG.Num() < CellCount)
+	{
+		ScratchG.SetNumZeroed(CellCount);
+		ScratchParent.SetNumZeroed(CellCount);
+		ScratchOpenStamp.SetNumZeroed(CellCount);
+		ScratchClosedStamp.SetNumZeroed(CellCount);
+	}
 	++SearchStamp;
 
-	const int32 Width = Grid->GetWidth();
 	const float CellSize = Grid->GetCellSize();
 	const float Speed = FMath::Max(1.f, Profile.MoveSpeed);
 	const float MinStepSeconds = CellSize * 0.9f / Speed;
-	const int32 GoalX = GoalCell % Width;
-	const int32 GoalY = GoalCell / Width;
+	const int32 GoalX = Grid->ToPoint(GoalCell).X;
+	const int32 GoalY = Grid->ToPoint(GoalCell).Y;
 
 	const auto Heuristic = [&](int32 Cell)
 	{
-		const int32 DX = FMath::Abs(Cell % Width - GoalX);
-		const int32 DY = FMath::Abs(Cell / Width - GoalY);
+		const int32 DX = FMath::Abs(Grid->ToPoint(Cell).X - GoalX);
+		const int32 DY = FMath::Abs(Grid->ToPoint(Cell).Y - GoalY);
 		const int32 Straight = FMath::Abs(DX - DY);
 		return (static_cast<float>(Straight) + NavDiagonalCost * static_cast<float>(FMath::Min(DX, DY))) * MinStepSeconds;
 	};
@@ -250,8 +258,8 @@ bool FDungeonNavigation::FindPath(int32 StartCell, int32 GoalCell, int32 Profile
 			break;
 		}
 
-		const int32 CX = Cell % Width;
-		const int32 CY = Cell / Width;
+		const int32 CX = Grid->ToPoint(Cell).X;
+		const int32 CY = Grid->ToPoint(Cell).Y;
 		for (int32 Dir = 0; Dir < 8; ++Dir)
 		{
 			const int32 NX = CX + NavDirX[Dir];
@@ -262,12 +270,11 @@ bool FDungeonNavigation::FindPath(int32 StartCell, int32 GoalCell, int32 Profile
 			}
 
 			const bool bDiagonal = Dir >= 4;
-			if (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir]))
+			const int32 Neighbor = Grid->NextNode(Cell, FIntPoint(NX, NY));
+			if (Neighbor == INDEX_NONE || (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir])))
 			{
 				continue;
 			}
-
-			const int32 Neighbor = NX + NY * Width;
 			if (ScratchClosedStamp[Neighbor] == SearchStamp)
 			{
 				continue;
@@ -410,7 +417,7 @@ int32 FDungeonNavigation::ProcessRequests(double BudgetSeconds, TFunctionRef<voi
 
 const FDungeonFlowField* FDungeonNavigation::GetFlowField(int32 TargetCell, int32 ProfileID, double SimTime)
 {
-	if (!Grid || !Profiles.IsValidIndex(ProfileID) || TargetCell < 0 || TargetCell >= Grid->GetCellCountPerLayer())
+	if (!Grid || !Profiles.IsValidIndex(ProfileID) || TargetCell < 0 || TargetCell >= Grid->GetCellCount())
 	{
 		return nullptr;
 	}
@@ -424,7 +431,7 @@ const FDungeonFlowField* FDungeonNavigation::GetFlowField(int32 TargetCell, int3
 		}
 
 		Existing->LastUsedTime = SimTime;
-		if (Existing->Revision != Revision && SimTime - Existing->BuiltAtTime >= FlowFieldMinRebuildSeconds)
+		if (Existing->Revision != Revision && (Existing->Integration.Num() != Grid->GetCellCount() || SimTime - Existing->BuiltAtTime >= FlowFieldMinRebuildSeconds))
 		{
 			Existing->Revision = Revision;
 			Existing->BuiltAtTime = SimTime;
@@ -463,8 +470,7 @@ void FDungeonNavigation::BuildFlowField(FDungeonFlowField& Field)
 {
 	++StatFlowFieldBuilds;
 
-	const int32 CellCount = Grid->GetCellCountPerLayer();
-	const int32 Width = Grid->GetWidth();
+	const int32 CellCount = Grid->GetCellCount();
 	const FDungeonNavProfile& Profile = Profiles[Field.ProfileID];
 
 	Field.Integration.Init(TNumericLimits<float>::Max(), CellCount);
@@ -511,8 +517,8 @@ void FDungeonNavigation::BuildFlowField(FDungeonFlowField& Field)
 		}
 
 		const float CostToGo = Field.Integration[Cell];
-		const int32 CX = Cell % Width;
-		const int32 CY = Cell / Width;
+		const int32 CX = Grid->ToPoint(Cell).X;
+		const int32 CY = Grid->ToPoint(Cell).Y;
 		for (int32 Dir = 0; Dir < 8; ++Dir)
 		{
 			const int32 PX = CX + NavDirX[Dir];
@@ -523,12 +529,11 @@ void FDungeonNavigation::BuildFlowField(FDungeonFlowField& Field)
 			}
 
 			const bool bDiagonal = Dir >= 4;
-			if (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir]))
+			const int32 Predecessor = Grid->NextNode(Cell, FIntPoint(PX, PY));
+			if (Predecessor == INDEX_NONE || (bDiagonal && !CanStepDiagonal(CX, CY, NavDirX[Dir], NavDirY[Dir])))
 			{
 				continue;
 			}
-
-			const int32 Predecessor = PX + PY * Width;
 			if (Done[Predecessor])
 			{
 				continue;
@@ -571,12 +576,11 @@ bool FDungeonNavigation::FlowStep(const FDungeonFlowField& Field, int32 FromCell
 void FDungeonNavigation::CollectOpenCellsNear(int32 CenterCell, int32 Count, TArray<int32>& OutCells) const
 {
 	OutCells.Reset();
-	if (!Grid || CenterCell < 0 || CenterCell >= Grid->GetCellCountPerLayer() || Count <= 0)
+	if (!Grid || CenterCell < 0 || CenterCell >= Grid->GetCellCount() || Count <= 0)
 	{
 		return;
 	}
 
-	const int32 Width = Grid->GetWidth();
 	TSet<int32> Visited;
 	TArray<int32> Queue;
 	Queue.Add(CenterCell);
@@ -592,18 +596,18 @@ void FDungeonNavigation::CollectOpenCellsNear(int32 CenterCell, int32 Count, TAr
 		}
 		OutCells.Add(Cell);
 
-		const int32 CX = Cell % Width;
-		const int32 CY = Cell / Width;
+		const int32 CX = Grid->ToPoint(Cell).X;
+		const int32 CY = Grid->ToPoint(Cell).Y;
 		for (int32 Dir = 0; Dir < 4; ++Dir)
 		{
 			const int32 NX = CX + NavDirX[Dir];
 			const int32 NY = CY + NavDirY[Dir];
-			if (!Grid->IsInBounds(NX, NY))
+			const int32 Neighbor = Grid->NextNode(Cell, FIntPoint(NX, NY));
+			if (Neighbor == INDEX_NONE)
 			{
 				continue;
 			}
 
-			const int32 Neighbor = NX + NY * Width;
 			if (!Visited.Contains(Neighbor))
 			{
 				Visited.Add(Neighbor);

@@ -138,8 +138,6 @@ void FDungeonSimulation::Step()
 	UpdateGates();
 	ApplyWorldChanges();
 
-	// 03 Attributes are event-driven (level-up recalculates them), nothing to do per step.
-
 	// 04, 05 Needs and AI decisions, task and order assignment
 	double Mark = FPlatformTime::Seconds();
 	UpdateAI();
@@ -219,19 +217,11 @@ void FDungeonSimulation::RefreshStats()
 			++TaskCount;
 		}
 	}
-	int32 ProjectileCount = 0;
-	for (const FDungeonProjectile& Projectile : Projectiles)
-	{
-		if (Projectile.bActive)
-		{
-			++ProjectileCount;
-		}
-	}
 
 	Stats.ActiveCharacters = Characters.CountAlive();
 	Stats.ActiveStructures = Structures.GetActiveCount();
 	Stats.ActiveTasks = TaskCount;
-	Stats.ActiveProjectiles = ProjectileCount;
+	Stats.ActiveProjectiles = Projectiles.Num();
 	Stats.PendingPathRequests = Navigation.GetPendingRequestCount();
 	Stats.ActivePaths = Navigation.GetActivePathCount();
 	Stats.FlowFieldBuilds = Navigation.StatFlowFieldBuilds;
@@ -306,7 +296,7 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		});
 		const int32 PerCell = bCompact ? 4 : 1;
 		TArray<int32> FormationCells;
-		Navigation.CollectOpenCellsNear(Grid.ToIndex(Goal), (Slots.Num() + PerCell - 1) / PerCell, FormationCells);
+		Navigation.CollectOpenCellsNear(Grid.TopDeck(Goal), (Slots.Num() + PerCell - 1) / PerCell, FormationCells);
 		if (FormationCells.Num() == 0)
 		{
 			RejectCommand(TEXT("No reachable ground there"));
@@ -357,7 +347,7 @@ void FDungeonSimulation::ExecuteCommand(const FDungeonCommand& Command)
 		}
 		for (const int32 Slot : Slots)
 		{
-			IssueOrder(Slot, EUnitOrderType::Patrol, Grid.ToIndex(Goal), Units.Movement[Slot].CurrentCell, FUnitHandle(), Command.bQueue);
+			IssueOrder(Slot, EUnitOrderType::Patrol, Grid.TopDeck(Goal), Units.Movement[Slot].CurrentCell, FUnitHandle(), Command.bQueue);
 		}
 		return;
 	}
@@ -682,7 +672,7 @@ FUnitHandle FDungeonSimulation::SpawnUnit(int32 DefIndex, const FVector2f& Posit
 	Move.MovementSpeed = Def->MoveSpeed;
 	Move.Radius = Def->Radius;
 	const FIntPoint Cell = Grid.PosToCell(Position);
-	Move.CurrentCell = Grid.IsInBounds(Cell) ? Grid.ToIndex(Cell) : INDEX_NONE;
+	Move.CurrentCell = Grid.TopDeck(Cell);
 
 	FUnitCombatData& Combat = Units.Combat[Slot];
 	Combat.MaxHealth = Def->MaxHealth;
@@ -747,7 +737,8 @@ void FDungeonSimulation::ApplyLevelStats(int32 Slot)
 	const float OldMax = Combat.MaxHealth;
 	Combat.MaxHealth = Def->MaxHealth * Multiplier;
 	Combat.AttackDamage = Def->Damage * Multiplier;
-	Combat.CurrentHealth = FMath::Min(Combat.MaxHealth, Combat.CurrentHealth + (Combat.MaxHealth - OldMax) + Combat.MaxHealth * 0.2f);
+	Combat.CurrentHealth += Combat.MaxHealth - OldMax;
+	Combat.CurrentHealth = FMath::Min(Combat.MaxHealth, Combat.CurrentHealth + Combat.MaxHealth * 0.2f);
 }
 
 void FDungeonSimulation::ReleaseUnitResources(int32 Slot)
@@ -877,7 +868,7 @@ bool FDungeonSimulation::CanPlaceStructure(EDungeonStructureType Type, const FIn
 	}
 
 	const int32 CellIndex = Grid.ToIndex(Cell);
-	if (CellIndex == Layout.EntranceCell || CellIndex == Layout.LairCell || CellIndex == Layout.RelicCell)
+	if (IsEntranceCell(CellIndex) || CellIndex == Layout.LairCell || CellIndex == Layout.RelicCell)
 	{
 		OutReason = TEXT("That cell is reserved");
 		return false;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InstanceDataTypes.h"
 #include "GameFramework/Actor.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "DungeonRTS/DungeonTypes.h"
@@ -50,6 +51,8 @@ public:
 
 	/** Spawns the visual root, lights and materials. Call after the simulation has started. */
 	bool BuildVisuals();
+	bool IsKeepClosed() const { return bKeepClosed; }
+	void SetKeepClosed(bool bClosed, const FDungeonSimulation& Sim);
 	void ClearVisuals();
 
 	/** Interpolated world position of a unit, at the height of its feet. False for stale handles. */
@@ -157,8 +160,14 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> ChunkComponents;
 
+	/** One draw call per side: [0] the player's arrows, [1] the invaders'. */
 	UPROPERTY(Transient)
-	TObjectPtr<UInstancedStaticMeshComponent> ProjectileComponent;
+	TObjectPtr<UInstancedStaticMeshComponent> ArrowComponents[2];
+
+	/** Instance transforms, reused every frame. Instances are never removed, only hidden at zero scale. */
+	TArray<FTransform> ArrowTransforms[2];
+	/** Instances that were visible last frame. */
+	int32 VisibleArrows[2] = {0, 0};
 
 	TArray<FUnitVisualGroup> UnitGroups;
 	TArray<FSlotVisual> SlotVisuals;
@@ -170,6 +179,20 @@ private:
 	TArray<TObjectPtr<UObject>> SkeletalAssets;
 	TSet<int32> PendingChunks;
 	int32 RenderedRooms = 0;
+	struct FRoomPart
+	{
+		int32 Material;
+		FPrimitiveInstanceId Id;
+	};
+	TArray<TArray<FRoomPart>> RoomParts;
+	TArray<FRoomPart> SceneryParts;
+	TArray<FRoomPart> GateParts;
+	FIntPoint SceneryMin = FIntPoint::ZeroValue;
+	FIntPoint SceneryMax = FIntPoint::ZeroValue;
+	float SceneryGround = 0.f;
+	void RemoveParts(TArray<FRoomPart>& Parts);
+	bool bKeepClosed = false;
+	void DrawKeep(const FDungeonSimulation& Sim, const FVector& Center, float Step, float Ground);
 	void UpdateRooms(const FDungeonSimulation& Sim);
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> RoomMeshes;

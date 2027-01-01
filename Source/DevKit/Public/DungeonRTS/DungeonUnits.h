@@ -120,8 +120,11 @@ struct FUnitBrainData
 
 	int32 TaskID = INDEX_NONE;
 	int32 PartyID = INDEX_NONE;
+	/** Invaders: which open entrance they came through. */
+	int32 EntryBranch = 0;
 	int32 CharacterIndex = INDEX_NONE;
 	int32 CarriedGold = 0;
+	bool bUsedSecondWind = false;
 
 	EUnitNavState NavState = EUnitNavState::None;
 
@@ -142,7 +145,8 @@ struct FUnitBrainData
 
 	/** Melee approach bookkeeping: gives up for a moment when the gap to the target stops shrinking. */
 	FUnitHandle ApproachTarget;
-	float ApproachBestGap = TNumericLimits<float>::Max();
+	/** Where the unit was when the current progress window started. */
+	FVector2f ApproachAnchor = FVector2f::ZeroVector;
 	float ApproachStallTime = 0.f;
 	float ApproachWaitTime = 0.f;
 

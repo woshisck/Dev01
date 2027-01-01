@@ -26,6 +26,7 @@ public:
 	void ApplyZoom(float Steps);
 
 	void SetFocus(const FVector& Location);
+	void FrameKeep(const FVector& Focus, float Span, bool bExterior);
 
 	/** World-space XY limits for the focus point. */
 	void SetBounds(const FBox2D& InBounds);

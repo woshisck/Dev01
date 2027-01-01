@@ -375,6 +375,7 @@
     }
     void Labels()
     {
+        if(S.Formal())return;
         if(S.Trading() && !S.Building)GuestLabels();else if(S.Inn())TavernLabels();else CastleLabels();
         // Several people can hit one target on the same tick. Lay out their
         // numbers in screen space so they remain readable in a paused frame.

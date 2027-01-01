@@ -184,8 +184,7 @@
         case 31:
             if(!Require(S.Finished() && !S.Live && S.Heroes[C].Present,TEXT("chapter five arrival")))return;
             if(S.Age<1.7)return;
-            if(!Shot(TEXT("31-rest")))To(Click(E::ComingSoon));break;
-        case 32:if(!Shot(TEXT("32-soon")))To(Click(E::DismissPage));break;
+            if(!Shot(TEXT("31-rest")))Phase=33;break;
         case 33:To(Click(E::Trade));break;
         case 34:if(!Shot(TEXT("33-dealer")))To(Click(E::Sell,int(It::Sword)));break;
         case 35:if(S.Have(It::Gelatin))++Phase;else To(Click(E::Buy,int(It::Gelatin)));break;
@@ -305,7 +304,7 @@
             To(Click(E::Portal));break;
         case 83:
             if(!Require(S.Beat==EBeat::Free && S.HasLetter() && S.Knows(It::StickyPotion) && S.Data==Formal,TEXT("roundtrip")))return;
-            if(!Shot(TEXT("52-roundtrip")))To(Click(E::Restart));break;
+            if(!Shot(TEXT("52-roundtrip")) && DayHit(Charter::ECall::Begin))Phase=90;break;
         case 84:To(Click(E::Confirm));break;
         default:break;
         }
@@ -319,10 +318,12 @@
         }
         return false;
     }
+    #include "GuildTrial/Campaign/PlayQA.inl"
     void Journey()
     {
         using T=EBeat;using E=EAct;using It=EItem;
         if(!Require(S.Chapter(),TEXT("wrong entry")))return;
+        if(Phase>=90){PlayCampaign();return;}
         if(Case==TEXT("JourneyNatural") && S.Beat==T::Repair && !Photos.Contains(TEXT("guide-8")))
         {Tap(EKeys::F1);return;}
         if(S.Beat==T::Pack && !Photos.Contains(TEXT("05b-preview")))
@@ -334,8 +335,8 @@
         if(S.Beat==T::Sit && S.Age>1.7)Shot(TEXT("17-arrive"));
         if(S.Beat==T::Book && Phase==85)
         {
-            End(S.Data==FState{} && S.Page==0 && !bAwaitPlayer && !S.Testing && Inspected && SawBlind && SawFire && HadShield && Tests==2,
-                TEXT("prologue, both raids, kitchen journal, crystal, five independent teams twice, rollback, restart"));return;
+            End(S.Data==FState{} && S.Page==0 && !bAwaitPlayer && !S.Testing && !S.Formal() && Inspected && SawBlind && SawFire && HadShield && Tests==2,
+                TEXT("prologue, both raids, kitchen journal, crystal, five independent teams twice, rollback, five formal days, two raids, restart"));return;
         }
         if(S.Beat==T::Crossing){RunStory();return;}
         if(Phase>=31)

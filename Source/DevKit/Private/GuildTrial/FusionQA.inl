@@ -1,8 +1,11 @@
     #include "GuildTrial/AnnexQA.inl"
     #include "GuildTrial/WorkshopQA.inl"
     int WeekFame=0,WeekBread=0,CameraPass=0;
+    #include "GuildTrial/Campaign/ScenariosQA.inl"
     void FusionTest()
     {
+        if(Case==TEXT("JourneyScenarios")){CampaignScenarios();return;}
+        if(Case==TEXT("JourneyCampaign")){PlayCampaign();return;}
         using E=EAct;using K=EDeal;using D=EPlace;
         if(!S.Live && S.Beat==EBeat::Book && Case==TEXT("Defence"))
         {

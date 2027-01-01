@@ -53,6 +53,7 @@ public:
 
 	FIntPoint ToPoint(int32 Index) const
 	{
+		if (Index >= Width * Height * Layers) return ExtraPoints[Index - Width * Height * Layers];
 		const int32 InLayer = Index % GetCellCountPerLayer();
 		return FIntPoint(InLayer % Width, InLayer / Width);
 	}
@@ -73,7 +74,33 @@ public:
 	bool BlocksMovement(int32 Index) const;
 	bool BlocksVision(int32 Index) const;
 
-	bool HasLineOfSight(const FVector2f& From, const FVector2f& To) const;
+	bool HasLineOfSight(const FVector2f& From, const FVector2f& To, int32 StartNode = INDEX_NONE, int32 EndNode = INDEX_NONE) const;
+
+	// Thin walls on cell edges. Dir is one of the four cardinal unit offsets.
+
+	bool HasWall(const FIntPoint& Cell, const FIntPoint& Dir) const;
+
+	/** Sets or clears the wall on the edge shared by Cell and Cell + Dir. */
+	void SetWall(const FIntPoint& Cell, const FIntPoint& Dir, bool bWall);
+
+	/** Floor height in cm relative to the base floor. Zero outside the grid. */
+	float GetFloorHeight(const FIntPoint& Cell) const { return IsInBounds(Cell) ? Heights[ToIndex(Cell)] : 0.f; }
+	void SetFloorHeight(const FIntPoint& Cell, float InHeight);
+	/** Every height in use, highest first. */
+	const TArray<float>& GetHeightLevels() const { return HeightLevels; }
+
+	/** False when a wall separates two adjacent cells. Does not check the cells themselves. */
+	bool CanStep(const FIntPoint& From, const FIntPoint& To) const;
+	// An overlapping deck has its own navigation node, linked only within its room and at doors.
+	int32 AddDeck(FIntPoint Point, float Z);
+	int32 DeckAt(FIntPoint Point, float Z) const;
+	int32 TopDeck(FIntPoint Point) const;
+	bool HasDecks() const { return !ExtraPoints.IsEmpty(); }
+	bool IsRoomNode(int32 Node) const { return DeckLinks.Contains(Node); }
+	float NodeHeight(int32 Index) const { return Heights.IsValidIndex(Index) ? Heights[Index] : 0.f; }
+	void LinkDecks(int32 A, int32 B);
+	int32 NextNode(int32 From, FIntPoint To) const;
+	bool HasClearance(FIntPoint Cell, float Z, float Clearance) const;
 
 	// Controlled modifications. Each returns false when validation rejects the change.
 
@@ -131,6 +158,13 @@ private:
 	uint32 NavigationRevision = 0;
 
 	TArray<FDungeonGridCell> Cells;
+	/** One bit per cardinal side of each cell. */
+	TArray<uint8> Walls;
+	TArray<float> Heights;
+	TArray<FIntPoint> ExtraPoints;
+	TMultiMap<int32, int32> ExtraNodes;
+	TMap<int32, TArray<int32>> DeckLinks;
+	TArray<float> HeightLevels;
 	TArray<FDungeonChunk> Chunks;
 	TArray<int32> PendingChangedCells;
 };

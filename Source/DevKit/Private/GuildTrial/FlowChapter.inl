@@ -14,7 +14,7 @@
     double AnswerLeft[3]={},Farewell=0.;
     FString Answer[3];
     bool StationOpen()const{return Chapter() && ((Beat>=EBeat::Ale && Beat<=EBeat::ServeC) || Beat==EBeat::Free);}
-    bool Finished()const{return Chapter() && Endless && (Beat==EBeat::Free || Beat==EBeat::Castle);}
+    bool Finished()const{return Chapter() && !Formal() && Endless && (Beat==EBeat::Free || Beat==EBeat::Castle);}
     bool Knows(EItem I)const{return (Data.Recipes&Kitchen::Bit(I))!=0;}
     bool Accepted(int I,EItem Item)const{return (Sold[I]&Kitchen::Bit(Item))!=0;}
     bool Happy(int I)const{return Accepted(I,I==A?EItem::WeakAle:EItem::Stretch);}
@@ -24,7 +24,7 @@
     static V2 LetterSpot(){return {-345.,-366.};}
     static V2 OrbSpot(){return Cell(Dais)+Vault::Ledger({264.,50.});}
     static V2 VisitorSpot(){return Cell(Dais)+Vault::Ledger({-151.,-70.});}
-    bool PotReady()const{return Chapter() && Beat==EBeat::Free && Backstage && !Building && !Modal();}
+    bool PotReady()const{return Chapter() && !Formal() && Beat==EBeat::Free && Backstage && !Building && !Modal();}
 
     // The first service can be completed entirely from the opening stock.
     // Later visits and practice rollbacks keep the actual quantities.
@@ -42,6 +42,7 @@
     void MakeNow(int I)
     {
         if(!Chapter() || !Available(I) || Modal())return;
+        if(Formal()){MakeStaple(I);return;}
         if(I<2)
         {
             if(!Have(EItem::Wheat)){Note(TEXT("小麦用完了。收摊时可向商人补货。"));return;}
@@ -89,6 +90,7 @@
     }
     void OpenNotes()
     {
+        if(Formal()){if(Inn() && !Modal()){Year.Tab=0;ShowDay(DayPage::Recipes);}return;}
         if(!Chapter() || Modal() || !Data.Recipes || Building || OnStairs())return;
         Sheet=EPage::Notes;Marked=false;Focus=Profile=-1;
     }
@@ -187,11 +189,13 @@
     }
     void ReadLetter()
     {
+        if(Formal()){ShowDay(DayPage::Letter);return;}
         if(!Chapter() || !Inn() || Beat!=EBeat::Free || Modal() || (!Backstage && !HasLetter()) || OnStairs() || Building)return;
         Way.Reset();Sheet=EPage::Letter;Focus=Profile=-1;
     }
     void OpenPot()
     {
+        if(Formal()){OpenWork(int(Charter::EBench::Distil));return;}
         if(!PotReady())return;
         Way.Reset();Sheet=EPage::Cauldron;Bag=EBag::Inn;LastBrew=EItem::None;
         RibbonStart=0;Focus=Profile=-1;
@@ -240,6 +244,7 @@
     }
     void CloseSheet()
     {
+        if(Formal()){EndPage();return;}
         const auto Prior=Sheet;Sheet=EPage::None;NoticeTime=0.;
         if(Prior==EPage::Cauldron)Refund();
         if(Prior==EPage::Discovery && Discovery!=EItem::WeakPotion)Sheet=EPage::Cauldron;
@@ -249,8 +254,8 @@
             Discover(EItem::WeakPotion,true);
         }
     }
-    bool CrystalHere()const{return Chapter() && Data.HasCrystal && !Inn() && Beat!=EBeat::Crossing && Beat!=EBeat::Audience;}
-    bool PatronHere()const{return Chapter() && ((Beat==EBeat::Audience && AudienceStep<4) || Data.Summoned || Farewell>0.);}
+    bool CrystalHere()const{return Chapter() && !Formal() && Data.HasCrystal && !Inn() && Beat!=EBeat::Crossing && Beat!=EBeat::Audience;}
+    bool PatronHere()const{return Formal()?Year.Page==DayPage::Shop && Year.Store==Charter::EShop::Crown:Chapter() && ((Beat==EBeat::Audience && AudienceStep<4) || Data.Summoned || Farewell>0.);}
     void NextAudience()
     {
         if(Beat!=EBeat::Audience)return;

@@ -170,9 +170,13 @@
         J.Invaders[C].Room=OldTrap;J.HitScout(Slow,20);
         return Require(J.Invaders[C].H.Flee && J.Invaders[C].H.Sanity==0,TEXT("witness did not flee"));
     }
+    #include "GuildTrial/Campaign/RulesQA.inl"
+    #include "GuildTrial/Campaign/EventsQA.inl"
+    #include "GuildTrial/Campaign/BattleQA.inl"
     void JourneyRules()
     {
         if(!Require(S.Chapter(),TEXT("rules must run in the merged flow")))return;
-        if(CheckJourneyMap() && CheckKitchenJobs() && CheckJourneyKitchen() && CheckJourneyBattle())
-            End(true,TEXT("6000 routes, orders, potion limits, discovery, slow, blind, witnesses, defeat and rollback"));
+        if(CheckJourneyMap() && CheckKitchenJobs() && CheckJourneyKitchen() && CheckJourneyBattle() &&
+           CheckCampaignDays() && CheckCampaignRecipes() && CheckCampaignEvents() && CheckKeep() && CheckRoundRules() && CheckMilestonePlay())
+            End(true,TEXT("6000 routes, orders, potion limits, discovery, slow, blind, witnesses, rollback, 4000 days, production, events, rooms, buffs, raids and defeat"));
     }

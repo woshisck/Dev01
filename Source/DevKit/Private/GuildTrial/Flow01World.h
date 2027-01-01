@@ -18,7 +18,13 @@ enum class EItem : int8
     None=-1, Slime, Fire, Ale, Bread, Baby, Stretch, Table, Counter, Sword, Mail, Staff, Coffer,
     SealedPotion, WeakPotion, WeakAle, Gelatin, Apple, Letter, FruitBread, FruitBeer, StickyPotion,
     WeakBread, WeakStretch, WeakFruitBread, WeakFruitBeer, StickyAle, StickyBread, StickyStretch,
-    StickyFruitBread, StickyFruitBeer, Wheat, Num
+    StickyFruitBread, StickyFruitBeer, Wheat,
+    // Keep all earlier ids stable. The teaching notebook uses only the first 31.
+    Axe, Gargoyle, Nest, Cage, Rocks, Log, Goblins, Knight, Bomb, Chain, Smoke, Acid, Holy,
+    Pick, Spirits, Wing, Stars, BurnAle, Wood, Rope, Hide, Iron, Edge, Leather, Crystal, Ingot,
+    // Pairs in the order of the smith's ledger, intact then damaged.
+    Bow, BadBow, Coat, BadCoat, Blade, BadBlade, Plate, BadPlate, Heavy, BadHeavy,
+    Shield, BadShield, Pike, BadPike, Wand, BadWand, Robe, BadRobe, Num
 };
 enum class EBag : int8 { Shut=-1, Castle, Inn, Chest };
 enum class EBeat : uint8
@@ -105,7 +111,8 @@ inline const FGood& Good(EItem Item)
         {TEXT("粘滞拉丝面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
         {TEXT("粘滞果馅面包"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
         {TEXT("粘滞果味啤酒"),T::Inn,TEXT("僵硬  ·  移动和攻击速度降低 25%。"),5},
-        {TEXT("小麦"),T::Inn,TEXT("每份小麦可酿一杯麦酒，或烤一份面包。\n在收摊时向商人补货。"),1}
+        {TEXT("小麦"),T::Inn,TEXT("每份小麦可酿一杯麦酒，或烤一份面包。\n在收摊时向商人补货。"),1},
+        #include "GuildTrial/Campaign/Goods.inl"
     };
     static_assert(UE_ARRAY_COUNT(Goods)==Stock);
     return Goods[int(Item)];

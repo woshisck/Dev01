@@ -127,6 +127,37 @@ struct FDungeonEventTally
 	}
 };
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonStoneRoomTest,
+	"DevKit.Dungeon.Castle.StoneRoomIncome",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonStoneRoomTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
+	const int32 Kind = Sim.RoomTypes().IndexOfByPredicate([](const FDungeonRoomSpec& Room)
+	{
+		return Room.Key == 'J';
+	});
+	if (!TestTrue(TEXT("First resource room"), Sim.BuildRoom(Kind, {15,11}, false))) return false;
+	const int32 Second = FMath::RoundToInt(1.f / Sim.StepSeconds);
+	const int32 Offset = Second / 2;
+	World.StepFor(Offset);
+	if (!TestTrue(TEXT("Second resource room"), Sim.BuildRoom(Kind, {15,8}, false))) return false;
+	TestFalse(TEXT("Overlap rejected"), Sim.BuildRoom(Kind, {15,8}, false));
+	const int32 Stone = Sim.GetStone();
+	World.StepFor(Second - Offset - 1);
+	TestEqual(TEXT("No early stone"), Sim.GetStone(), Stone);
+	World.StepFor(1);
+	TestEqual(TEXT("First payout"), Sim.GetStone(), Stone + 1);
+	World.StepFor(Offset);
+	TestEqual(TEXT("Independent second payout"), Sim.GetStone(), Stone + 2);
+	World.StepFor(3 * Second);
+	TestEqual(TEXT("Two stone per second"), Sim.GetStone(), Stone + 8);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonRoomTest,
 	"DevKit.Dungeon.Castle.RuntimeRooms",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -138,20 +169,27 @@ bool FDungeonRoomTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())) return false;
 	TestEqual(TEXT("One guard"), Sim.Units.GetActiveCount(), 1);
 	const int32 Stone = Sim.GetStone();
-	TestFalse(TEXT("Corner contact"), Sim.BuildRoom(1,{18,18},false));
+	TestFalse(TEXT("Side contact without the door"), Sim.BuildRoom(1,{19,17},false));
 	TestFalse(TEXT("Overlap"), Sim.BuildRoom(1,{14,14},false));
 	TestFalse(TEXT("Bounds"), Sim.BuildRoom(0,{-1,0},false));
 	TestEqual(TEXT("Rejected builds free"), Sim.GetStone(), Stone);
-	const FIntPoint Origins[] = {{14,10},{18,14},{10,14},{14,18},{18,10}};
+	const FIntPoint Origins[] = {{16,10},{15,7},{15,4},{15,1},{18,0}};
+	const int32 Turns[] = {0,0,0,1,0};
 	for (int32 I=0; I<5; ++I)
 	{
-		if (!TestTrue(TEXT("Attached room"), Sim.BuildRoom(I,Origins[I],I==2))) return false;
+		if (!TestTrue(TEXT("Attached room"), Sim.BuildRoom(I,Origins[I],I==2,Turns[I]))) return false;
 		const auto& Room = Sim.Layout.Rooms.Last();
 		TestTrue(TEXT("Spawn walkable"), World.Grid.IsWalkable(Room.Spawn));
-		TestFalse(TEXT("No duplicate placement"), Sim.BuildRoom(I,Origins[I],I==2));
+		TestTrue(TEXT("Exit is open"), World.Grid.CanStep(Room.Exit.Cell, Room.Exit.Cell + Room.Exit.Dir));
+		TestFalse(TEXT("No duplicate placement"), Sim.BuildRoom(I,Origins[I],I==2,Turns[I]));
 	}
 	TestTrue(TEXT("Kitchen rotated"), Sim.Layout.Rooms[3].Size == FIntPoint(4,3));
-	TestEqual(TEXT("Entrance extended"), Sim.Layout.EntranceCell, World.Grid.ToIndex(15,10));
+	TestFalse(TEXT("Walls separate touching rooms"), World.Grid.CanStep({17,3}, {17,4}));
+	TestEqual(TEXT("Entrance follows the last room"), Sim.Layout.EntranceCell, World.Grid.ToIndex(21,1));
+	TestEqual(TEXT("Still four ways in"), Sim.Layout.OpenDoors.Num(), 4);
+	FDungeonPath Path;
+	TestTrue(TEXT("Entrance reaches the throne through the doors"), Sim.Navigation.FindPath(
+		Sim.Layout.EntranceCell, Sim.Layout.LairCell, Sim.ProfileAdventurerNoBreach, false, Path));
 	TestEqual(TEXT("Rooms spawn no units"), Sim.Units.GetActiveCount(), 1);
 	TestEqual(TEXT("Stone spent once"), Sim.GetStone(), Stone-32);
 	Sim.TrySpend(Sim.GetStone(),0);
@@ -169,50 +207,192 @@ bool FDungeonRoomBonusTest::RunTest(const FString& Parameters)
 	FDungeonTestWorld World(32, 32);
 	FDungeonSimulation& Sim = *World.Sim;
 	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())
-		|| !TestTrue(TEXT("Kitchen built"), Sim.BuildRoom(2, {10, 14}, true))
-		|| !TestTrue(TEXT("Barracks built"), Sim.BuildRoom(4, {18, 14}, false)))
+		|| !TestTrue(TEXT("Kitchen built"), Sim.BuildRoom(2, {15, 11}, true)))
 	{
 		return false;
 	}
 
-	const auto Place = [&](const FUnitHandle& Unit, const FIntPoint& Cell)
-	{
-		Sim.Units.Movement[Unit.Index].Position = World.Grid.CellCenter(Cell);
-		Sim.Units.Movement[Unit.Index].CurrentCell = World.Grid.ToIndex(Cell);
-	};
-
-	// Far enough from the lair that its own healing does not apply.
 	const int32 WarriorDef = Sim.FindDefinitionIndex(TEXT("GoblinWarrior"));
-	const FUnitHandle Warrior = Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(10, 14)), true);
+	const FUnitHandle Warrior = Sim.SpawnUnit(WarriorDef, World.Grid.CellCenter(FIntPoint(17, 11)), true);
 	Sim.Units.Combat[Warrior.Index].CurrentHealth = 10.f;
 	World.StepFor(20);
 	TestTrue(TEXT("Kitchen restores 1 health per second"), FMath::IsNearlyEqual(Sim.Units.Combat[Warrior.Index].CurrentHealth, 11.f, 0.01f));
 
-	Place(Warrior, {20, 16});
-	// Move the guard post too, so the warrior fights here instead of walking back.
-	Sim.SetUnitHome(Warrior, World.Grid.CellCenter(FIntPoint(20, 16)));
-	const FUnitHandle Knight = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Knight")), World.Grid.CellCenter(FIntPoint(20, 16)), false);
-	Sim.Units.Movement[Knight.Index].Position.X += 80.f;
-	const float Expected = (Sim.Units.Combat[Warrior.Index].AttackDamage + 5.f) * 10.f / (10.f + Sim.Units.Combat[Knight.Index].Armor);
+	if (!TestTrue(TEXT("Barracks built"), Sim.BuildRoom(4, {15, 7}, false))) return false;
+	const int32 Units = Sim.Units.GetActiveCount();
+	const int32 Gold = Sim.GetGold();
+	World.StepFor(199);
+	TestEqual(TEXT("No early warrior"), Sim.Units.GetActiveCount(), Units);
+	World.StepFor(401);
+	TestEqual(TEXT("One warrior per ten seconds"), Sim.Units.GetActiveCount(), Units + 3);
+	TestEqual(TEXT("Training is free"), Sim.GetGold(), Gold);
+	return true;
+}
 
-	TArray<FDungeonEvent> Events;
-	Sim.DrainEvents(Events);
-	float Dealt = 0.f;
-	for (int32 Step = 0; Step < 80 && Dealt == 0.f; ++Step)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonAutoWallsTest,
+	"DevKit.Dungeon.Castle.AutoWalls",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonAutoWallsTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Castle"), Sim.StartCastle())) return false;
+	const auto& Rooms = Sim.Layout.Rooms;
+	const FIntPoint North(0,-1);
+	TestTrue(TEXT("Starting gate"), Sim.RoomEdge(Rooms[0],{16,14},North)==ECastleEdge::Gate);
+	if (!TestTrue(TEXT("Extend entrance"), Sim.BuildRoom(1,{15,11},false))) return false;
+	TestTrue(TEXT("New gate"), Sim.RoomEdge(Rooms[1],{16,11},North)==ECastleEdge::Gate);
+	TestTrue(TEXT("Old gate opens"), Sim.RoomEdge(Rooms[0],{16,14},North)==ECastleEdge::Door);
+	TestTrue(TEXT("Return doorway"), Sim.RoomEdge(Rooms[1],{16,13},{0,1})==ECastleEdge::Door);
+	TestTrue(TEXT("Shared partition"), Sim.RoomEdge(Rooms[0],{15,14},North)==ECastleEdge::Partition);
+	TestFalse(TEXT("Partition blocks movement"), World.Grid.CanStep({15,14},{15,13}));
+	TestTrue(TEXT("Exposed corner"), Sim.RoomEdge(Rooms[0],{14,14},North)==ECastleEdge::Exterior);
+	TestTrue(TEXT("Clear floor"), Sim.RoomEdge(Rooms[1],{16,12},North)==ECastleEdge::Open);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonUnderpassTest,
+	"DevKit.Dungeon.Castle.StairUnderpass",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonUnderpassTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	auto& Grid = World.Grid;
+	const int32 Up = Sim.RoomTypes().IndexOfByPredicate([](const auto& Spec) { return Spec.StairStep > 0; });
+	Sim.AddResources(100,0);
+	if (!TestTrue(TEXT("North staircase"), Sim.StartCastle() && Sim.BuildRoom(Up,{15,11},false))
+		|| !TestTrue(TEXT("Upper gallery"), Sim.BuildRoom(1,{15,8},false))
+		|| !TestTrue(TEXT("East branch bends north"), Sim.BuildRoom(1,{19,15},false,2))
+		|| !TestTrue(TEXT("Continue north"), Sim.BuildRoom(1,{19,12},false))
+		|| !TestTrue(TEXT("Turn west"), Sim.BuildRoom(1,{19,9},false,2))) return false;
+	const int32 Upper = Grid.ToIndex(16,11);
+	Sim.Navigation.GetFlowField(Sim.Layout.LairCell, Sim.ProfileMonster, 0.0);
+	if (!TestTrue(TEXT("Pass below high end of stair"), Sim.BuildRoom(1,{16,9},false))
+		|| !TestTrue(TEXT("Continue beneath gallery"), Sim.BuildRoom(1,{13,9},false))) return false;
+	const int32 Lower = Grid.DeckAt({16,11},0.f);
+	if (!TestTrue(TEXT("Distinct floors"), Lower != INDEX_NONE && Upper != Lower)) return false;
+	TestFalse(TEXT("Low stair blocks a room"), Grid.HasClearance({16,13},0,Sim.DeckClearance));
+	TestFalse(TEXT("No sight through overlapping floors"), Grid.HasLineOfSight(Grid.CellCenter({16,11}), Grid.CellCenter({16,11}), Lower, Upper));
+	TestEqual(TEXT("Straight stair tread is level"), Grid.NodeHeight(Grid.ToIndex(15,13)), Grid.NodeHeight(Grid.ToIndex(16,13)));
+	TestEqual(TEXT("Upper deck remains selectable"), Grid.TopDeck({16,11}), Upper);
+	FDungeonPath Path;
+	if (!TestTrue(TEXT("A* routes between floors via throne"), Sim.Navigation.FindPath(Lower, Upper, Sim.ProfileMonster, false, Path))) return false;
+	TestTrue(TEXT("No vertical shortcut"), Path.Steps.Num() > 10);
+	const auto* Field = Sim.Navigation.GetFlowField(Sim.Layout.LairCell, Sim.ProfileMonster, 0.0);
+	if (!TestTrue(TEXT("Flow field resized"), Field && Field->NextCell.IsValidIndex(Lower))) return false;
+	TestTrue(TEXT("Both floors reach throne"), Field->NextCell[Lower] != INDEX_NONE && Field->NextCell[Upper] != INDEX_NONE);
+	const auto Guard = Sim.Units.MakeHandle(0);
+	FDungeonCommand Move;
+	Move.Type = EDungeonCommandType::Move;
+	Move.Cell = {13,10};
+	Move.Units.Add(Guard);
+	Sim.SubmitCommand(MoveTemp(Move));
+	bool bPassedBelow = false;
+	for (int32 Tick = 0; Tick < 600; ++Tick)
 	{
 		World.StepFor(1);
-		Events.Reset();
-		Sim.DrainEvents(Events);
-		for (const FDungeonEvent& Event : Events)
-		{
-			if (Event.Type == EDungeonEventType::UnitDamaged && Event.Other == Warrior)
-			{
-				Dealt = Event.Value;
-			}
-		}
+		const int32 Cell = Sim.Units.Movement[Guard.Index].CurrentCell;
+		if (Cell == Grid.ToIndex(13,10)) break;
+		if (Cell >= Grid.GetCellCountPerLayer() && Grid.NodeHeight(Cell) == 0.f) bPassedBelow = true;
 	}
-	TestTrue(TEXT("Barracks adds 5 attack damage"), FMath::IsNearlyEqual(Dealt, Expected, 0.01f));
-	TestNull(TEXT("Adventurers get no room bonus"), Sim.FindUnitRoom(Knight.Index));
+	TestTrue(TEXT("Guard traverses the covered passage"), bPassedBelow);
+	TestEqual(TEXT("Guard reaches the far side"), Sim.Units.Movement[Guard.Index].CurrentCell, Grid.ToIndex(13,10));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonStairsTest,
+	"DevKit.Dungeon.Castle.StairsRaiseTheNextRoom",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonStairsTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32, 32);
+	FDungeonSimulation& Sim = *World.Sim;
+	const int32 Stairs = Sim.RoomTypes().IndexOfByPredicate([](const FDungeonRoomSpec& Room) { return Room.StairStep > 0; });
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())
+		|| !TestTrue(TEXT("Stairs built"), Sim.BuildRoom(Stairs, {15, 11}, false))
+		|| !TestTrue(TEXT("Room above built"), Sim.BuildRoom(1, {15, 8}, false)))
+	{
+		return false;
+	}
+	const FDungeonRoom& Flight = Sim.Layout.Rooms[1];
+	TestEqual(TEXT("First step"), Sim.RoomFloorHeight(Flight, {16, 13}), Sim.StairRise / 3.f);
+	TestEqual(TEXT("Top step"), Sim.RoomFloorHeight(Flight, {16, 11}), Sim.StairRise);
+	TestEqual(TEXT("Next room is one floor up"), Sim.Layout.Rooms[2].Level, 1);
+
+	// An archer one floor up reaches further down; the reverse shot gets nothing.
+	const int32 ArcherDef = Sim.FindDefinitionIndex(TEXT("GoblinArcher"));
+	const FUnitHandle High = Sim.SpawnUnit(ArcherDef, World.Grid.CellCenter(FIntPoint(16, 9)), true);
+	const FUnitHandle Low = Sim.SpawnUnit(ArcherDef, World.Grid.CellCenter(FIntPoint(15, 15)), true);
+	const float Range = Sim.Units.Combat[High.Index].AttackRange;
+	TestEqual(TEXT("High ground adds range"), Sim.AttackRangeAgainst(High.Index, Low.Index), Range + FDungeonSimulation::HighGroundRange);
+	TestEqual(TEXT("No penalty or bonus from below"), Sim.AttackRangeAgainst(Low.Index, High.Index), Range);
+
+	const int32 Down = Sim.RoomTypes().IndexOfByPredicate([](const FDungeonRoomSpec& Room) { return Room.StairStep < 0; });
+	if (!TestTrue(TEXT("Down stairs built"), Sim.BuildRoom(Down, {15, 5}, false))
+		|| !TestTrue(TEXT("Room below built"), Sim.BuildRoom(1, {15, 2}, false)))
+	{
+		return false;
+	}
+	TestEqual(TEXT("Back to the throne level"), Sim.Layout.Rooms.Last().Level, 0);
+	TestEqual(TEXT("Descending steps"), Sim.RoomFloorHeight(Sim.Layout.Rooms[3], {16, 5}), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonArrowWallTest,
+	"DevKit.Dungeon.Combat.ArrowsStopAtThinWalls",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonArrowWallTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32, 32);
+	FDungeonSimulation& Sim = *World.Sim;
+	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())) return false;
+	Sim.Grid.SetWall({15, 15}, {1, 0}, true);
+
+	FDungeonProjectile Arrow;
+	Arrow.Position = World.Grid.CellCenter(FIntPoint(15, 15));
+	Arrow.Velocity = FVector2f(1400.f, 0.f);
+	Arrow.RemainingLife = 3.f;
+	Sim.Projectiles.Add(Arrow);
+
+	World.StepFor(1);
+	TestEqual(TEXT("Still flying before the wall"), Sim.Projectiles.Num(), 1);
+	World.StepFor(2);
+	TestEqual(TEXT("Removed at the wall"), Sim.Projectiles.Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonKeepGateTest,
+	"DevKit.Dungeon.Castle.SingleGate",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonKeepGateTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(32,32);
+	auto& Sim = *World.Sim;
+	if (!Sim.StartCastle() || !Sim.BuildRoom(1,{15,11},false,1) || !Sim.BuildRoom(1,{19,15},false))
+	{
+		AddError(TEXT("Could not build gate branch and side room"));
+		return false;
+	}
+	Sim.Settings.WaveBaseSize = 4;
+	Sim.Settings.WaveSpawnInterval = 0.f;
+	FDungeonCommand Start;
+	Start.Type = EDungeonCommandType::DebugStartWave;
+	Sim.SubmitCommand(MoveTemp(Start));
+	World.StepFor(6);
+	int32 Count = 0;
+	for (int32 Slot=0; Slot<Sim.Units.GetCapacity(); ++Slot)
+	{
+		if (!Sim.Units.IsSlotActive(Slot) || Sim.Units.Brain[Slot].Faction != EDungeonFaction::Adventurer) continue;
+		++Count;
+		TestEqual(TEXT("Invader uses main gate"), Sim.GetEntranceCell(Sim.Units.Brain[Slot].EntryBranch), Sim.Layout.EntranceCell);
+	}
+	TestEqual(TEXT("All four invaders spawned"), Count, 4);
 	return true;
 }
 
@@ -229,6 +409,7 @@ bool FDungeonLooterRaidTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	Sim.bLooterRaid = true;
+	Sim.Settings.WaveBaseSize = 1;
 	// Remove the guard so nothing stands between the hero and the gold.
 	for (int32 Slot = 0; Slot < Sim.Units.GetCapacity(); ++Slot)
 	{
@@ -263,7 +444,7 @@ bool FDungeonResourceRoomTest::RunTest(const FString& Parameters)
 	FDungeonTestWorld World(32, 32);
 	FDungeonSimulation& Sim = *World.Sim;
 	if (!TestTrue(TEXT("Throne initialized"), Sim.StartCastle())
-		|| !TestTrue(TEXT("Mine built"), Sim.BuildRoom(5, {18, 14}, false)))
+		|| !TestTrue(TEXT("Mine built"), Sim.BuildRoom(5, {15, 11}, false)))
 	{
 		return false;
 	}
@@ -973,6 +1154,33 @@ bool FDungeonMoveResponseTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDungeonLooterTest,
+	"DevKit.Dungeon.Combat.LooterSecondWind",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FDungeonLooterTest::RunTest(const FString& Parameters)
+{
+	FDungeonTestWorld World(24, 24);
+	FDungeonSimulation& Sim = *World.Sim;
+	Sim.Layout.RelicCell = World.Grid.ToIndex(FIntPoint(22, 12));
+	const FUnitHandle Hero = Sim.SpawnUnit(Sim.FindDefinitionIndex(TEXT("Looter")), World.Grid.CellCenter(FIntPoint(3, 12)), false);
+	if (!TestTrue(TEXT("Looter spawned"), Sim.Units.IsValid(Hero)))
+	{
+		return false;
+	}
+	FUnitCombatData& Combat = Sim.Units.Combat[Hero.Index];
+	Combat.CurrentHealth = 65.f;
+	World.StepFor(8);
+	TestEqual(TEXT("Saves the spell"), Combat.CurrentHealth, 65.f);
+	Combat.CurrentHealth = 40.f;
+	World.StepFor(8);
+	TestEqual(TEXT("Heals while invading"), Combat.CurrentHealth, 70.f);
+	Combat.CurrentHealth = 35.f;
+	World.StepFor(8);
+	TestEqual(TEXT("Only one cast"), Combat.CurrentHealth, 35.f);
 	return true;
 }
 

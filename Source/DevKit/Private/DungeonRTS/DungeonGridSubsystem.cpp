@@ -19,6 +19,7 @@ void UDungeonGridSubsystem::InitializeGrid(const FDungeonSimSettings& Settings, 
 {
 	FloorZ = static_cast<float>(WorldOrigin.Z);
 	FloorSections.Reset();
+	BuildPlaneZ = FloorZ;
 	Grid.Initialize(Settings.GridWidth, Settings.GridHeight, Settings.GridLayers, Settings.CellSize, FVector2D(WorldOrigin.X, WorldOrigin.Y), Settings.ChunkSize);
 }
 
@@ -30,6 +31,15 @@ void UDungeonGridSubsystem::SetFloorSections(const TArray<FBox>& Sections)
 
 float UDungeonGridSubsystem::FloorAt(const FVector2f& Position) const
 {
+	// Built rooms carry their own height, above or below the base floor.
+	if (Grid.IsInitialized())
+	{
+		const float Height = Grid.NodeHeight(Grid.TopDeck(Grid.PosToCell(Position)));
+		if (Height != 0.f)
+		{
+			return FloorZ + Height;
+		}
+	}
 	for (const FBox& Section : FloorSections)
 	{
 		if (Position.X >= Section.Min.X && Position.X < Section.Max.X &&
@@ -60,6 +70,25 @@ bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& 
 		return false;
 	}
 
+	if (FloorSections.IsEmpty() && Grid.IsInitialized())
+	{
+		const TArray<float>& Levels = Grid.GetHeightLevels();
+		for (int32 Index = 0; Index < Levels.Num(); ++Index)
+		{
+			const float Level = Levels[RayDirection.Z < 0 ? Index : Levels.Num() - 1 - Index];
+			const double Distance = (FloorZ + Level - RayOrigin.Z) / RayDirection.Z;
+			const FVector Point = RayOrigin + RayDirection * Distance;
+			const FIntPoint Cell = Grid.PosToCell(FVector2f(static_cast<float>(Point.X), static_cast<float>(Point.Y)));
+			const int32 Node = Grid.DeckAt(Cell, Level);
+			if (Distance >= 0 && Node != INDEX_NONE && Grid.IsWalkable(Node)
+				&& (!Grid.HasDecks() || Grid.TopDeck(Cell) == Node))
+			{
+				OutHit = Point;
+				return true;
+			}
+		}
+	}
+
 	// Top faces are sorted highest first, so downward camera rays hit the frontmost tread.
 	for (int32 Index = 0; Index < FloorSections.Num(); ++Index)
 	{
@@ -72,7 +101,7 @@ bool UDungeonGridSubsystem::RayToFloor(const FVector& RayOrigin, const FVector& 
 			return true;
 		}
 	}
-	const double T = (FloorZ - RayOrigin.Z) / RayDirection.Z;
+	const double T = (BuildPlaneZ - RayOrigin.Z) / RayDirection.Z;
 	if (T < 0.0)
 	{
 		return false;

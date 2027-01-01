@@ -19,14 +19,21 @@ void FDungeonSimulation::UpdateAI()
 	if (Stats.StepCount % StepsPerSecond == 0)
 	{
 		UpdateParties();
-
-		for (const FDungeonRoom& Room : Layout.Rooms)
+	}
+	const auto Types = RoomTypes();
+	for (FDungeonRoom& Room : Layout.Rooms)
+	{
+		if (!Types.IsValidIndex(Room.Kind)) continue;
+		const auto& Spec = Types[Room.Kind];
+		if (Spec.TrainsUnit && ++Room.TrainTicks >= FMath::RoundToInt(Spec.TrainSeconds * StepsPerSecond))
 		{
-			if (RoomTypes().IsValidIndex(Room.Kind) && RoomTypes()[Room.Kind].IncomePerSecond > 0)
-			{
-				const int32 Income = RoomTypes()[Room.Kind].IncomePerSecond;
-				AddResources(Income, Income);
-			}
+			Room.TrainTicks = 0;
+			TrainUnit(Room, Spec.TrainsUnit);
+		}
+		if ((Spec.StonePerSecond || Spec.GoldPerSecond) && ++Room.IncomeTicks >= StepsPerSecond)
+		{
+			Room.IncomeTicks = 0;
+			AddResources(Spec.StonePerSecond, Spec.GoldPerSecond);
 		}
 	}
 	if (Stats.StepCount % FMath::Max(1, StepsPerSecond / 2) == 0)
@@ -792,7 +799,8 @@ void FDungeonSimulation::TryLoot(int32 Slot)
 		{
 			continue;
 		}
-		if (FVector2f::Distance(Position, Grid.CellCenter(Structure.Cell)) > Reach)
+		if (FVector2f::Distance(Position, Grid.CellCenter(Structure.Cell)) > Reach
+			|| (Grid.HasDecks() && Grid.NextNode(Units.Movement[Slot].CurrentCell, Structure.Cell) != Grid.ToIndex(Structure.Cell)))
 		{
 			continue;
 		}
@@ -811,7 +819,8 @@ void FDungeonSimulation::TryLoot(int32 Slot)
 
 	// With no chest in reach the hero raids the stockpile kept at the throne.
 	if (bHero && GoldAmount > 0 && Layout.RelicCell != INDEX_NONE
-		&& FVector2f::Distance(Position, Grid.CellCenter(Grid.ToPoint(Layout.RelicCell))) <= Reach)
+		&& FVector2f::Distance(Position, Grid.CellCenter(Grid.ToPoint(Layout.RelicCell))) <= Reach
+		&& (!Grid.HasDecks() || Grid.NextNode(Units.Movement[Slot].CurrentCell, Grid.ToPoint(Layout.RelicCell)) == Layout.RelicCell))
 	{
 		const int32 Taken = FMath::Min(GoldAmount, Settings.LooterCarry);
 		TrySpend(0, Taken);
@@ -842,11 +851,24 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 {
 	FUnitBrainData& Brain = Units.Brain[Slot];
 	FUnitMovementData& Move = Units.Movement[Slot];
-	const FUnitCombatData& Combat = Units.Combat[Slot];
+	FUnitCombatData& Combat = Units.Combat[Slot];
 
-	if (Brain.bDying)
+	if (Brain.bDying || Combat.CurrentHealth <= 0.f)
 	{
 		return;
+	}
+
+	if (Brain.Role == EDungeonUnitRole::Thief && !Brain.bUsedSecondWind && Combat.CurrentHealth < Combat.MaxHealth * 0.6f)
+	{
+		static const FName LooterID(TEXT("Looter"));
+		const FDungeonUnitDefData* Def = GetDefinition(Brain.DefIndex);
+		if (Def && Def->ID == LooterID)
+		{
+			Brain.bUsedSecondWind = true;
+			const float Heal = Combat.MaxHealth * 0.3f;
+			Combat.CurrentHealth += Heal;
+			PublishEvent(EDungeonEventType::SecondWindCast, Units.MakeHandle(Slot), FUnitHandle(), Grid.ToPoint(Move.CurrentCell), Heal, 0);
+		}
 	}
 
 	const FAdventurerParty* Party = Parties.IsValidIndex(Brain.PartyID) && Parties[Brain.PartyID].bActive ? &Parties[Brain.PartyID] : nullptr;
@@ -854,10 +876,12 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 
 	// Carrying loot or a broken party: head for the entrance. Reaching it removes the unit and the loot is gone.
 	const bool bRetreating = (Party && Party->Objective == EPartyObjective::Retreat) || Brain.CarriedGold > 0;
-	if (bRetreating && Layout.EntranceCell != INDEX_NONE)
+	const int32 ExitCell = GetEntranceCell(Brain.EntryBranch);
+	if (bRetreating && ExitCell != INDEX_NONE)
 	{
-		const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(Layout.EntranceCell));
-		if (FVector2f::Distance(Move.Position, Entrance) <= CellSize * 1.2f)
+		const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(ExitCell));
+		if (FVector2f::Distance(Move.Position, Entrance) <= CellSize * 1.2f
+			&& Grid.NextNode(Move.CurrentCell, Grid.ToPoint(ExitCell)) == ExitCell)
 		{
 			HandleEscape(Slot);
 			return;
@@ -867,12 +891,12 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 		{
 			return;
 		}
-		if (Brain.Action != EUnitAction::Moving || Brain.NavGoalCell != Layout.EntranceCell)
+		if (Brain.Action != EUnitAction::Moving || Brain.NavGoalCell != ExitCell)
 		{
 			if (Brain.RetryTimer <= 0.f)
 			{
-				SetOrder(Slot, EUnitOrderType::Retreat, Layout.EntranceCell, INDEX_NONE, FUnitHandle(), EOrderSource::PartyLeader);
-				BeginMoveTo(Slot, Layout.EntranceCell, false, true);
+				SetOrder(Slot, EUnitOrderType::Retreat, ExitCell, INDEX_NONE, FUnitHandle(), EOrderSource::PartyLeader);
+				BeginMoveTo(Slot, ExitCell, false, true);
 			}
 		}
 		return;
@@ -955,7 +979,8 @@ void FDungeonSimulation::UpdateAdventurerAI(int32 Slot)
 	// Already at the relic: start hitting it. Otherwise follow the shared flow field toward the goal.
 	// The hero only smashes the relic once there is no gold left to take.
 	if (bGoalIsTarget && Layout.RelicStructureID != INDEX_NONE && !(bHero && GoldAmount > 0)
-		&& GapToCell(Move.Position, Move.Radius, Grid.ToPoint(GoalCell)) <= Combat.AttackRange + 30.f)
+		&& GapToCell(Move.Position, Move.Radius, Grid.ToPoint(GoalCell)) <= Combat.AttackRange + 30.f
+		&& Grid.HasLineOfSight(Move.Position, Grid.CellCenter(Grid.ToPoint(GoalCell)), Move.CurrentCell, GoalCell))
 	{
 		StopMoving(Slot);
 		Brain.TargetStructure = Layout.RelicStructureID;
@@ -979,9 +1004,12 @@ void FDungeonSimulation::SpawnWaveUnit(int32 DefIndex, int32 PartyID)
 		return;
 	}
 
-	const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(Layout.EntranceCell));
+	// Branch zero leads to the gatehouse. The other doors connect interior rooms.
+	const int32 Branch = 0;
+	const FVector2f Entrance = Grid.CellCenter(Grid.ToPoint(GetEntranceCell(Branch)));
 	const FVector2f Offset(Random.FRandRange(-50.f, 50.f), Random.FRandRange(-50.f, 50.f));
 	const FUnitHandle Handle = SpawnUnit(DefIndex, Entrance + Offset, false);
+	if (Units.IsValid(Handle)) Units.Movement[Handle.Index].CurrentCell = GetEntranceCell(Branch);
 	if (!Units.IsValid(Handle) || !Parties.IsValidIndex(PartyID))
 	{
 		return;
@@ -996,6 +1024,7 @@ void FDungeonSimulation::SpawnWaveUnit(int32 DefIndex, int32 PartyID)
 		Combat.CurrentHealth = Combat.MaxHealth;
 		Combat.AttackDamage *= Scale;
 	}
+	Units.Brain[Handle.Index].EntryBranch = Branch;
 	Units.Brain[Handle.Index].PartyID = PartyID;
 	Parties[PartyID].Members.Add(Handle);
 	++Parties[PartyID].InitialSize;
@@ -1006,44 +1035,14 @@ void FDungeonSimulation::StartWave()
 	++WaveNumber;
 	GameState = EDungeonGameState::Running;
 
+	// Every invader is a hero. The queue falls back to nothing if the definition is missing.
 	const int32 Total = Settings.WaveBaseSize + Settings.WaveSizeGrowth * (WaveNumber - 1);
-	const int32 Thieves = WaveNumber >= 2 ? 1 + (WaveNumber - 2) / 3 : 0;
-	const int32 Sappers = WaveNumber >= 3 ? 1 + (WaveNumber - 3) / 3 : 0;
-	const int32 Archers = FMath::Max(0, (Total - Thieves - Sappers) / 3);
-	const int32 Knights = FMath::Max(1, Total - Thieves - Sappers - Archers);
-
-	const int32 KnightDef = FindDefinitionIndex(TEXT("Knight"));
-	const int32 ArcherDef = FindDefinitionIndex(TEXT("HumanArcher"));
-	const int32 SapperDef = FindDefinitionIndex(TEXT("Sapper"));
-	const int32 ThiefDef = FindDefinitionIndex(TEXT("Thief"));
-
-	WaveSpawnQueue.Reset();
-	for (int32 Index = 0; Index < Knights && KnightDef != INDEX_NONE; ++Index)
-	{
-		WaveSpawnQueue.Add(KnightDef);
-	}
-	for (int32 Index = 0; Index < Sappers && SapperDef != INDEX_NONE; ++Index)
-	{
-		WaveSpawnQueue.Add(SapperDef);
-	}
-	for (int32 Index = 0; Index < Archers && ArcherDef != INDEX_NONE; ++Index)
-	{
-		WaveSpawnQueue.Add(ArcherDef);
-	}
-	for (int32 Index = 0; Index < Thieves && ThiefDef != INDEX_NONE; ++Index)
-	{
-		WaveSpawnQueue.Add(ThiefDef);
-	}
-
 	const int32 HeroDef = FindDefinitionIndex(TEXT("HeroLooter"));
-	if (bLooterRaid && HeroDef != INDEX_NONE)
+	WaveSpawnQueue.Reset();
+	for (int32 Index = 0; Index < Total && HeroDef != INDEX_NONE; ++Index)
 	{
-		WaveSpawnQueue.Reset();
 		WaveSpawnQueue.Add(HeroDef);
 	}
-
-	// Newest spawns come off the back, so reverse to spawn knights first.
-	Algo::Reverse(WaveSpawnQueue);
 
 	WavePartyID = CreateParty();
 	bWaveActive = true;

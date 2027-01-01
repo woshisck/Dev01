@@ -76,7 +76,8 @@ enum class EDungeonEventType : uint8
 	GameLost,
 	CommandRejected,
 	LootStolen,
-	HeroSkill
+	HeroSkill,
+	SecondWindCast
 };
 
 struct FDungeonEvent
@@ -92,6 +93,7 @@ struct FDungeonEvent
 
 struct FDungeonProjectile
 {
+	int32 FloorNode = INDEX_NONE;
 	FVector2f Position = FVector2f::ZeroVector;
 	FVector2f PrevPosition = FVector2f::ZeroVector;
 	FVector2f Velocity = FVector2f::ZeroVector;
@@ -99,7 +101,6 @@ struct FDungeonProjectile
 	float RemainingLife = 0.f;
 	EDungeonFaction Faction = EDungeonFaction::Monster;
 	FUnitHandle Owner;
-	bool bActive = false;
 };
 
 struct FDungeonTask
@@ -137,12 +138,31 @@ struct FAdventurerParty
 	bool bActive = false;
 };
 
+/** A doorway: the cell inside the room and the direction it leads out. */
+struct FDungeonDoor
+{
+	FIntPoint Cell = FIntPoint::ZeroValue;
+	FIntPoint Dir = FIntPoint::ZeroValue;
+	/** Floor level of the branch behind an open entrance, in stair rises above the base. */
+	int32 Level = 0;
+};
+
+enum class ECastleEdge : uint8 { Open, Gate, Door, Partition, Exterior };
+
 struct FDungeonRoom
 {
 	FIntPoint Min;
 	FIntPoint Size;
 	FIntPoint Spawn;
 	int32 Kind;
+	int32 IncomeTicks = 0;
+	int32 TrainTicks = 0;
+	/** Toward the throne. Unused by the throne room itself. */
+	FDungeonDoor Exit;
+	/** Away from the throne: invaders come in here. The last room's one is the open entrance. */
+	FDungeonDoor Entry;
+	/** Floor level on the Exit side, in stair rises above the throne. */
+	int32 Level = 0;
 };
 
 /** What a room grants to the player's units while they stand inside it. */
@@ -163,15 +183,23 @@ struct FDungeonRoomSpec
 	TCHAR Key;
 	FDungeonRoomBonus Bonus;
 	const TCHAR* BonusText;
-	/** Stone and gold each that one room of this type produces every second. */
-	int32 IncomePerSecond = 0;
+	int32 StonePerSecond = 0;
+	int32 GoldPerSecond = 0;
+	/** Unit the room creates once a second, free of charge. */
+	const TCHAR* TrainsUnit = nullptr;
+	/** +1 raises the rooms built after this one by a floor, -1 lowers them. */
+	int32 StairStep = 0;
+	float TrainSeconds = 0.f;
 };
 
 struct FDungeonLayout
 {
 	TArray<FDungeonRoom> Rooms;
 	bool bCastleInterior = false;
+	/** Interior landing of the main gate. */
 	int32 EntranceCell = INDEX_NONE;
+	/** Build sockets. The first branch connects to the exterior gate. */
+	TArray<FDungeonDoor> OpenDoors;
 	int32 RelicCell = INDEX_NONE;
 	int32 LairCell = INDEX_NONE;
 	int32 RelicStructureID = INDEX_NONE;
@@ -288,8 +316,28 @@ public:
 	FDungeonLayout Layout;
 	static TConstArrayView<FDungeonRoomSpec> RoomTypes();
 	bool StartCastle();
-	const TCHAR* RoomError(int32 Kind, FIntPoint Min, bool bRotate) const;
-	bool BuildRoom(int32 Kind, FIntPoint Min, bool bRotate);
+	/** Turn picks the new entry's side, seen from the incoming invader path: 0 straight, 1 and 2 to either side. */
+	const TCHAR* RoomError(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn = 0) const;
+	bool BuildRoom(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn = 0);
+	/** Doors a room would get at this placement. False when there is no open entrance to attach to. */
+	bool PlanDoors(int32 Kind, FIntPoint Min, bool bRotate, int32 Turn, FDungeonDoor& OutExit, FDungeonDoor& OutEntry) const;
+	/** Floor height in cm above the throne room for a cell of a built room. */
+	float RoomFloorHeight(const FDungeonRoom& Room, const FIntPoint& Cell) const;
+	ECastleEdge RoomEdge(const FDungeonRoom& Room, FIntPoint Cell, FIntPoint Dir) const;
+	/** Level of the branch whose open entrance is nearest to the cell. */
+	int32 LevelAt(const FIntPoint& Cell) const;
+	/** Branch whose open entrance a footprint would attach to, or INDEX_NONE. */
+	int32 FindCoveredDoor(const FIntPoint& Min, const FIntPoint& Size) const;
+	bool IsEntranceCell(int32 CellIndex) const;
+	/** Cell invaders of a branch arrive on and flee back to. */
+	int32 GetEntranceCell(int32 Branch) const;
+	static constexpr float StairRise = 360.f;
+	static constexpr float DeckClearance = 260.f;
+	/** Extra ranged attack distance for each floor the shooter stands above the target. */
+	static constexpr float HighGroundRange = 150.f;
+	float AttackRangeAgainst(int32 Slot, int32 TargetSlot) const;
+	/** Unit slots rooms leave free so invaders can always spawn. */
+	static constexpr int32 ReservedInvaderSlots = 64;
 	/** The built room a monster is standing in. Null for adventurers, the throne room and open floor. */
 	const FDungeonRoomSpec* FindUnitRoom(int32 Slot) const;
 	FDungeonRoomBonus GetRoomBonus(int32 Slot) const;
@@ -297,6 +345,7 @@ public:
 
 	TArray<FDungeonTask> Tasks;
 	TArray<FAdventurerParty> Parties;
+	/** Arrows in flight only, packed: a finished one is swap-removed, so order is not stable. */
 	TArray<FDungeonProjectile> Projectiles;
 
 	EDungeonGameState GameState = EDungeonGameState::Preparing;
@@ -379,6 +428,9 @@ private:
 	void ResolveDeaths();
 	FUnitHandle FindNearestEnemy(int32 Slot, float Range, bool bRequireLineOfSight) const;
 	float GapBetween(int32 SlotA, int32 SlotB) const;
+
+	// DungeonRooms.cpp
+	void TrainUnit(const FDungeonRoom& Room, const TCHAR* UnitID);
 
 	// DungeonSimAI.cpp
 	void UpdateAI();

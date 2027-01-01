@@ -199,6 +199,18 @@ void UDungeonUnitDefinition::BuildDefaultDefinitions(TArray<FDungeonUnitDefData>
 		Thief.Color = FLinearColor(0.55f, 0.2f, 0.75f);
 		Thief.VisualSize = FVector3f(60.f, 60.f, 150.f);
 		OutDefinitions.Add(Thief);
+
+		FDungeonUnitDefData Looter = Thief;
+		Looter.ID = TEXT("Looter");
+		Looter.DisplayName = TEXT("Looter");
+		Looter.MaxHealth = 100.f;
+		Looter.MoveSpeed = 340.f;
+		Looter.Damage = 10.f;
+		Looter.GoldReward = 25;
+		Looter.XPReward = 30;
+		Looter.Color = FLinearColor(1.f, 0.7f, 0.1f);
+		Looter.VisualSize = FVector3f(70.f, 70.f, 175.f);
+		OutDefinitions.Add(Looter);
 	}
 	{
 		FDungeonUnitDefData Hero;

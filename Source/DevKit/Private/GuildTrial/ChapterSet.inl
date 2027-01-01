@@ -51,15 +51,16 @@
     }
     void ClearPatrol()
     {
-        for(auto& ScoutModel:Patrol)if(IsValid(ScoutModel.Model.Person))ScoutModel.Model.Person->Destroy();
+        for(auto& ScoutModel:Patrol)if(ScoutModel.Model.Person && IsValid(ScoutModel.Model.Person))ScoutModel.Model.Person->Destroy();
         Patrol.Reset();
     }
+    #include "GuildTrial/Campaign/Scene.inl"
     void ChapterPose(const FRun& S)
     {
         if(!SphereStand)return;
         const bool Audience=S.Beat==EBeat::Audience;
         const bool Here=S.Chapter() && !S.Inn() && (S.RoomView<0 || S.RoomView==Dais);
-        Show(Envelope,S.Chapter() && S.Beat==EBeat::Free && S.Backstage && !S.HasLetter());
+        Show(Envelope,!S.Formal() && S.Chapter() && S.Beat==EBeat::Free && S.Backstage && !S.HasLetter());
         Show(SphereStand,Here && (S.CrystalHere() || (Audience && S.AudienceStep==5)));
         if(SphereStand->IsVisible())
         {
@@ -75,6 +76,8 @@
             Hatchling.Gel.Advance(S.Time,1.,S.TimeStopped(),V2::ZeroVector,0.,0.,0.,0.,S.KingHit);
             Hatchling.Gel.Pin(0.);
         }
+        UpdateFixtures(S);
+        if(S.Formal()){SeasonCompany(S);return;}
         if(S.Invaders.IsEmpty()){if(Patrol.Num())ClearPatrol();return;}
         while(Patrol.Num()<S.Invaders.Num())
         {

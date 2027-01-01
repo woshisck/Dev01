@@ -112,6 +112,7 @@ void ADungeonPlayerController::SelectRoom(int32 Kind)
 	SetMode(EDungeonInteractMode::Select);
 	bBoxSelecting = false;
 	bRoomRotated = false;
+	RoomTurn = 0;
 	RoomKind = Kind;
 }
 
@@ -133,6 +134,37 @@ void ADungeonPlayerController::PlayerTick(float DeltaTime)
 	}
 
 	PruneSelection();
+	const auto* Sim = SimSubsystem->GetSimulation();
+	auto* Presentation = GetPresentation();
+	if (Presentation && Sim && !Sim->Layout.Rooms.IsEmpty())
+	{
+		const bool bClosed = Presentation->IsKeepClosed();
+		const bool bFocus = WasInputKeyJustPressed(EKeys::F) || WasInputKeyJustPressed(EKeys::Home);
+		const bool bBuild = bClosed && Sim->RoomTypes().ContainsByPredicate([this](const FDungeonRoomSpec& Spec)
+		{
+			return WasInputKeyJustPressed(FKey(FName(*FString::Chr(Spec.Key))));
+		});
+		const bool bToggle = WasInputKeyJustPressed(EKeys::K);
+		const bool bEnter = bClosed && (bFocus || bBuild || WasInputKeyJustPressed(EKeys::LeftMouseButton)
+			|| WasInputKeyJustPressed(EKeys::MouseScrollUp) || WasInputKeyJustPressed(EKeys::F6));
+		if (bToggle || bEnter)
+		{
+			Presentation->SetKeepClosed(!bClosed, *Sim);
+			SetMode(EDungeonInteractMode::Select);
+			bBoxSelecting = bRectDragging = false;
+			if (bClosed)
+			{
+				if (auto* CastleCamera = Cast<ADungeonCameraPawn>(GetPawn()))
+					CastleCamera->FrameKeep(GetGridSubsystem()->CellToWorld(Sim->Grid.ToPoint(Sim->Layout.RelicCell)), 0.f, false);
+			}
+			if (bToggle || WasInputKeyJustPressed(EKeys::LeftMouseButton) || WasInputKeyJustPressed(EKeys::MouseScrollUp)) return;
+		}
+		if (Presentation->IsKeepClosed())
+		{
+			if (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter)) HandleKeys();
+			return;
+		}
+	}
 	UpdateCamera(DeltaTime);
 	UpdateHover();
 	HandleKeys();
@@ -187,7 +219,8 @@ void ADungeonPlayerController::UpdateCamera(float DeltaTime)
 	float MouseX = 0.f;
 	float MouseY = 0.f;
 	const float EdgeMargin = 8.f;
-	if (ViewportX > 0 && !bBoxSelecting && !bRectDragging && GetMousePosition(MouseX, MouseY)
+	if (ViewportX > 0 && !FParse::Param(FCommandLine::Get(), TEXT("RenderOffscreen"))
+		&& !bBoxSelecting && !bRectDragging && GetMousePosition(MouseX, MouseY)
 		&& MouseX >= 0.f && MouseY >= 0.f && MouseX <= ViewportX && MouseY <= ViewportY)
 	{
 		if (MouseX <= EdgeMargin)
@@ -246,7 +279,40 @@ void ADungeonPlayerController::UpdateHover()
 		return;
 	}
 
-	if (DeprojectMousePositionToWorld(Origin, Direction) && GridSubsystem->RayToFloor(Origin, Direction, Hit) && GridSubsystem->WorldToCell(Hit, Cell))
+	// Over empty rock the cursor lands on the floor level of the branch last pointed at.
+	const UDungeonSimulationSubsystem* SimSubsystem = GetSimSubsystem();
+	const FDungeonSimulation* Sim = SimSubsystem ? SimSubsystem->GetSimulation() : nullptr;
+	if (Sim && Sim->Layout.bCastleInterior)
+	{
+		UDungeonGridSubsystem* MutableGrid = GetWorld()->GetSubsystem<UDungeonGridSubsystem>();
+		MutableGrid->SetBuildPlaneZ(MutableGrid->GetBaseZ() + Sim->LevelAt(HoverCell) * FDungeonSimulation::StairRise);
+	}
+
+	if (!DeprojectMousePositionToWorld(Origin, Direction)) return;
+	// A higher deck must not intercept the cursor when extending a lower doorway.
+	if (Sim && RoomKind != INDEX_NONE && !FMath::IsNearlyZero(Direction.Z))
+	{
+		const FIntPoint Size = Sim->RoomTypes()[RoomKind].Size;
+		const FIntPoint Half = bRoomRotated ? FIntPoint(Size.Y/2,Size.X/2) : FIntPoint(Size.X/2,Size.Y/2);
+		double Best = TNumericLimits<double>::Max();
+		for (const auto& Door : Sim->Layout.OpenDoors)
+		{
+			const double T = (GridSubsystem->GetBaseZ() + Door.Level * Sim->StairRise - Origin.Z) / Direction.Z;
+			if (T < 0 || !GridSubsystem->WorldToCell(Origin + Direction*T, Cell)) continue;
+			FDungeonDoor Exit, Entry;
+			if (!Sim->PlanDoors(RoomKind, Cell-Half, bRoomRotated, RoomTurn, Exit, Entry)
+				|| Exit.Cell != Door.Cell + Door.Dir || Exit.Level != Door.Level) continue;
+			const double Dist = (Cell-Exit.Cell).SizeSquared();
+			if (Dist < Best)
+			{
+				Best = Dist;
+				HoverCell = Cell;
+				bHoverValid = true;
+			}
+		}
+		if (bHoverValid) return;
+	}
+	if (GridSubsystem->RayToFloor(Origin, Direction, Hit) && GridSubsystem->WorldToCell(Hit, Cell))
 	{
 		HoverCell = Cell;
 		bHoverValid = true;
@@ -622,6 +688,11 @@ void ADungeonPlayerController::HandleKeys()
 				bRoomRotated = !bRoomRotated;
 				return;
 			}
+			if (RoomKind != INDEX_NONE && WasInputKeyJustPressed(EKeys::E))
+			{
+				RoomTurn = (RoomTurn + 1) % 3;
+				return;
+			}
 		}
 		if (WasInputKeyJustPressed(EKeys::D))
 		{
@@ -796,7 +867,7 @@ void ADungeonPlayerController::HandleMouse()
 			SetMode(EDungeonInteractMode::Select);
 		}
 		else if (bHoverValid && WasInputKeyJustPressed(EKeys::LeftMouseButton) &&
-			Sim->BuildRoom(RoomKind, RoomMin(), bRoomRotated) && !bShift)
+			Sim->BuildRoom(RoomKind, RoomMin(), bRoomRotated, RoomTurn) && !bShift)
 		{
 			SetMode(EDungeonInteractMode::Select);
 		}

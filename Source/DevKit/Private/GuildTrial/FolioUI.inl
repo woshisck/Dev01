@@ -82,6 +82,7 @@
     }
     void LowerGuide()
     {
+        if(S.Formal())return;
         if(S.Modal() || P.Lesson)return;
         const auto Tip=!S.Chapter() && S.Beat==Step::Warning?FString(TEXT("小股勇者即将抵达！点击「准备接敌」。")):Guide();
         if(Tip.IsEmpty())return;
@@ -99,6 +100,7 @@
     void LessonPage()
     {
         if(!P.Lesson)return;
+        if(S.Formal()){SeasonGuide();return;}
         Veil(0x150f19,.52);
         P.Hits.Reset();
         Hit(E::Block,0,0,1600,900);

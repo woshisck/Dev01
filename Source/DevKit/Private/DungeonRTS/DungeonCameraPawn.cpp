@@ -71,6 +71,15 @@ void ADungeonCameraPawn::SetFocus(const FVector& Location)
 	SetActorLocation(Clamped);
 }
 
+void ADungeonCameraPawn::FrameKeep(const FVector& Focus, float Span, bool bExterior)
+{
+	CameraPitch = bExterior ? -24.f : -45.f;
+	if (!bExterior) CameraYaw = 75.f;
+	Distance = bExterior ? FMath::Max(Span * 2.65f, 11600.f) : StartDistance;
+	SetFocus(Focus);
+	UpdateCameraTransform();
+}
+
 void ADungeonCameraPawn::SetBounds(const FBox2D& InBounds)
 {
 	Bounds = InBounds;

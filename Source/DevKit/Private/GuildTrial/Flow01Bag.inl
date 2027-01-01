@@ -87,6 +87,7 @@
     }
     void Ribbon()
     {
+        if(S.Formal())return;
         if(S.Beat<Step::Pack || (S.Planning() && S.Panel()))return;
         if(S.Trading() && S.Building && !S.Have(It::Table) && !S.Have(It::Counter))return;
         const bool Open=S.Bag!=EBag::Shut;
@@ -191,6 +192,7 @@
     }
     void Actions()
     {
+        if(S.Formal())return;
         if(S.Chapter() && S.Beat==Step::Free)return;
         if(S.Live && !S.Testing){CampaignStrip();Skill();return;}
         if(S.Beat==Step::Warning)Btn(E::Prepare,TEXT("准备接敌"),683,814,234,60,true);
@@ -214,6 +216,7 @@
     }
     void Message()
     {
+        if(S.Formal())return;
         if(S.NoticeTime>0 && !S.Panel() && !(S.Chapter() && S.Modal()))
         {
             Plate(550,641,500,46);
