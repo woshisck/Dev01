@@ -182,9 +182,9 @@
         const bool Knows=S.Pub.Guild.KnownFire[0]==I;
         const double X=P.Screen(Cell(I),100).X>800?20:1336,Y=289;
         Sheet(X,Y,244,302);Hit(E::Block,X,Y,244,302);
-        Text(RoomName(Room),X+21,Y+33,125,17,SealInk(),0,true);
+        Text(Court::Active()?Court::Site(I).Name:RoomName(Room),X+21,Y+33,125,17,SealInk(),0,true);
         Box(X+150,Y+19,73,29,Lacquer(),1,6);
-        Text(FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+153,Y+33,67,14,Accent(),1,true);
+        Text(Court::Active()?FString::Printf(TEXT("%.0f×%.0fm"),Court::Site(I).Half.X/50.,Court::Site(I).Half.Y/50.):FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+153,Y+33,67,14,Accent(),1,true);
         Line(X+18,Y+57,208);
         const TCHAR* Label=Broken?TEXT("修复后可能开辟捷径。"):
             Room==ERoom::Treasure?TEXT("首名勇者带宝撤离，"):

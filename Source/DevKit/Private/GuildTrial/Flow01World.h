@@ -1,10 +1,19 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GuildTrial/GuildLaunch.h"
+#include "Misc/PackageName.h"
+#include "Engine/Engine.h"
+#include "Engine/Level.h"
+#include "Engine/StaticMeshActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
+#include "Components/PointLightComponent.h"
+#include <initializer_list>
 
 // Gameflow01. All world coordinates below are in centimetres in the local XY
-// plane of a single Harbor diorama. The four neighbours used by the renderer,
-// the route preview and the simulation are deliberately the same.
+// plane of a single Harbor diorama. Stable room IDs are save keys. Positions,
+// doors and distances in the merged game come from the Night Court floor plan.
 namespace GuildFlow01
 {
 using V2 = FVector2D;
@@ -49,14 +58,52 @@ enum class EAct : uint8
 };
 constexpr int A=0, B=1, C=2, King=3, Host=4, Merchant=5, HpMax=50;
 constexpr int Stock=int(EItem::Num);
-inline V2 Cell(int I) { return {(I%Cols-1.5)*Side,(I/Cols-1.)*Side}; }
+#include "GuildTrial/Dusk/Plan.inl"
+inline V2 Cell(int I) { if(Court::Active())return Court::Point(I);return {(I%Cols-1.5)*Side,(I/Cols-1.)*Side}; }
 inline int CellAt(V2 P)
 {
+    if(Court::Active())return Court::Pick(P);
     const int X=FMath::FloorToInt(P.X/Side+2.),Y=FMath::FloorToInt(P.Y/Side+1.5);
     return X<0 || Y<0 || X>=Cols || Y>=Rows?-1:Y*Cols+X;
 }
 #include "GuildTrial/FrostgateRoom.inl"
+// Leave the earlier practice boards and replay coordinates intact. In the
+// new plan the simulation and the model use the same centimetres.
+namespace Previous
+{
 #include "GuildTrial/FrostgatePlan.inl"
+}
+namespace Vault
+{
+    using namespace Previous::Vault;
+    struct FStairPosition
+    {
+        operator double()const{return Court::Active()?-50000.:Previous::Vault::Stair;}
+    };
+    inline constexpr FStairPosition Stair{};
+    inline V2 Site(V2 P){return Court::Active()?P:Previous::Vault::Site(P);}
+    inline V2 Ledger(V2 P){return Court::Active()?P:Previous::Vault::Ledger(P);}
+    inline V2 Centre(int I){return Court::Active()?Court::Point(I):Previous::Vault::Centre(I);}
+    inline bool InsideCut(int I,V2 P)
+    {
+        return Court::Active()?Court::Within(I,Court::Point(I)+P,36.):Previous::Vault::InsideCut(I,P);
+    }
+    inline V2 Walk(int L,int R,double T,double Lane)
+    {
+        return Court::Active()?Court::Walk(L,R,T,Lane):Previous::Vault::Walk(L,R,T,Lane);
+    }
+    inline V2 Altar(){return Court::Active()?Court::Core(Dais)+V2(0.,-280.):Previous::Vault::Altar();}
+    inline double DaisZ(V2 P)
+    {
+        return Court::Active()?Court::DaisHeight(Court::Point(Dais)+P):Previous::Vault::DaisZ(P);
+    }
+    inline V2 ReturnSeal(){return Court::Active()?Court::Core(Dais)+V2(320.,300.):Previous::Vault::ReturnSeal();}
+    inline const TCHAR* Name(int I,const FChamber& R)
+    {
+        return Court::Active()?Court::Site(I).Name:Previous::Vault::Name(I,R);
+    }
+    inline V2 Guard(){return Court::Active()?V2::ZeroVector:Previous::Vault::Guard();}
+}
 inline const TCHAR* RoomName(FChamber R)
 {
     static const TCHAR* const Names[]={TEXT("破损房间"),TEXT("空房间"),TEXT("入口大门"),TEXT("王座厅"),TEXT("喷火陷阱房"),TEXT("大史莱姆房"),TEXT("工会宝箱"),TEXT("混合防守房")};
@@ -142,27 +189,50 @@ struct FState
     uint32 Recipes=0;
     int& Qty(EItem Item){return Goods[int(Item)];}
     int Qty(EItem Item)const{return Goods[int(Item)];}
+    // A removable gate in the library drill. Never persisted into a campaign.
+    bool LibraryDrill=false;
+    int Doors=Court::Spine;
+    bool Joined(int From,int To)const
+    {
+        return Open(From) && Open(To) && !Shuttered(From,To);
+    }
+    int Carved()const
+    {
+        int Result=0;
+        for(int J=0;J<Court::Choices;++J)
+        {
+            const auto& Pair=Court::Pairs()[J];
+            if(Joined(Pair.First,Pair.Last))Result|=1<<J;
+        }
+        return Result;
+    }
+    bool Shuttered(int From,int To)const
+    {
+        if(Court::Linear())return (Doors&Court::MaskOf(From,To))==0;
+        return LibraryDrill && ((From==9 && To==Dais) || (From==Dais && To==9));
+    }
     bool Open(int I) const {return I>=0 && I<Count && Rooms[I]!=ERoom::Broken;}
     bool operator==(const FState& R)const
     {
         for(int I=0;I<Count;++I)if(Rooms[I]!=R.Rooms[I])return false;
         for(int I=0;I<Stock;++I)if(Goods[I]!=R.Goods[I])return false;
         for(int I=0;I<3;++I)if(Placed[I]!=R.Placed[I])return false;
-        return Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor && WingMask==R.WingMask && DeviceMask==R.DeviceMask && Shops==R.Shops
+        return Doors==R.Doors && LibraryDrill==R.LibraryDrill && Gold==R.Gold && HP==R.HP && Souls==R.Souls && Threat==R.Threat && Anchor==R.Anchor && WingMask==R.WingMask && DeviceMask==R.DeviceMask && Shops==R.Shops
             && CrystalRaids==R.CrystalRaids && HasCrystal==R.HasCrystal && Disguised==R.Disguised && Summoned==R.Summoned && Recipes==R.Recipes;
     }
     TArray<int> Route(int From=Gate,int To=Dais,int Avoid=-1)const
     {
+        if(From<0 || From>=Count || To<0 || To>=Count)return {};
         int Via[Count], Queue[Count], Head=0,Tail=1;
         for(int& I:Via)I=-1;
         Via[From]=From;Queue[0]=From;
         while(Head<Tail && Via[To]<0)
         {
             const int I=Queue[Head++];
-            // East before south breaks ties consistently when opening a shortcut.
-            for(int J:{I+1,I+Cols,I-1,I-Cols})
+            // Search authored connections, including offset doorways and bridges.
+            for(int J:Court::Exits(I))
             {
-                if(J==Avoid || !Open(J) || Via[J]>=0 || FMath::Abs(I%Cols-J%Cols)+FMath::Abs(I/Cols-J/Cols)!=1)continue;
+                if(J==Avoid || !Open(J) || Via[J]>=0 || Shuttered(I,J))continue;
                 Via[J]=I;Queue[Tail++]=J;
             }
         }

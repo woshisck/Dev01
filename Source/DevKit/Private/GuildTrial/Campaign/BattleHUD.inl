@@ -35,28 +35,33 @@
     }
     void WarMarks()
     {
+        if(S.Wiring && S.CanWire()){WireOverlay();return;}
         const auto& Y=S.Year;
         const auto& War=Y.War;
         const auto Dragged=P.Drag;
         if(S.ShowPath)Preview();
-        for(int J=0;J<Count;++J)
+        for(int J=0;J<Court::Sites();++J)
         {
-            const auto At=Cell(J),Anchor=P.Screen(At,39.);
+            const auto At=Court::Active()?Court::Core(J):Cell(J),Anchor=P.Screen(At,39.);
             const bool Eligible=Dragged!=It::None && Y.CanDrop(S.Data,Dragged,J);
             if(Eligible || J==Y.Area || (Y.Aim>=0 && S.Data.Open(J) && (Y.Aim!=2 || Y.Rooms[J].Used)))
-                Outline(At,Vault::Ledger({404.,238.}),Eligible?Jade:Sun,18.,Eligible?4.:2.3);
+                Outline(At,Court::Active()?Court::Site(J).Half-V2(42.,42.):Vault::Ledger({404.,238.}),Eligible?Jade:Sun,18.,Eligible?4.:2.3);
             if(Anchor.X<20 || Anchor.X>1580 || Anchor.Y<71 || Anchor.Y>776)continue;
             const auto& Site=Y.Rooms[J];
             if(!Y.InBattle())
             {
                 const bool Base=Site.Base!=It::None;
                 if(!Base && (J==Gate || J==Dais || !S.Data.Open(J)))continue;
-                const double W=Site.Extra==It::None?129.:194.;
+                const double W=Court::Active()?(Site.Extra==It::None?104.:141.):(Site.Extra==It::None?129.:194.);
                 const FString Title=FString(Site.RoomTitle())+(Site.Extra!=It::None?FString(TEXT("  +  "))+Charter::Name(Site.Extra):FString());
-                const double U=Anchor.X-W*.5,V=Anchor.Y+33.;
+                const double U=Anchor.X-W*.5,V=Anchor.Y+(Court::Active()?21.:33.);
                 Plate(U,V,W,32,Eligible);
                 Text(Title,U+7,V+15,W-14,13,Base?Pale:Ivory);
-                if(Dragged==It::None)AreaKey(Call::Room,J,U,V,W,32);
+                // The nameplate sits on the walkable floor. Let both
+                // clicks and short drags reach the actual room underneath;
+                // a cached HUD hit from the frame before a drag would
+                // otherwise absorb the release on the beast court's aisle.
+                if(!Court::Active() && Dragged==It::None)AreaKey(Call::Room,J,U,V,W,32);
                 continue;
             }
             const auto& Zone=War.Zones[J];
@@ -67,7 +72,7 @@
             if(Zone.Acid)Effects+=TEXT("破甲 ");
             if(!Effects.IsEmpty())
             {
-                Outline(At,Vault::Ledger({401.,235.}),Zone.Seal?Red:Lilac,15.,2.);
+                Outline(At,Court::Active()?Court::Site(J).Half-V2(54.,54.):Vault::Ledger({401.,235.}),Zone.Seal?Red:Lilac,15.,2.);
                 Text(Effects,Anchor.X-109.,Anchor.Y+49.,218,14,Pale,1,true,1.,true);
             }
             if(Site.Extra!=It::None && Dragged==It::None)
@@ -82,7 +87,7 @@
         }
         if(Y.InBattle())
         {
-            for(int J=0;J<Count;++J)
+            for(int J=0;J<Court::Sites();++J)
             {
                 const int Allies=War.Living(false,J),Hostiles=War.Living(true,J);
                 if(!Hostiles && !Allies)continue;
@@ -98,7 +103,15 @@
                 {
                     const int N=Enemy?Hostiles:Allies;
                     if(!N)continue;
-                    const auto Q=Mark+V2(Enemy?-102.:102.,-49.);
+                    V2 At=Mark;
+                    if(Court::Active() && Enemy)
+                    {
+                        V2 Place=V2::ZeroVector;
+                        for(const auto& U:War.Units)if(U.CellId==J && U.Alive() && U.Human())
+                            Place+=U.TravelPoint(U.Aisle);
+                        At=P.Screen(Place/double(N),11.);
+                    }
+                    const auto Q=At+V2(Enemy?-102.:102.,-49.);
                     Health(Q,HP(Enemy),Enemy?Red:Jade,82.);
                     Text(FString::Printf(TEXT("%s ×%d"),Enemy?TEXT("勇者"):J==Dais?TEXT("王座"):TEXT("守方"),N),
                          Q.X-46,Q.Y-17,92,13,Ivory,1,true,1.,true);
@@ -106,6 +119,7 @@
             }
             for(const auto& Cue:War.Cues)
             {
+                if(Cue.Wait>0.)continue;
                 const V2 Q=P.Screen(Cell(Cue.CellId),0.);
                 Text(Cue.Caption,Q.X-111,Q.Y+22.,222,15,Cue.Tint,1,true,FMath::Min(Cue.Left*4.,1.),true);
             }
@@ -121,11 +135,12 @@
         const double X=P.Screen(Cell(J)).X>=800?166.:1043.,V=241.;
         Plate(X,V,391,284);Hit(E::Block,X,V,391,284);
         const TCHAR* Title=J==Gate?TEXT("地宫入口"):!Open?TEXT("废墟"):Post.RoomTitle();
-        Text(FString::Printf(TEXT("第 %02d 室   ·   %s"),J+1,Title),X+22,V+33,271,18,Sun,0,true);
+        Text(Court::Active()?FString::Printf(TEXT("%s   ·   %s"),Court::Site(J).Name,Title):FString::Printf(TEXT("第 %02d 室   ·   %s"),J+1,Title),X+22,V+33,271,18,Sun,0,true);
         Choice(Call::CancelAim,0,TEXT("收起"),X+293,V+17,79,38,false,true,13);
         const FString Body=J==Gate?FString(TEXT("波次从这里入场。向王座推进时，默认每间驻留四回合。")):
             !Open?FString(TEXT("修复后可接通相邻房间。打开捷径也会改变勇者的进攻路线。")):
             Post.Base==It::None?FString(TEXT("拖入一件基础道具。魔物、陷阱、巢穴、牢笼只能选择一种。")):Charter::Copy(Post.Base);
+        if(Court::Active())Text(Court::Dimension(J),X+23,V+62,342,14,Sun,0);
         CopyLines(Body,X+23,V+91,345,17,14,Ivory);
         if(J==Gate)return;
         if(!Open)

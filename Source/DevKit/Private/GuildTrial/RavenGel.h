@@ -21,6 +21,19 @@ struct FGelResponse
     UMaterialInstanceDynamic* Paint[2]{};
     UStaticMeshComponent* Ground=nullptr;
     UMaterialInstanceDynamic* Contact=nullptr;
+    int Form=0;
+    // Negative selects the task spring driver. Positive samples the original
+    // 96-frame hop. Never interpolate from a previous animal or across a cut.
+    float Cycle=-1.f;
+    void SourceFrame(float Frame,bool Cut)
+    {
+        for(auto* M:Paint)if(M)
+        {
+            M->SetScalarParameterValue(TEXT("CyclePrev"),Cut || Cycle<0.f?Frame:Cycle);
+            M->SetScalarParameterValue(TEXT("Cycle"),Frame);
+        }
+        Cycle=Frame;
+    }
     FVector2D LastPos=FVector2D::ZeroVector,LastVel=FVector2D::ZeroVector;
     double Reach=24.;
     double LastTime=-1.,Clock=0.,Heading=0.,LastSpeed=0.,Unit=1.;

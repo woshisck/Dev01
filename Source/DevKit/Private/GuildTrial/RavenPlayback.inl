@@ -8,7 +8,7 @@ int MealsBefore=0,GuardiansBefore=0;
 bool ReadGel(const Art::FTile& Unit)
 {
     const auto& G=Unit.Gel;
-    if(!Require(Unit.Guard && Unit.Guard->GetStaticMesh()==Set.JadeMesh.Get() &&
+    if(!Require(Unit.Guard && G.Form>=0 && G.Form<3 && Unit.Guard->GetStaticMesh()==Set.Emerald(G.Form) &&
         Unit.Body->GetRelativeScale3D().Equals(FVector::OneVector) &&
         Unit.Guard->GetRelativeScale3D().Equals(FVector(G.Unit)) && G.Paint[0] && G.Paint[1] &&
         G.Paint[0]!=G.Paint[1] && G.Ground && G.Contact &&

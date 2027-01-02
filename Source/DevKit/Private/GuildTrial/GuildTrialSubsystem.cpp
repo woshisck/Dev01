@@ -1,5 +1,7 @@
 #include "GuildTrial/GuildTrialSubsystem.h"
 #include "GuildTrial/GuildLaunch.h"
+#include "SlateCourt/SlateCourtPractice.h"
+#include "AshWard/AshWard.h"
 
 #include "Harbor/YogHarborGameMode.h"
 #include "Harbor/YogHarborSubsystem.h"
@@ -48,7 +50,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogGuildTrial, Log, All);
 
 #include "GuildTrial/GuildPlay.h"
 #include "GuildTrial/GuildView.inl"
+// The optional room-camera hooks stay local to this translation unit.
+#define YOG_SLATE_WARD 1
 #include "GuildTrial/Flow01Play.h"
+#undef YOG_SLATE_WARD
 #include "GuildTrial/Flow01View.inl"
 
 bool UGuildTrialSubsystem::ShouldCreateSubsystem(UObject* Outer) const

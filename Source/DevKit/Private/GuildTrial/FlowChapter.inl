@@ -22,8 +22,8 @@
     bool HasLetter()const{return Have(EItem::Letter);}
     static V2 PotSpot(){return {771.,585.};}
     static V2 LetterSpot(){return {-345.,-366.};}
-    static V2 OrbSpot(){return Cell(Dais)+Vault::Ledger({264.,50.});}
-    static V2 VisitorSpot(){return Cell(Dais)+Vault::Ledger({-151.,-70.});}
+    static V2 OrbSpot(){return Court::Active()?Court::Core(Dais)+V2(278.,80.):Cell(Dais)+Vault::Ledger({264.,50.});}
+    static V2 VisitorSpot(){return Court::Active()?Court::Core(Dais)+V2(-168.,40.):Cell(Dais)+Vault::Ledger({-151.,-70.});}
     bool PotReady()const{return Chapter() && !Formal() && Beat==EBeat::Free && Backstage && !Building && !Modal();}
 
     // The first service can be completed entirely from the opening stock.

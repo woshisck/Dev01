@@ -117,14 +117,14 @@
         static const FString Food=Kitchen::BreadOrder.DragHint()+TEXT("在仓库直接用药水调酒。");
         static const FString Drink=Kitchen::DrinkOrder.DragHint()+TEXT("拖到战士头像，拉丝面包给法师。");
         static const FChapter Journey[]={
-            {TEXT("修好进城的路"),TEXT("点中间一排的第二间废墟，花 10 金币修复。"),TEXT("点物品栏，把喷火陷阱拖到修好的空房。"),TEXT("点「路线预览」查看通路，右键取消选中。"),InnB::Fortress},
+            {TEXT("修好进城的路"),Court::Active()?TEXT("点折廊和内厅之间的横厅，花 10 金币修复。"):TEXT("点中间一排的第二间废墟，花 10 金币修复。"),TEXT("点物品栏，把喷火陷阱拖到修好的空房。"),TEXT("点「路线预览」查看通路，右键取消选中。"),InnB::Fortress},
             {TEXT("看清来敌"),TEXT("点暂停，悬停在勇者身上。移开，再点播放。"),TEXT("点「进入战斗」。喷火陷阱对每人只生效一次。"),TEXT("勇者打进王座厅后，按 R 撒灰，致盲 3 秒。"),InnB::Guard},
             {TEXT("让他们记住这顿饭"),TEXT("仓库已有饮食可卖。按 B 看后厨，点工位立即入库。"),*Food,*Drink,InnB::Cloche},
-            {TEXT("换掉战士记住的陷阱"),TEXT("在建造模式选中喷火陷阱，花 20 金币收回。"),TEXT("旧位置放大史莱姆，靠王座那间放喷火陷阱。"),TEXT("退出建造，再点「进入战斗」。留意战士的火抗药水。"),InnB::Guard},
+            {TEXT("换掉战士记住的陷阱"),TEXT("在建造模式选中喷火陷阱，花 20 金币收回。"),Court::Active()?TEXT("横厅放大史莱姆，内厅放喷火陷阱。"):TEXT("旧位置放大史莱姆，靠王座那间放喷火陷阱。"),TEXT("退出建造，再点「进入战斗」。留意战士的火抗药水。"),InnB::Guard},
             {TEXT("打烊之前"),TEXT("把饮食拖给桌边客人，调制过的也能卖。"),TEXT("收摊时卖战利品，补充小麦、苹果和吉利丁片。"),TEXT("建造时点桌子或吧台收回，拖到亮起的位置放回。"),InnB::TavernArt},
             {TEXT("前任的坩埚"),TEXT("收起后厨桌上的信，按 N 翻看配方笔记。"),TEXT("左键或右键点坩埚，拖入两种原料各 1 份，点「炼药」。"),TEXT("把苹果和不同原料配对试试。失败会返还所有原料。"),InnB::Cauldron},
             {TEXT("王座旁的水晶球"),TEXT("每两次讨伐充满一次。进入沙盒，立即充满。"),TEXT("点水晶球召唤大大魔王，点他查看进贡界面。"),TEXT("空手送客会变成小史莱姆，下一场战斗后复原。"),InnB::Soul},
-            {TEXT("试试另一条路"),TEXT("先试原路，再修通上排，看看勇者们怎么分流。"),TEXT("每 5 秒进来一队，共 5 队。按空格暂停，1 至 3 调速。"),TEXT("战后恢复开战时的布置，退出沙盒恢复原有家当。"),InnB::Hammer}
+            {TEXT("试试另一条路"),Court::Linear()?TEXT("按 L 连通新路，再断开旧路。再按 L 结束连线。"):Court::Active()?TEXT("先走石桥，再修通西侧，看看勇者怎么分流。"):TEXT("先试原路，再修通上排，看看勇者们怎么分流。"),TEXT("每 5 秒进来一队，共 5 队。按空格暂停，1 至 3 调速。"),TEXT("战后恢复开战时的布置，退出沙盒恢复原有家当。"),InnB::Hammer}
         };
         const bool Chapter=S.Chapter();
         const int Total=Chapter?int(UE_ARRAY_COUNT(Journey)):int(UE_ARRAY_COUNT(Cards));

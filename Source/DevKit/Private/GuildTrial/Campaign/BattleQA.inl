@@ -5,6 +5,35 @@
         Charter::FBattle W;
         FState D;D.HP=200;D.Rooms[OldTrap]=ERoom::Floor;
         Charter::FRoom Map[Count];
+        if(Court::Active())
+        {
+            FRandomStream Probe(461);
+            int Approaches=0;
+            for(const auto& Road:Court::Links())for(int From:{Road.A,Road.B})
+            {
+                const int To=Road.Other(From);
+                if(To==Gate || To==Dais)continue;
+                Charter::FBattle March;
+                Charter::FRoom Test[Count];
+                Test[To].Base=It::Fire;
+                auto& U=March.Spawn(Kind::Fighter,From);
+                const int Initial=U.HP;
+                March.Relocate(U,To);
+                March.Arrange();
+                March.Traps(Test,Probe);
+                const auto& Z=March.Zones[To];
+                if(!Require(Z.Fuse>0. && !Z.Flash && U.HP<Initial && U.HitWait>0. &&
+                    U.TravelPoint(0.).Equals(U.Origin,.01),TEXT("trap did not wait for the doorway")))return false;
+                March.Animate(Road.Enter(From)/Court::RoundRun);
+                if(!Require(!Z.Flash && U.TravelPoint(0.).Equals(Road.Exit(To),.01),
+                    TEXT("rank did not collapse at threshold")))return false;
+                March.Animate(Z.Fuse+.001);
+                if(!Require(Z.Flash>0. && !U.HitWait && Court::Within(To,U.TravelPoint(0.)),
+                    TEXT("trap outside receiving hall")))return false;
+                ++Approaches;
+            }
+            UE_LOG(LogGuildTrial,Display,TEXT("Night Court | %d trap arrivals verified after sill"),Approaches);
+        }
         auto Reset=[&](){W=Charter::FBattle{};W.Active=true;W.Spawn(Kind::Lord,Dais);};
         Reset();
         W.Spawn(Kind::Ranger,Gate);W.Spawn(Kind::Fighter,Gate);W.Spawn(Kind::Guard,Gate);
@@ -71,11 +100,11 @@
             !W.Cast(Order::Reload,4,Map,Stream),TEXT("reload rule")))return false;
         Map[4].Used=true;W.Cooling[2]=0;W.Cast(Order::Reload,4,Map,Stream);Map[4].Used=true;W.Cooling[2]=0;
         if(!Require(!W.Cast(Order::Reload,4,Map,Stream) && Map[4].Used && W.Spent==2,TEXT("two reloads per battle")))return false;
-        Reset();Map[4]=Charter::FRoom{};Map[4].Base=It::Nest;Map[4].Extra=It::Log;
+        Reset();Map[4]=Charter::FRoom{};Map[4].Base=It::Nest;Map[4].Extra=It::Log;Map[4].Direction=Court::Active() && !Court::Linear()?2:0;
         for(int N=0;N<5;++N){W.Hatch(Map);W.Spawn(Kind::Guard,4);}
         if(!Require(W.Living(false,4)==4 && W.Trigger(D,Map,4,Stream) && W.Living(true,5)==3 &&
             W.Living(true,4)==2,TEXT("nest cap and log knocks at most three")))return false;
-        Map[4].Used=false;Map[4].Direction=2;W.Trigger(D,Map,4,Stream);
+        Map[4].Used=false;Map[4].Direction=Court::Linear()?1:Court::Active()?0:2;W.Trigger(D,Map,4,Stream);
         for(const auto& U:W.Units)if(U.CellId==4 && U.Human() && !Require(U.Stun==2,TEXT("log into wall")))return false;
         Map[4]=Charter::FRoom{};Map[4].Base=It::Axe;
         Reset();W.Spawn(Kind::Fighter,4);W.Spawn(Kind::Fighter,4);W.Traps(Map,Stream);

@@ -5,9 +5,9 @@ double LastMeal=-100.,LastCollect=-100.;
 int PreviousLevel=INDEX_NONE,PreviousDay=INDEX_NONE;
 bool CollectedOnce=false;
 
-void NewGuardian(FTile& T,double Size,bool Cellar=false)
+void NewGuardian(FTile& T,double Size,bool Cellar=false,int Form=INDEX_NONE)
 {
-    T.Guard=SpawnGel(Actor,T.Body,T.Gel,Size,Cellar);
+    T.Guard=SpawnGel(Actor,T.Body,T.Gel,Size,Cellar,Form);
 }
 #include "GuildTrial/RavenGelPlay.inl"
 void GuardianBeat(FTile& T,int I,const FRun& S)
@@ -52,7 +52,7 @@ void SpawnNursery()
     {
         auto& T=Nursery[I];
         T.Body=Group({},Worktops[3]);
-        NewGuardian(T,I==2?.196:.174,true);
+        NewGuardian(T,I==2?.196:.174,true,I==2?1:2);
         T.Gel.Clock=I*1.37;
     }
 }

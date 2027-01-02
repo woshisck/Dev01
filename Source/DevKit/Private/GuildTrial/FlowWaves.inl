@@ -4,16 +4,18 @@
     // the door. The stack retraces dead ends, never teleporting past a trap.
     static TArray<int> Explore(const FState& Board,FRandomStream& Stream)
     {
+        // The first linear trial follows the shortest built sequence. Side
+        // classrooms cannot swallow the entire party on a random walk.
+        if(Court::Linear())return Board.Route();
         TArray<int> Walked={Gate},Stack={Gate};
         uint16 SeenRooms=1<<Gate;
         while(Stack.Num() && Walked.Last()!=Dais)
         {
             const int Here=Stack.Last();
             int Doors[4],N=0;
-            for(int J:{Here+1,Here+Cols,Here-1,Here-Cols})
+            for(int J:Court::Exits(Here))
             {
-                if(!Board.Open(J) || (SeenRooms&(1<<J)) ||
-                    FMath::Abs(Here%Cols-J%Cols)+FMath::Abs(Here/Cols-J/Cols)!=1)continue;
+                if(!Board.Open(J) || Board.Shuttered(Here,J) || (SeenRooms&(1<<J)))continue;
                 Doors[N++]=J;
             }
             if(N)
@@ -36,10 +38,11 @@
         TArray<int> Trail;
         double Travel=-150.,AttackTime=0.;
         bool Melee=false;
-        double Span()const{return (Trail.Num()-1)*Side;}
+        double Span()const{return Court::Active()?Court::TravelTo(Trail,Trail.Num()-1):(Trail.Num()-1)*Side;}
         V2 Where(const FState& Board)const
         {
             const double LaneOffset=(1-Kind)*88.;
+            if(Court::Active())return Court::Follow(Trail,Travel,LaneOffset);
             if(Travel<=0. || Trail.Num()<2)return Cell(Gate)+V2(LaneOffset*.73*Side/Vault::PitchX,Travel);
             const double T=Travel/Side;
             const int K=FMath::Min(FMath::FloorToInt(T),Trail.Num()-2);
@@ -77,6 +80,7 @@
         for(int I=0;I<3;++I)
         {
             auto& Unit=Invaders.AddDefaulted_GetRef();
+            if(Court::Active())Unit.Travel=-800.;
             Unit.Kind=I;Unit.Team=Teams;Unit.Trail=Explore(Data,PathRoll);
             auto& H=Unit.H;
             H.Present=true;H.HP=Life(I);H.Sanity=I==C?5:-1;
@@ -123,23 +127,23 @@
         const V2 Old=H.At;
         if(H.Flee)
         {
-            Unit.Travel-=Dt*182.*H.Pace();
-            if(Unit.Travel<=-150.){H.Gone=true;++Result.Escaped;return;}
+            Unit.Travel-=Dt*(Court::Active()?Court::Run:182.)*H.Pace();
+            if(Unit.Travel<=(Court::Active()?-800.:-150.)){H.Gone=true;++Result.Escaped;return;}
         }
         else
         {
-            const int CellIndex=FMath::Clamp(FMath::FloorToInt(Unit.Travel/Side+.5),0,Unit.Trail.Num()-1);
+            const int CellIndex=Court::Active()?Court::Current(Unit.Trail,Unit.Travel):FMath::Clamp(FMath::FloorToInt(Unit.Travel/Side+.5),0,Unit.Trail.Num()-1);
             const int Here=Unit.Trail[CellIndex];
-            const double Target=CellIndex*Side-108.;
+            const double Target=Court::Active()?Court::Stand(Unit.Trail,CellIndex):CellIndex*Side-108.;
             Unit.Melee=Guarded(Here) && Unit.Travel>=Target-1.e-6;
             if(Unit.Melee)
             {
-                const V2 To=Vault::Site(Cell(Here)-H.At)+(Here==Dais?V2::ZeroVector:Vault::Guard());
+                const V2 To=Court::Active()?Court::Nest(Here)-H.At:Vault::Site(Cell(Here)-H.At)+(Here==Dais?V2::ZeroVector:Vault::Guard());
                 H.Turn=Angle(To);
                 return;
             }
             Unit.AttackTime=0.;
-            Unit.Travel=FMath::Min(Guarded(Here)?Target:Unit.Span(),Unit.Travel+Dt*MarchSpeed*H.Pace());
+            Unit.Travel=FMath::Min(Guarded(Here)?Target:Unit.Span(),Unit.Travel+Dt*(Court::Active()?Court::Pace:MarchSpeed)*H.Pace());
             if(Unit.Travel>=Unit.Span()-1.e-6 && Data.HP<=0)
             {H.Gone=true;++Breaches;return;}
         }
@@ -149,6 +153,7 @@
         if(!Data.Open(Here))return;
         Unit.Room=Here;
         if(H.Visited&(1<<Here))return;
+        if(Court::Active() && !H.Flee && Data.Rooms[Here].Fire() && !Court::InsideTrigger(Unit.Trail,Here,Unit.Travel))return;
         H.Visited|=uint16(1<<Here);
         if(Data.Rooms[Here].Fire()){Jets[Here]=1.05;Bell=4;HitScout(Unit,10);}
     }

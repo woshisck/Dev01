@@ -34,8 +34,15 @@
     // Optional 30 fps take from an actual service. The standard Journey
     // replay continues with the same guests and inventory after Home.
     int LensFrame=0;
+    #include "GuildTrial/Dusk/Review.inl"
     bool CameraTake()
     {
+        if(JoinStep>0 && !VisitedThroughGlass && S.RoomView==6)
+        {
+            for(const auto& Face:Set.Faces)if(Face.Visible && Face.Side>=0 && Face.Fade>.0 && Face.Fade<1.)
+                {VisitedThroughGlass=true;break;}
+        }
+        if(RecordTurn() || DuskFilm())return true;
         if(Case!=TEXT("Journey") || Phase!=10 || S.Beat!=EBeat::Mix ||
             !FParse::Param(FCommandLine::Get(),TEXT("JourneyCamera")) || Stop)return false;
         if(!LensFrame && Elapsed<Next)return true;
@@ -319,19 +326,49 @@
         return false;
     }
     #include "GuildTrial/Campaign/PlayQA.inl"
+    int LastMarchMark=0;
     void Journey()
     {
+        // Renew the idle watchdog only when the party has actually advanced
+        // a metre. A frozen route still trips the existing 32 second guard.
+        if(Court::Active() && S.Combat() && S.Speed>0)
+        {
+            double Distance=S.Along-S.RunBack;
+            for(const auto& Scout:S.Invaders)Distance+=Scout.Travel;
+            for(const auto& Guest:S.RaidGuest)Distance+=Guest.Retreat;
+            const int Mark=FMath::FloorToInt(Distance/100.);
+            if(Mark!=LastMarchMark){ProgressAt=Elapsed;LastMarchMark=Mark;}
+        }
         using T=EBeat;using E=EAct;using It=EItem;
+        if(DuskCourse){InspectDusk();return;}
+        if(DuskArrival())return;
         if(!Require(S.Chapter(),TEXT("wrong entry")))return;
+        if(!FParse::Param(FCommandLine::Get(),TEXT("VesperClassic")) &&
+            !Require(Set.Dusk && (Court::Active()?(Set.NightSet && Set.NativeErrors==0):Set.DuskAssets.Num()==35),TEXT("incomplete Dusk kit")))return;
+        if(S.Beat==T::Repair && !Photos.Contains(TEXT("01b-castle")))
+        {
+            const FString Folder=FPaths::ProjectSavedDir()/TEXT("Flow01QA")/Case;
+            IFileManager::Get().MakeDirectory(*Folder,true);
+            const FString Photo=FPaths::ConvertRelativePathToFull(Folder/TEXT("01b-castle.png"));
+            FScreenshotRequest::RequestScreenshot(Photo,false,false);
+            Photos.Add(TEXT("01b-castle"));Next=Elapsed+.18;return;
+        }
+        if((S.Beat==T::PutSlime || S.Beat==T::PutFire || S.Beat==T::CloseBuild || S.Beat==T::Warning ||
+            S.Beat==T::Pack) && S.Glow>.025)return;
+        if(Court::Active() && ((S.Beat==T::Repair && Phase==0 && S.Age<2.48) ||
+            ((S.Beat==T::Recover || S.Beat==T::Warning || S.Beat==T::PutFire || S.Beat==T::CloseBuild) && S.Age<.84)))return;
+        if(S.Beat==T::Recover && S.Focus<0 && Shot(TEXT("24b-fire")))return;
+        if(S.Beat==T::PutSlime && Shot(TEXT("25b-empty")))return;
+        if(S.Beat==T::PutFire && Shot(TEXT("25c-guard")))return;
         if(Phase>=90){PlayCampaign();return;}
         if(Case==TEXT("JourneyNatural") && S.Beat==T::Repair && !Photos.Contains(TEXT("guide-8")))
         {Tap(EKeys::F1);return;}
         if(S.Beat==T::Pack && !Photos.Contains(TEXT("05b-preview")))
         {
-            if(!S.ShowPath)Click(E::Paths);else Shot(TEXT("05b-preview"));
+            if(!S.ShowPath){Click(E::Paths);Next=Elapsed+.98;}else Shot(TEXT("05b-preview"));
             return;
         }
-        if(S.Beat==T::Pack && S.ShowPath){Click(E::Paths);return;}
+        if(S.Beat==T::Pack && S.ShowPath){Click(E::Paths);Next=Elapsed+.86;return;}
         if(S.Beat==T::Sit && S.Age>1.7)Shot(TEXT("17-arrive"));
         if(S.Beat==T::Book && Phase==85)
         {

@@ -97,8 +97,189 @@
     int ViewKey=INDEX_NONE;
     double ViewTime=0.;
     static double LensScale(double Fov){return 2.*FMath::Tan(FMath::DegreesToRadians(.5*Fov));}
+    // The tutorial suggests a shot until the first real camera input. Keep
+    // the visible pose when the player takes over, including mid-transition.
+    bool CourtHand=false;
+    double HandTilt=-59.;
+    static double BoardWidth(double Aspect,double Angle)
+    {
+        const double A0=FMath::DegreesToRadians(Angle);
+        const double Cos=FMath::Abs(FMath::Cos(A0)),Sin=FMath::Abs(FMath::Sin(A0));
+        const double Width=Court::Linear()?7390.:7590.,Height=Court::Linear()?4490.:6810.;
+        const double W=Width*Cos+Height*Sin,H=Height*Cos+Width*Sin;
+        return FMath::Max(W*1.137,(H*.895+452.)*Aspect*1.224);
+    }
+    void TakeCourtCamera()
+    {
+        if(!Court::Active() || !Set.Dusk || ViewKey!=2 || S.Inn() || S.RoomView>=0 ||
+            S.Beat==EBeat::Audience || CourtHand || View.Width<1.)return;
+        const auto Extent=Size();
+        const double Aspect=Extent.X/FMath::Max(1.,Extent.Y);
+        Yaw=FMath::UnwindDegrees(View.Azimuth+45.);
+        const auto Here=Set.Root->GetComponentTransform().InverseTransformPosition(View.Focus);
+        Pan=V2(Here)-V2(0.,View.Width*.044/Aspect).GetRotated(Yaw);
+        Zoom=FMath::Clamp(View.Width/BoardWidth(Aspect,Yaw),.12,1.32);
+        CourtHand=true;HandTilt=View.Pitch;Velocity={};
+    }
+    bool FollowingDrill()const
+    {
+        return DuskCourse>=1 && DuskCourse<=3 && S.Testing && S.Combat() && !CourtHand &&
+            S.RoomView<0 && Court::Active();
+    }
+    int FrontScout()const
+    {
+        int Lead=INDEX_NONE;
+        for(int K=0;K<S.Invaders.Num();++K)
+        {
+            const auto& Unit=S.Invaders[K];
+            if(!Unit.H.Alive())continue;
+            if(Lead<0){Lead=K;continue;}
+            const auto& Ahead=S.Invaders[Lead];
+            if(Unit.H.Flee!=Ahead.H.Flee)
+            {
+                if(!Unit.H.Flee)Lead=K;
+            }
+            else if(Unit.Travel>Ahead.Travel)Lead=K;
+        }
+        return Lead;
+    }
+    bool LessonAim(V2& Where,double& Width,double& Tilt,double Aspect)const
+    {
+        if(FollowingDrill())
+        {
+            const int Lead=FrontScout();
+            if(Lead>=0)
+            {
+                // Track the centreline rather than the animation of a single
+                // shoulder. When a scout falls, keep the next wave in frame.
+                const auto& Unit=S.Invaders[Lead];
+                Where=Court::Follow(Unit.Trail,Unit.Travel,0.)+V2(0.,82.);
+                Width=FMath::Max(3300.,1950.*Aspect);
+                Tilt=-49.;
+                return true;
+            }
+        }
+        if(CourtHand || S.ShowPath || S.Testing || S.Formal() || S.Live || !S.Chapter())return false;
+        using Stage=EBeat;
+        auto Frame=[&](V2 Centre,double Span,double High,double Angle)
+        {
+            Where=Centre;Width=FMath::Max(Span,High*Aspect);Tilt=Angle;
+            return true;
+        };
+        switch(S.Beat)
+        {
+        case Stage::Repair:
+            // The first beat establishes the entire castle before the setting
+            // closes in. Selecting the target can interrupt this establishing shot.
+            if(S.Age<1.6 && S.Focus<0)return false;
+            return Court::Linear()?Frame(Court::Core(OldTrap)+V2(120,132),5580.,2420.,-51.):
+                Frame(Court::Local({1900.,-2260.}),5620.,2875.,-50.);
+        case Stage::Spark:case Stage::Pack:case Stage::LayTrap:
+        case Stage::Recover:case Stage::PutSlime:case Stage::PutFire:case Stage::CloseBuild:
+            return Court::Linear()?Frame(Court::Core(OldTrap)+V2(140,106),5420.,2370.,-46.):
+                Frame(Court::Local({1735.,-2325.}),5530.,2590.,-47.);
+        case Stage::Warning:
+            return Frame(Court::Point(OldTrap)+V2(0,205),3250.,2000.,-42.);
+        case Stage::Arrive:case Stage::Pause:case Stage::Inspect:case Stage::Play:case Stage::Ready:
+        case Stage::ReadyAgain:
+            return Frame(Court::Core(Gate)+V2(-105,88),2440.,1580.,-47.);
+        case Stage::March:case Stage::Drink:case Stage::Panic:case Stage::Escape:
+        {
+            int Team=0;V2 Advance=V2::ZeroVector;
+            for(const auto& Unit:S.Heroes)if(Unit.Alive()){Advance+=Unit.At;++Team;}
+            if(Team>0)return Frame(Advance/double(Team)+V2(0,65),3020.,1910.,-47.);
+            break;
+        }
+        case Stage::Ash:case Stage::Defeated:
+            return Frame(Court::Point(Dais)+V2(0,119),2800.,1660.,-42.);
+        default:break;
+        }
+        return false;
+    }
+    // At zoom 1 the eye comes from the room's authored UE camera. Expand only
+    // the horizontal field on wider screens; never stretch a room to fit.
+    double RoomOrbit=0.;
+    void OrbitRoom(double Axis,double Seconds)
+    {
+        RoomOrbit=FMath::UnwindDegrees(RoomOrbit+Axis*85.*Seconds);
+    }
+    void CourtCamera(int Key,FVector& Target,double& Width,double& Pitch,double& Heading,double& Field)const
+    {
+        const V2 Extent=Size();
+        const double Aspect=Extent.X/FMath::Max(1.,Extent.Y);
+        const auto& RootPose=Set.Root->GetComponentTransform();
+        if(Key==2)
+        {
+            Width=BoardWidth(Aspect,Yaw)*Zoom;
+            Pitch=CourtHand?HandTilt:-59.;Heading=Yaw-45.;Field=31.;
+            V2 Focus=Pan+V2(0.,Width*.044/Aspect).GetRotated(Yaw);
+            LessonAim(Focus,Width,Pitch,Aspect);
+            Target=Set.WorldPos(Focus,91.);
+            return;
+        }
+        const bool Audience=Key==3;
+        const int I=Audience?Dais:Key-10;
+        if(I<0 || I>=Count)return;
+        const int CameraId=Court::Site(I).Lens;
+        const double Magnification=Audience?Zoom:RoomZoom;
+        if(CameraId<0)
+        {
+            Field=34.;Pitch=-43.;Heading=-30.+(Court::Linear()?RoomOrbit:0.);
+            Width=FMath::Max(2400.,(I==9?1604.:1436.)*Aspect)*Magnification;
+            Target=Set.WorldPos(Court::Core(I)+RoomPan,157.);
+            return;
+        }
+        const auto& Eye=Set.CourtEyes[CameraId];
+        if(Eye.Angle<1.f)return;
+        const auto Axis=Eye.Rotation.Vector();
+        const double Arm=(Eye.Location.Z-100.)/FMath::Max(.06,-Axis.Z);
+        FVector Aim=Eye.Location+Axis*Arm;
+        const double Factor=FMath::Max(1.,Aspect/Eye.Aspect);
+        const double Aperture=LensScale(Eye.Angle)*Factor;
+        Field=2.*FMath::RadiansToDegrees(FMath::Atan(Aperture*.5));
+        Width=Arm*Aperture*Magnification;
+        Heading=Eye.Rotation.Yaw+RootPose.Rotator().Yaw;
+        Pitch=Eye.Rotation.Pitch;
+        if(Audience)
+        {
+            Heading+=Yaw;
+            Aim=FVector(Court::Core(Dais)+Pan+V2(0.,112.).GetRotated(Yaw),114.);
+            Width*=.81;
+        }
+        else
+        {
+            if(Court::Linear())
+            {
+                Heading+=RoomOrbit;
+                const auto Centre=Court::Core(I);
+                const V2 Pivot=Centre+(V2(Aim)-Centre).GetRotated(RoomOrbit);
+                Aim=FVector(Pivot,Aim.Z);
+            }
+            Aim+=FVector(RoomPan,0.);
+        }
+        Target=RootPose.TransformPosition(Aim);
+    }
     void FrameView(int Key,FVector Point,double Width,double Pitch,double Azimuth,double Fov=29.)
     {
+        if(Court::Linear() && Key>=10 && S.RoomView>=0)
+        {
+            if(ViewKey!=Key || PC->WasInputKeyJustPressed(EKeys::Home))RoomOrbit=0.;
+            const double Scalar=FMath::Clamp(RealTime-ViewTime,0.,.065);
+            auto Press=[&](FKey K){return PC->IsInputKeyDown(K)?1.:0.;};
+            if(!S.Modal() && !S.Menu && !Lesson && !Set.GelPlay.Active())
+            {
+                OrbitRoom(Press(EKeys::E)-Press(EKeys::Q),Scalar);
+                const auto Motion=V2(Press(EKeys::D)-Press(EKeys::A),Press(EKeys::S)-Press(EKeys::W)).GetSafeNormal();
+                if(!Motion.IsNearlyZero())
+                {
+                    const double Direction=View.Azimuth-Set.Root->GetComponentRotation().Yaw+90.;
+                    RoomPan+=Motion.GetRotated(Direction)*(Scalar*660.*RoomZoom);
+                    RoomPan.X=FMath::Clamp(RoomPan.X,-670.,670.);
+                    RoomPan.Y=FMath::Clamp(RoomPan.Y,-510.,510.);
+                }
+            }
+        }
+        if(Court::Active() && Set.Dusk && !S.Inn())CourtCamera(Key,Point,Width,Pitch,Azimuth,Fov);
         const double Dt=FMath::Clamp(RealTime-ViewTime,0.,.065);
         ViewTime=RealTime;
         if(ViewKey!=Key)
@@ -117,7 +298,8 @@
                 Pitch=FMath::Lerp(SwitchOrigin.Pitch,Pitch,T);
                 Fov=FMath::Lerp(SwitchOrigin.Fov,Fov,T);
             }
-            const double Rate=Panning?37.:26.;
+            const double Rate=Panning?37.:Key==2 && FollowingDrill()?7.5:
+                (Key==2 && Court::Active() && !CourtHand && !S.Testing && !S.Formal()?9.5:26.);
             const double Decay=FMath::Exp(-Rate*Dt);
             auto Ease=[&](auto& Current,auto& Speed,auto Target)
             {
@@ -226,7 +408,7 @@
         Pan=Centre-S.RoomOrigin()-V2(MidX(),0.)-V2(0.,ViewY()).GetRotated(Yaw);
     }
     bool FollowDesk=false;
-    void ResetCam(){Overview=false;FollowDesk=false;Pan={0,0};Yaw=0;Zoom=1.;}
+    void ResetCam(){CourtHand=false;HandTilt=-59.;Overview=false;FollowDesk=false;Pan={0,0};Yaw=0;Zoom=1.;}
     void FrameDesk(EPlace Spot)
     {
         CheckFloor();
@@ -272,6 +454,11 @@
             Pan.X=FMath::Clamp(Pan.X,-Reach,Reach);
             Pan.Y=FMath::Clamp(Pan.Y,-715.-S.RoomOrigin().Y,2475.-S.RoomOrigin().Y);
         }
+        else if(Court::Active())
+        {
+            Pan.X=FMath::Clamp(Pan.X,-3650.,3650.);
+            Pan.Y=FMath::Clamp(Pan.Y,-3190.,3270.);
+        }
         else
         {
             Pan.X=FMath::Clamp(Pan.X,-730.,730.);
@@ -290,7 +477,7 @@
     bool BeginPan(V2 Cursor)
     {
         if(!CanPan())return false;
-        GrabPoint=Mouse=Cursor;
+        TakeCourtCamera();GrabPoint=Mouse=Cursor;
         Panning=true;
         return true;
     }
@@ -307,16 +494,38 @@
         if(S.RoomView>=0)
         {
             RoomPan+=Travel;
-            RoomPan.X=FMath::Clamp(RoomPan.X,-345.,345.);
-            RoomPan.Y=FMath::Clamp(RoomPan.Y,-210.,210.);
+            RoomPan.X=FMath::Clamp(RoomPan.X,Court::Active()?-670.:-345.,Court::Active()?670.:345.);
+            RoomPan.Y=FMath::Clamp(RoomPan.Y,Court::Active()?-510.:-210.,Court::Active()?510.:210.);
             return;
         }
         Overview=FollowDesk=false;
         if(S.Beat==EBeat::Audience)Travel=Vault::Site(FromPoint)-Vault::Site(ToPoint);
         Pan+=Travel;KitchenPan();LimitView();
     }
+    V2 WireDown=V2::ZeroVector;
+    bool WireDrag=false;
+    // Drop has already recorded the release position, even for a drag
+    // completed between two frames. Never take input through a HUD button.
+    void ResolveWireRelease()
+    {
+        if(!WireDrag || !S.Wiring || S.WireFrom<0 ||
+            FSlateApplication::Get().GetPressedMouseButtons().Contains(EKeys::LeftMouseButton))return;
+        WireDrag=false;
+        const int To=CellAt(Plane(Mouse));
+        if((Mouse-WireDown).SizeSquared()>144. && To>=0 && To!=S.WireFrom && At(Mouse).Act==EAct::Nothing)
+            S.WireAction(Court::InspectBay+To);
+    }
     void CamKeys(double Dt)
     {
+        if(Court::Linear() && S.CanWire())
+        {
+            if(PC->WasInputKeyJustPressed(EKeys::L) && Drag==EItem::None)
+                S.WireAction(Court::EditDoors);
+            if(S.Wiring && PC->WasInputKeyJustPressed(EKeys::Escape)){S.EndWire();WireDrag=false;return;}
+            ResolveWireRelease();
+        }
+        else if(S.Wiring && !S.Modal())S.EndWire();
+        if(!S.Wiring)WireDrag=false;
         if(S.Formal() && Drag==EItem::None)
         {
             if(PC->WasInputKeyJustPressed(EKeys::Tab))
@@ -328,10 +537,12 @@
         CheckFloor();
         if(FollowDesk && (!S.Trading() || (!S.Workshop() && !S.Panel())))ResetCam();
         if(PC->WasInputKeyJustPressed(EKeys::Home))ResetCam();
+        if(Axis(EKeys::W)!=Axis(EKeys::S) || Axis(EKeys::A)!=Axis(EKeys::D) ||
+            Axis(EKeys::Q)!=Axis(EKeys::E))TakeCourtCamera();
         Yaw=FMath::UnwindDegrees(Yaw+(Axis(EKeys::E)-Axis(EKeys::Q))*85.*Dt);
         V2 Step=V2(Axis(EKeys::D)-Axis(EKeys::A),Axis(EKeys::S)-Axis(EKeys::W)).GetSafeNormal();
         if(!Step.IsNearlyZero() || Axis(EKeys::Q) || Axis(EKeys::E)){Overview=false;FollowDesk=false;}
-        Pan+=Step.GetRotated(Yaw)*(Dt*(InHall()?InnWidth()*.32:665.)*Zoom);
+        Pan+=Step.GetRotated(Yaw)*(Dt*(InHall()?InnWidth()*.32:Court::Active()?3130.:665.)*Zoom);
         if(!Step.IsNearlyZero())KitchenPan();
         LimitView();
     }
@@ -351,13 +562,22 @@
             return;
         }
         if(S.RoomView>=0){RoomZoom=FMath::Clamp(RoomZoom*FMath::Pow(.92,Delta),.65,1.16);return;}
-        if(!InHall()){Zoom=FMath::Clamp(Zoom-Delta*.08,.57,1.47);return;}
+        if(!InHall())
+        {
+            if(!Court::Active()){Zoom=FMath::Clamp(Zoom-Delta*.08,.57,1.47);return;}
+            TakeCourtCamera();
+            const double TargetZoom=FMath::Clamp(Zoom*FMath::Pow(.845,Delta),.12,1.32);
+            const auto Floor=Plane(Cursor);
+            if(At(Cursor).Act==EAct::Nothing && FMath::Abs(Floor.X)<4170. && FMath::Abs(Floor.Y)<3730.)
+                Pan+=(Floor-Pan)*(1.-TargetZoom/Zoom);
+            Zoom=TargetZoom;LimitView();return;
+        }
         Overview=false;FollowDesk=false;
         const double Target=FMath::Clamp(Zoom*FMath::Pow(.87,Delta),1120./InnWidth(),6940./InnWidth());
         // Zoom toward the floor under the pointer, keeping worktops in reach.
         const auto AtFloor=Plane(Cursor,98.);
         const auto Pivot=Pan+V2(MidX(),0)+V2(0,ViewY()).GetRotated(Yaw);
-        if(At(Cursor).Act==EAct::Nothing && FMath::Abs(AtFloor.X)<2600. && FMath::Abs(AtFloor.Y)<2510.)
+        if(At(Cursor).Act==EAct::Nothing && FMath::Abs(AtFloor.X)<(Court::Linear()?3900.:2600.) && FMath::Abs(AtFloor.Y)<2510.)
             Pan+=(AtFloor-Pivot)*(1.-Target/Zoom);
         Zoom=Target;KitchenPan();LimitView();
     }
@@ -388,8 +608,72 @@
         if(!S.Fitting)return;
         ResetCam();S.FitDetail=Inspect;FitZoom=1.;
     }
+    // Optional development entry into the normal five-party sandbox.
+    // BeforeBox is captured before building a practice board. Leaving it
+    // therefore restores the unmodified post-lesson inventory and castle.
+    int DuskCourse=0;
+    bool OpenDuskCourse()
+    {
+        int32 Choice=0;
+        if(!S.Chapter() || !Set.Dusk || S.Beat!=EBeat::Book ||
+            !FParse::Value(FCommandLine::Get(),TEXT("DuskCourse="),Choice) || Choice<1 || Choice>4)return false;
+        S.PreviewLessonEnd();
+        S.SetBeat(EBeat::Castle);S.ToggleBox();
+        if(!S.Testing)return false;
+        DuskCourse=Choice;
+        const int Routes[][Count]={
+            {0,4,5,6,7,-1}, {0,1,2,3,7,-1}, {0,4,8,9,10,11,7,-1},
+            {0,1,2,3,4,5,6,7,8,9,10,11}};
+        for(int I=0;I<Count;++I)
+        {
+            if(I!=Gate && I!=Dais)S.Data.Rooms[I]=ERoom::Broken;
+            S.Monster[I]=S.Jets[I]=S.Bounce[I]=0.;
+        }
+        const int Galleries[][Count]={
+            {0,4,5,6,7,-1}, {0,1,10,3,8,11,9,2,7,-1}, {0,1,10,3,8,11,9,7,-1},
+            {0,1,2,3,4,5,6,7,8,9,10,11}};
+        const int Short[][Count]={
+            {Gate,4,5,6,Dais,-1},{Gate,4,2,9,8,6,Dais,-1},{Gate,4,3,1,10,6,Dais,-1},
+            {0,1,2,3,4,5,6,7,8,9,10,-1}};
+        if(Court::Linear())
+        {
+            // Same 3x3 field in all four drills. Only the joints differ.
+            constexpr int Gates[]={Court::Spine,0x00f9,0x0f09,Court::Spine};
+            S.Data.Doors=Choice==4 && FParse::Param(FCommandLine::Get(),TEXT("CourtOpenAll"))?Court::AllRows:Gates[Choice-1];
+        }
+        S.Data.LibraryDrill=Court::Active() && !Court::Linear() && Choice==2;
+        const auto& Lanes=Court::Linear()?Short:(Court::Active()?Galleries:Routes);
+        for(int I:Lanes[DuskCourse-1])
+        {
+            if(I<0)break;
+            if(I!=Gate && I!=Dais)S.Data.Rooms[I]=ERoom::Floor;
+        }
+        S.Road=S.Data.Route();
+        if(Choice==1 && !Court::Linear()){S.Place(EItem::Slime,OldTrap);S.Place(EItem::Fire,NewTrap);}
+        if(Court::Active())
+        {
+            // Leave the approach passable so the first squad reaches the
+            // book aisle or the eastern fork before the defences activate.
+            if(Choice==2)S.Place(EItem::Fire,2);
+            if(Choice==3)S.Place(EItem::Slime,Court::Linear()?10:9);
+        }
+        else
+        {
+            if(Choice==2){S.Place(EItem::Fire,1);S.Place(EItem::Slime,3);}
+            if(Choice==3){S.Place(EItem::Fire,8);S.Place(EItem::Slime,10);S.Place(EItem::Fire,11);}
+        }
+        S.Glow=0.;S.FloorFlash=-1;S.Bell=-1;S.ShowPath=Choice!=4;
+        SkipLessons=true;Lesson=0;ResetCam();ResetInput();
+        int32 OpeningRoom=0;
+        if(FParse::Value(FCommandLine::Get(),TEXT("DuskRoom="),OpeningRoom) && OpeningRoom>=1 && OpeningRoom<=Count)
+            S.InspectCell(OpeningRoom-1);
+        UE_LOG(LogGuildTrial,Display,TEXT("Dusk course %d | connected=%d | view=%d | 5 parties"),Choice,S.Road.Num(),S.RoomView);
+        return true;
+    }
+
     void OpenAtelier()
     {
+        if(OpenDuskCourse())return;
         if(!Fusion() || !FParse::Param(FCommandLine::Get(),TEXT("NightRavenPractice")))return;
         // The inspection shortcut never loads or writes a campaign morning.
         S.BeginBusiness(true);
@@ -474,6 +758,14 @@
     }
     bool RoomClick(V2 P)
     {
+        if(S.Wiring && S.CanWire())
+        {
+            const int I=CellAt(Plane(P));
+            S.WireAction(Court::InspectBay+I);
+            WireDrag=I>=0 && S.WireFrom==I;
+            WireDown=P;
+            return true;
+        }
         if(S.Formal() && S.Inn() && S.Backstage && !S.Modal())
         {
             if(ThroughDoor(P)){Passage();return true;}

@@ -68,7 +68,11 @@
         T.Body=Group({},T.Moss);
         // The B look-dev launcher pins the sculpt used by the source .blend.
         // Keep the shared Night Raven actors and the campaign's animated guardian.
-        if(StoneWing)FrostPiece(T.Body,TEXT("VWing"),{-85.,-53.,-1.});
+        if(StoneWing)
+        {
+            Watch.OriginalWing=true;
+            Watch.Wing.Bind(FrostPiece(T.Body,TEXT("VWing"),{-85.,-53.,-1.}));
+        }
         else if(StoryCast && !FParse::Param(FCommandLine::Get(),TEXT("FrostgateHorned")))NewGuardian(T,Size);
         else FrostPiece(T.Body,TEXT("Guardian"),{},0,Size);
         Lamp(T.Moss,{0,0,61},{.038f,1.f,.712f},2.2f,167.f);

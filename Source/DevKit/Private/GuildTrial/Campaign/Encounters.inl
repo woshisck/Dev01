@@ -99,9 +99,9 @@
             Text(TEXT("击退方向固定。邻室是废墟或通道封闭时改为眩晕。"),508,369,584,16,Ink);
             for(int J=0;J<4;++J)
             {
-                const int From=S.Year.Area,To=From+Charter::Steps[J];
-                const bool Open=S.Data.Open(To) && (Cell(To)-Cell(From)).SizeSquared()<=Side*Side;
-                const auto Desc=Open?FString::Printf(TEXT("第 %02d 室"),To+1):FString(TEXT("撞墙眩晕"));
+                const int From=S.Year.Area,To=Court::Compass(From,J);
+                const bool Open=S.Data.Open(To) && !S.Data.Shuttered(From,To);
+                const auto Desc=Open?(Court::Active()?FString(Court::Site(To).Name):FString::Printf(TEXT("第 %02d 室"),To+1)):FString(TEXT("撞墙眩晕"));
                 Choice(Call::Orient,J,FString::Printf(TEXT("%s  ·  %s"),Charter::Compass[J],*Desc),530+280*(J%2),435+86*(J/2),258,65);
             }
         }
@@ -135,7 +135,7 @@
         const auto& W=Y.War;
         const bool Claw=Y.Aim==1,Holy=Y.Drop==It::Holy;
         const int Room=Y.Area;
-        LeafTitle(FString::Printf(TEXT("第 %02d 室   ·   %s"),Room+1,Claw?TEXT("诅咒之爪"):Holy?TEXT("受祝圣水"):TEXT("战况")),
+        LeafTitle(FString::Printf(TEXT("%s   ·   %s"),Court::Active()?Court::Site(Room).Name:*FString::Printf(TEXT("第 %02d 室"),Room+1),Claw?TEXT("诅咒之爪"):Holy?TEXT("受祝圣水"):TEXT("战况")),
             244,73,1112,754,FString::Printf(TEXT("勇者 %d   /   总阻挡 %d    ·    临时援军 %d / 2 组"),
             W.Living(true,Room),W.Defence(Room),W.GroupsAt(Room)));
         int N=0;

@@ -430,6 +430,7 @@
         }
     }
     #include "GuildTrial/RavenPlayback.inl"
+    #include "GuildTrial/CastleWatchQA.inl"
     #include "GuildTrial/JourneyQA.inl"
     #include "GuildTrial/FlowChecks.inl"
     #include "GuildTrial/CastQA.inl"
@@ -440,6 +441,7 @@
     void Replay(double Dt)
     {
         Elapsed+=Dt;
+        if(Case==TEXT("CastleWatch")){WatchFrames();return;}
         if(Case==TEXT("RavenGel") || Case==TEXT("RavenNest") || Case==TEXT("RavenGuard")){RecordGel();return;}
         if(Case==TEXT("InnTour")){Walkthrough();return;}
         if(Case==TEXT("FrostgateTour")){FrostTour();return;}

@@ -29,7 +29,7 @@
         Text(FString::Printf(TEXT("%s     验货 %d"),Bio.Habit,V.Detect(O.Role)),X+90,Y+52,213,15,SealInk(),0);
         Choose(K::Talk,O.Talked?TEXT("聊过了"):TEXT("聊一聊"),X+316,Y+14,117,false,!O.Talked,43,15);
         const int Known=V.Guild.KnownFire[O.Role];
-        const FString LineText=O.Talked?(Known>=0?FString::Printf(TEXT("“我记得 (%d, %d) 的喷火器。这回我带了抗火药。”"),Known/Cols,Known%Cols):
+        const FString LineText=O.Talked?(Known>=0?(Court::Active()?FString::Printf(TEXT("“我记得%s的喷火器。这回我带了抗火药。”"),Court::Site(Known).Name):FString::Printf(TEXT("“我记得 (%d, %d) 的喷火器。这回我带了抗火药。”"),Known/Cols,Known%Cols)):
             Id>=V.Raiders()?FString(TEXT("“今天只买东西，吃完我就回村。”")):O.Role==2?FString(TEXT("“同伴一倒，我就没法继续战斗了。”")):
             O.Role==1?FString(TEXT("“我想开宝箱，带回去给大家看看。”")):FString(TEXT("“地牢里有金币吗？听见钱响我就去！”"))):
             FString::Printf(TEXT("“来一份%s。%s”"),ItemName(O.Want),Id<V.Raiders()?TEXT("我一会儿还得去魔王城。"):TEXT("今天不用下地牢。"));

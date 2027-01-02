@@ -5,6 +5,67 @@
         FState Map;
         for(auto& R:Map.Rooms)if(R==ERoom::Broken)R=ERoom::Floor;
         FRandomStream Roll(82413);
+        if(Court::Linear())
+        {
+            const TArray<int> Spine={Gate,4,5,6,Dais},Library={Gate,4,2,9,8,6,Dais},Arcade={Gate,4,3,1,10,6,Dais};
+            if(!Require(Map.Route()==Spine && Court::TravelTo(Spine,4)<5700. &&
+                Court::Sites()==11 && Court::Links().Num()==14,TEXT("expected the direct teaching route")))return false;
+            int Examples=0;
+            for(int Id=0;Id<Court::Choices;++Id)
+            {
+                Map.Doors=(1<<Id);
+                const auto& Way=Court::Links()[Id];
+                for(int From:{Way.A,Way.B})
+                {
+                    const int To=Way.Other(From);
+                    const int D=Court::SideOf(From,Way.Exit(From));
+                    const auto Delta=Way.Exit(From)-Court::Core(From);
+                    const auto Along=Court::Normal(D);
+                    if(!Require(Court::Compass(From,D)==To && Map.Joined(From,To) &&
+                        Map.Route(From,To).Num()==2 &&
+                        FMath::Abs(V2::DotProduct(Delta,Along)-V2::DotProduct(Court::Site(From).Half,FMath::Abs(Along.X)>.5?V2(1.,0.):V2(0.,1.)))<.01 &&
+                        FMath::Abs(V2::DotProduct(Way.Exit(From)-Way.Exit(To),V2(-Along.Y,Along.X)))<.001,
+                        TEXT("PCG door not shared by both facing bays")))return false;
+                    ++Examples;
+                }
+            }
+            // Compare the engine's paths with the transitive closure of
+            // every possible hand-drawn door set, including disconnections.
+            int Connected=0;
+            for(int Flags=0;Flags<=Court::AllRows;++Flags)
+            {
+                Map.Doors=Flags;
+                int Reach=1<<Gate;
+                for(int Step=0;Step<Court::Sites();++Step)
+                {
+                    int Was=Reach;
+                    for(int Id=0;Id<Court::Choices;++Id)if(Flags&(1<<Id))
+                    {
+                        const auto& Pair=Court::Pairs()[Id];
+                        const int Ends=(1<<Pair.First)|(1<<Pair.Last);
+                        if(Reach&Ends)Reach|=Ends;
+                    }
+                    if(Reach==Was)break;
+                }
+                const auto Route=FRun::Explore(Map,Roll);
+                if(!Require(bool(Reach&(1<<Dais))==!Route.IsEmpty() && Map.Carved()==Flags,
+                    TEXT("different architectural and gameplay graphs")))return false;
+                if(Route.IsEmpty())continue;
+                ++Connected;
+                if(!Require(Route.Num()>=5 && Route.Num()<=Court::Sites() && Route[0]==Gate && Route.Last()==Dais,
+                    TEXT("linear field endpoint error")))return false;
+                for(int K=1;K<Route.Num();++K)if(!Require(Map.Joined(Route[K-1],Route[K]),TEXT("closed wall crossed")))return false;
+            }
+            Map.Doors=0x00f9;
+            if(!Require(Map.Route()==Library,TEXT("north wing not linked")))return false;
+            Map.Doors=0x0f09;
+            if(!Require(Map.Route()==Arcade && Map.Joined(6,10),TEXT("missing door below inner hall")))return false;
+            Map.Rooms[10]=ERoom::Broken;
+            if(!Require(Map.Route().IsEmpty() && !Map.Joined(6,10),TEXT("opening in damaged bay")))return false;
+            UE_LOG(LogGuildTrial,Display,TEXT("Masonry rules | %d schedules, %d connected, %d paired approaches, main=%.2fm"),
+                Court::AllRows+1,Connected,Examples,Court::TravelTo(Spine,4)/100.);
+            return true;
+        }
         int East=0,North=0,South=0,Forward=0;
         constexpr int Runs=6000;
         for(int I=0;I<Runs;++I)
@@ -17,7 +78,7 @@
             {
                 const int Here=Path[J-1],NextCell=Path[J];
                 const auto Neighbour=[&](int K)
-                {return Map.Open(K) && FMath::Abs(K%Cols-Here%Cols)+FMath::Abs(K/Cols-Here/Cols)==1;};
+                {return Map.Open(K) && Court::Exits(Here).Contains(K);};
                 if(!Require(Neighbour(NextCell),TEXT("crossed a wall")))return false;
                 if(Visited&(1<<NextCell))
                 {
@@ -26,7 +87,12 @@
                 }
                 Visited|=uint16(1<<NextCell);
             }
-            if(Path[1]==4 && Path[2]==5)
+            if(Court::Active())
+            {
+                const int Index=Path.Find(9);
+                if(Index>=0 && Path.IsValidIndex(Index+1)){North+=Path[Index+1]==2;Forward+=Path[Index+1]==Dais;}
+            }
+            else if(Path[1]==4 && Path[2]==5)
             {
                 North+=Path[3]==1;South+=Path[3]==9;Forward+=Path[3]==6;
             }
@@ -34,11 +100,15 @@
         const int Three=North+South+Forward;
         UE_LOG(LogGuildTrial,Display,TEXT("Journey map | rolls=%d east=%d south=%d three-way=%d/%d/%d"),Runs,East,Runs-East,North,South,Forward);
         if(!Require(FMath::Abs(East-Runs/2)<Runs*.035 && Three>900,TEXT("two-way branch distribution")))return false;
-        for(const int N:{North,South,Forward})if(!Require(FMath::Abs(3*N-Three)<Three*.17,TEXT("three-way branch distribution")))return false;
+        if(Court::Active())
+        {
+            if(!Require(Three==East && FMath::Abs(North-Forward)<Three*.08,TEXT("library and throne fork distribution")))return false;
+        }
+        else for(const int N:{North,South,Forward})if(!Require(FMath::Abs(3*N-Three)<Three*.17,TEXT("three-way branch distribution")))return false;
         FState Fork;
-        Fork.Rooms[8]=ERoom::Fire;Fork.Rooms[OldTrap]=ERoom::Floor;
+        Fork.Rooms[Court::Active()?1:8]=ERoom::Fire;Fork.Rooms[OldTrap]=ERoom::Floor;
         bool Found=false;
-        for(int I=0;I<64;++I)Found|=FRun::Explore(Fork,Roll)==TArray<int>{0,4,8,4,5,6,7};
+        for(int I=0;I<64;++I)Found|=FRun::Explore(Fork,Roll)==(Court::Active()?TArray<int>{0,1,0,4,5,6,7}:TArray<int>{0,4,8,4,5,6,7});
         return Require(Found,TEXT("one-door detour must return to the junction"));
     }
     bool CheckKitchenJobs()
@@ -138,7 +208,7 @@
             J.Tick(.05);
             if(!Require(J.Teams==1+N/100 && J.Invaders.Num()==3*J.Teams,TEXT("wave clock drift")))return false;
         }
-        for(int I=0;I<600 && J.Combat();++I)J.Tick(.1);
+        for(int I=0;I<(Court::Active()?1880:600) && J.Combat();++I)J.Tick(.1);
         if(!Require(J.Beat==EBeat::TestEnd && !J.Result.Won && J.Breaches>0 &&
             J.Breaches+J.Result.Kills+J.Result.Escaped==15 && J.Data==J.BeforeTest,TEXT("breach or defeat rollback")))return false;
         J.Dismiss();J.ToggleBox();
@@ -158,7 +228,7 @@
         J.ResetRaid();J.AddWave();
         auto& Slow=J.Invaders[A];Slow.H.Stiff=Slow.H.Weak=true;Slow.Travel=0.;
         J.StepScout(Slow,.1);
-        if(!Require(FMath::IsNearlyEqual(Slow.Travel,7.5),TEXT("movement slow")))return false;
+        if(!Require(FMath::IsNearlyEqual(Slow.Travel,.1*.75*(Court::Active()?Court::Pace:MarchSpeed),.0001),TEXT("movement slow")))return false;
         Slow.Room=OldTrap;Slow.Melee=true;J.Monster[OldTrap]=40.;
         // Offset the defender by one tenth so the second hit cannot kill the
         // warrior before his slowed attack lands at exactly two seconds.

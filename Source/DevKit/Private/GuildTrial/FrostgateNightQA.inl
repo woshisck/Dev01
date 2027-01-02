@@ -1,5 +1,6 @@
 // Use two launches with an isolated copy of the ordinary third-morning
     // Counter fixture. No save fabrication, silent grants or skipped raid.
+    float WatchAtEntry=-1.f;
     void FrostNight()
     {
         using E=EAct;using K=EDeal;using It=EItem;
@@ -18,7 +19,28 @@
         case 100:
             if(!S.Planning() || S.Age<.5)return;
             if(!Require(Room==ERoom::Slime && S.Data.Rooms[NewTrap]==ERoom::Fire,TEXT("read old single codes")))return;
-            Formal=S.Data;Move(Pointer(Screen(Cell(NewTrap),10)));break;
+            // Enter an actual occupied mainline room before stacking fire.
+            // Leave its inventory untouched; the original raid follows.
+            Formal=S.Data;
+            if(Pointer(Screen(Cell(OldTrap),10))){Phase=150;Next=Elapsed+.43;}
+            break;
+        case 150:
+            Move(Click(E::InspectCell,OldTrap));break;
+        case 151:
+            if(!Require(S.RoomView==OldTrap && !Set.Watch.Active && Set.Joined && !S.Testing &&
+                Set.Tile[OldTrap].Guard && Set.Tile[OldTrap].Guard->IsVisible() &&
+                Set.Watch.Bone[2].Body->IsVisible() && Set.Watch.Puddle.Guard->IsVisible(),
+                TEXT("mainline emerald, orderly and companion")))return;
+            WatchAtEntry=Set.Watch.Bone[2].Row;
+            Capture(TEXT("09-occupied"));++Phase;Next=Elapsed+.86;break;
+        case 152:
+            if(!Require(Set.Watch.Bone[2].Row!=WatchAtEntry && S.Data==Formal,
+                TEXT("mainline poses advanced without a gameplay transaction")))return;
+            if(!Shot(TEXT("09-sweep")))Move(Click(E::InspectCell,-1));break;
+        case 153:
+            if(!Require(S.RoomView<0 && S.Data==Formal,TEXT("return from night watch")))return;
+            if(Pointer(Screen(Cell(NewTrap),10))){Phase=101;Next=Elapsed+.43;}
+            break;
         case 101:Move(Click(E::Recover,int(It::Fire)));break;
         case 102:
             if(!Require(S.Have(It::Fire) && S.Data.Rooms[NewTrap].Empty(),TEXT("planner inventory")))return;
@@ -29,6 +51,8 @@
         case 104:if(!Shot(TEXT("10-planner")))Move(Click(E::InspectCell,OldTrap));break;
         case 105:
             if(!Require(S.RoomView==OldTrap,TEXT("planner view")))return;
+            if(!Require(!Set.Watch.Bone[2].Body->IsVisible() && !Set.Watch.Puddle.Guard->IsVisible(),
+                TEXT("orderly must clear the fire lane")))return;
             if(!Shot(TEXT("11-castle")))Move(Click(E::Recover,int(It::Slime)));break;
         case 106:
             if(!Require(S.Have(It::Slime) && Room.Fire() && !Room.Slime(),TEXT("planner refund only slime")))return;

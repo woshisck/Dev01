@@ -74,7 +74,7 @@ struct FRun
     }
     void SetBeat(EBeat Step)
     {
-        Beat=Step;Age=0.;Focus=Profile=-1;NoticeTime=0;RoomView=-1;
+        EndWire();Beat=Step;Age=0.;Focus=Profile=-1;NoticeTime=0;RoomView=-1;
     }
     void Note(const FString& S,double Seconds=2.3){Notice=S;NoticeTime=Seconds;}
     void Pop(V2 At,const FString& S,uint32 Tint=0xffc366,double Height=198.)
@@ -86,6 +86,7 @@ struct FRun
     }
     void Deselect()
     {
+        if(Wiring && !Modal()){if(WireFrom>=0)WireFrom=-1;else EndWire();return;}
         if(Sheet!=EPage::None){CloseSheet();return;}
         if(Formal() && !Menu && !WantReset){Year.Aim=Year.Area=-1;Year.Drop=EItem::None;return;}
         if(WantReset){WantReset=false;return;}
@@ -102,7 +103,8 @@ struct FRun
     }
     void ChooseRoom(int I)
     {
-        if(I<0 || I>=Count || Inn() || Modal())return;
+        if(!Court::Listed(I) || Inn() || Modal())return;
+        if(Wiring){WireAction(Court::InspectBay+I);return;}
         if(Formal()){TargetRoom(I);return;}
         if(Beat==EBeat::Repair || Beat==EBeat::Recover)
         {

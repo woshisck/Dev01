@@ -54,8 +54,8 @@
         {
             const double X=P.Screen(Cell(I),100).X>800?20:1334,Y=237;
             Sheet(X,Y,246,237);Hit(E::Block,X,Y,246,237);
-            Text(Vault::Name(I,R),X+20,Y+32,140,18,SealInk(),0,true);
-            Text(FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+152,Y+32,73,14,Umber,2,true);
+            Text(P.Set.Dusk && !CanFix?P.Set.Interior(I).Name:Vault::Name(I,R),X+20,Y+32,140,18,SealInk(),0,true);
+            Text(Court::Active()?FString::Printf(TEXT("%.0f×%.0fm"),Court::Site(I).Half.X/50.,Court::Site(I).Half.Y/50.):FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+152,Y+32,73,14,Umber,2,true);
             Line(X+18,Y+58,210);
             Text(CanFix?TEXT("废墟封路，修复可通行。"):I==Gate?TEXT("入侵队伍在此集结。"):TEXT("魔王在此迎战。"),X+10,Y+88,226,15,Ink);
             Btn(E::InspectCell,CanFix?TEXT("查看废墟"):TEXT("进入房间"),X+18,Y+116,210,44,!CanFix,true,I);
@@ -76,8 +76,10 @@
         }
         const double X=Center.X>800?29.:1241.,Y=177.;
         Sheet(X,Y,331,190);Hit(E::Block,X,Y,331,190);
-        Text(RoomName(R),X+25,Y+35,231,19,Ink,0,true);
-        Text(FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+250,Y+35,62,14,Umber);
+        const FString Title=P.Set.Dusk && S.Data.Open(I)?
+            FString::Printf(TEXT("%s  ·  %s"),P.Set.Interior(I).Name,RoomName(R)):FString(RoomName(R));
+        Text(Title,X+25,Y+35,231,18,Ink,0,true);
+        Text(Court::Active()?FString::Printf(TEXT("%.0f×%.0fm"),Court::Site(I).Half.X/50.,Court::Site(I).Half.Y/50.):FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+250,Y+35,62,14,Umber);
         Line(X+23,Y+61,285);
         const TCHAR* Info=R==ERoom::Broken?TEXT("墙壁封死，勇者无法通行。"):
             R==ERoom::Entry?TEXT("讨伐队在这里集结和撤离。"):R==ERoom::Throne?TEXT("勇者抵达后会与魔王交战。"):
@@ -86,7 +88,7 @@
         Text(Info,X+20,Y+86,291,15,Ink);
         Text(R.Slime()?FString::Printf(TEXT("生命 %g / 40     攻击 %d     每秒 1 次"),S.Monster[I],S.SlimePower()):
             R==ERoom::Throne?FString::Printf(TEXT("魔王生命 %d / 50     攻击 5"),S.Data.HP):
-            FString(P.Set.OldGallery || S.Chapter()?TEXT("房间大小     4 米 × 4 米"):TEXT("内室    8.25 米 × 4.25 米")),X+19,Y+119,293,14,Umber);
+            Court::Active()?Court::Dimension(I):FString(P.Set.Dusk?TEXT("通行格     4 米 × 4 米"):P.Set.OldGallery || S.Chapter()?TEXT("房间大小     4 米 × 4 米"):TEXT("内室    8.25 米 × 4.25 米")),X+19,Y+119,293,14,Umber);
         Text(TEXT("右键收起"),X+32,Y+155,267,13,Umber);
     }
     void HeroStats(int Who,bool Pinned=false,const FRun::FScout* Scout=nullptr)
@@ -97,7 +99,7 @@
         const bool Anchor=Who==A && S.Data.Anchor && !S.Testing && !S.Live;
         const bool FromShop=IsHero && S.RaidActive() && S.RaidGuest[Who].Slot>=0;
         const double W=309,H=FromShop?355:Anchor || Scout?318:276;
-        const V2 Target=Person?P.Screen(Person->At,110):P.Screen(Who==King?V2(663,-27):S.Position);
+        const V2 Target=Person?P.Screen(Person->At,110):P.Screen(Who==King?(Court::Active()?Vault::Altar():V2(663,-27)):S.Position);
         const double X=Target.X>800?22.:1269.;
         const double Y=Pinned?181.:FMath::Clamp(Target.Y-H*.29,Scout?176.:128.,727.-H);
         Sheet(X,Y,W,H);
@@ -147,7 +149,7 @@
             Row(4,TEXT("防御修正"),FString::Printf(TEXT("%+d"),T.Armour));
             const FString Trait=S.Heroes[Who].Flee?(T.Loot?TEXT("带宝返乡"):TEXT("撤退中")):
                 S.Heroes[Who].Blind>0?TEXT("无法命中"):T.Effect>=0?FString(ItemName(T.Effect)):
-                S.Heroes[Who].Potion?FString::Printf(TEXT("火抗 (%d, %d)"),T.Memory/Cols,T.Memory%Cols):FString(TEXT("正常"));
+                S.Heroes[Who].Potion?(Court::Active()?FString::Printf(TEXT("火抗  %s"),Court::Site(T.Memory).Name):FString::Printf(TEXT("火抗 (%d, %d)"),T.Memory/Cols,T.Memory%Cols)):FString(TEXT("正常"));
             Row(5,TEXT("状态"),Trait);
             return;
         }
@@ -157,7 +159,7 @@
         Row(3,TEXT("特性"),Traits);
         if(Scout)Row(4,TEXT("状态"),Person->Flee?FString(TEXT("撤退中")):Person->Blind>0.?
             FString::Printf(TEXT("致盲   %.1f 秒"),Person->Blind):Scout->Melee?TEXT("交战中"):TEXT("探索中"));
-        if(Anchor)Text(TEXT("锚点 - 喷火陷阱   (1, 1)"),X+17,Y+273,W-34,16,0x772f84,1,true);
+        if(Anchor)Text(Court::Active()?TEXT("记忆锚点   ·   横厅的喷火陷阱"):TEXT("锚点 - 喷火陷阱   (1, 1)"),X+17,Y+273,W-34,16,0x772f84,1,true);
     }
     void Speech(int I,const FString& Content,double W,bool Anchor=false,double Shift=0.)
     {
@@ -175,8 +177,71 @@
         }
         else Text(Content,X+10,Y+26,W-20,16,Ink,1,true);
     }
+    void WireOverlay()
+    {
+        // Room labels are projections, the whole floor is the click target.
+        // The connection preview follows both endpoints, even after Q / E.
+        constexpr uint32 Join=0x80edc5,Erase=0xf39974;
+        const int Start=S.WireFrom,Hovering=CellAt(P.Plane(P.Mouse));
+        const bool HoverLink=Start>=0 && S.Data.Open(Hovering) && Court::MaskOf(Start,Hovering)!=0;
+        for(int K=0;K<Court::Choices;++K)
+        {
+            const auto& Road=Court::Links()[K];
+            const bool On=S.Data.Joined(Road.A,Road.B);
+            const bool Pointed=HoverLink && Road.Other(Start)==Hovering;
+            if(!On && !Pointed)continue;
+            const uint32 Tone=Pointed?(On?Erase:Sun):Join;
+            TArray<V2> Curve;
+            for(int I=0;I<Road.N;++I)Curve.Add(P.Screen(Road.Nodes[I],41.));
+            Path(Curve,Shadow,8.,.78); Path(Curve,Tone,Pointed?4.:2.5,Pointed?1.:.84);
+            const auto At=P.Screen((Road.Nodes[Road.Out]+Road.Nodes[Road.In])*.5,41.);
+            Path({At+V2(-7,0),At+V2(0,-7),At+V2(7,0),At+V2(0,7),At+V2(-7,0)},Tone,2.4,.94);
+            Box(At.X-2,At.Y-2,4,4,Tone,1.,2);
+        }
+        if(Start>=0 && !HoverLink && Hovering!=Start && P.Mouse.X>3. && P.Mouse.Y>3.)
+        {
+            const V2 From=P.Screen(Court::Point(Start),44.),To=P.Mouse;
+            const double Margin=(To-From).Size();
+            for(double Offset=32;Offset<Margin-12.;Offset+=15.)
+            {
+                const V2 Mid=From+(To-From)*(Offset/Margin);
+                Box(Mid.X-2.,Mid.Y-2.,4.,4.,Hovering>=0?Erase:Sun,.83,2.);
+            }
+        }
+        for(int I=0;I<Court::Sites();++I)
+        {
+            if(!S.Data.Open(I))continue;
+            const auto Pinned=P.Screen(Court::Core(I),41.);
+            if(Pinned.X<54. || Pinned.X>1546. || Pinned.Y<77. || Pinned.Y>737.)continue;
+            const bool Active=Start==I,Adjacent=Start>=0 && Court::MaskOf(Start,I)!=0;
+            const bool Hot=Hovering==I;
+            const bool Shut=Adjacent && S.Data.Joined(Start,I);
+            const uint32 Tone=Active?Sun:Adjacent?(Shut?Erase:Join):Hot?Light:Start<0?Ivory:0x8999a8;
+            if(Active || (Hot && (Start<0 || Adjacent)))
+                Outline(Court::Core(I),Court::Site(I).Half-V2(76.,76.),Tone,27.,3.4);
+            FString Line=Court::Site(I).Name;
+            if(Adjacent)Line=(Shut?FString(TEXT("断开 ")):FString(TEXT("连接 ")))+Line;
+            const double Half=Line.Len()*7.75+13.;
+            Frame(Pinned.X-Half,Pinned.Y-16.,2.*Half,32.,Dark,Tone,6.);
+            Text(Line,Pinned.X-Half,Pinned.Y,2.*Half,15.,Tone,1,true);
+        }
+    }
+    void Architect()
+    {
+        if(!S.CanWire())return;
+        const double Row=S.Formal()?190.:158.;
+        Btn(E::InspectCell,S.Wiring?TEXT("完成连线  L"):TEXT("连接房间  L"),S.Formal()?142.:26.,Row,134.,S.Formal()?38.:42.,S.Wiring,true,Court::EditDoors,15.);
+        if(!S.Wiring)return;
+        Btn(E::InspectCell,TEXT("恢复直路"),26.,Row+49.,134.,40.,false,S.Data.Doors!=Court::Spine,Court::RestoreSpine,15.);
+        const auto& R=S.Road;
+        const auto Stats=R.Num()>1?FString::Printf(TEXT("入口 → 王座     %.1f 米"),Court::TravelTo(R,R.Num()-1)/100.):FString(TEXT("入口与王座尚未连通"));
+        Frame(26.,Row+96.,183.,34.,Dark,R.Num()>1?Jade:Red,5.);
+        Text(Stats,28.,Row+113.,179.,14.,R.Num()>1?Light:Red,1,true);
+    }
+
     void CastleLabels()
     {
+        if(S.Wiring && S.CanWire()){WireOverlay();return;}
         if(S.Chapter())
         {
             if(S.ShowPath && !S.Combat() && !S.Held())Preview();
@@ -185,16 +250,16 @@
         else if(S.Beat==Step::Pack || S.Beat==Step::LayTrap || S.Beat==Step::Spark || S.Beat==Step::Warning ||
             S.Planning() || S.Beat==Step::Sandbox || S.Building || S.Beat==Step::ReadyAgain)Preview();
         const int Under=CellAt(P.Plane(P.Mouse));
-        for(int I=0;I<Count;++I)
+        for(int I=0;I<Court::Sites();++I)
         {
             const bool Target=((S.Beat==Step::Repair || S.Beat==Step::LayTrap || S.Beat==Step::Recover || S.Beat==Step::PutSlime) && I==OldTrap) ||
                 (S.Beat==Step::PutFire && I==NewTrap);
             const bool GoodDrop=P.Drag!=It::None && S.CanPlace(P.Drag,I);
             if(Target || GoodDrop || S.Focus==I || ((S.Beat==Step::Sandbox || S.Planning()) && Under==I))
-                Outline(Cell(I),{183,183},GoodDrop?(Under==I?Light:Jade):Sun,22,Under==I?5.:3.2);
+                Outline(Court::Active()?Court::Core(I):Cell(I),Court::Active()?Court::Site(I).Half-V2(42.,42.):V2(183,183),GoodDrop?(Under==I?Light:Jade):Sun,22,Under==I?5.:3.2);
             if(S.Data.Rooms[I].Slime() && S.Monster[I]>0 && S.Combat())
             {
-            auto Q=P.Screen(Cell(I)+(P.Set.OldGallery?V2(55,0):Vault::Ledger(Vault::Guard())),172);Health(Q,S.Monster[I]/40.,Jade,83);
+            auto Q=P.Screen(Court::Active()?Court::Nest(I):Cell(I)+(P.Set.OldGallery?V2(55,0):Vault::Ledger(Vault::Guard())),172);Health(Q,S.Monster[I]/40.,Jade,83);
             }
         }
         if(S.Beat==Step::Repair && S.Focus<0)
@@ -240,7 +305,16 @@
             const int Unit=S.Invaders.IsEmpty()?INDEX_NONE:P.Hero(P.Mouse,true);
             if(Unit!=INDEX_NONE)HeroStats(S.Invaders[Unit].Kind,false,&S.Invaders[Unit]);
             else if(S.RaidActive() && S.Profile>=0)HeroStats(S.Profile,true);
-            else {const int Who=P.Hero(P.Mouse);if(Who>=0)HeroStats(Who);}
+            else
+            {
+                int Who=P.Hero(P.Mouse);
+                if(Court::Active() && !S.Inn())
+                {
+                    if(Who==King)Who=-1;
+                    if(Who<0 && P.HeroInCircle(P.Mouse,Vault::Altar(),94.,105.))Who=King;
+                }
+                if(Who>=0)HeroStats(Who);
+            }
         }
     }
     void Order(int I,EItem Item)

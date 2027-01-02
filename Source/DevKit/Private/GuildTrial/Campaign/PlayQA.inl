@@ -13,6 +13,7 @@
     // An offscreen Slate window synthesises a move to its origin between
     // frames. Route the held pointer through the widget on every test tick.
     int HeldOffer=-1;
+    int LastMeasuredRound=-1;
     void HoldSalePointer()
     {
         if(HeldOffer<0 || Stop)return;
@@ -22,6 +23,7 @@
     }
     int BeforeServe=0,BeforeFruit=0,BeforeAle=0,BeforeBread=0,BeforeBrew=0;
     V2 HostBefore=V2::ZeroVector;
+    int FormalLinks=0;
     void PlayCampaign()
     {
         using Q=Charter::ECall;using Pg=Charter::EPage;using It=EItem;
@@ -118,6 +120,21 @@
         case 120:Command(Q::Switch);break;
         case 121:
             if(!Require(!S.Inn() && !Y.InBattle(),TEXT("switch before combat")))return;
+            if(Court::Linear() && FormalLinks<6)
+            {
+                switch(FormalLinks++)
+                {
+                case 0:if(!Require(S.CanWire() && Click(EAct::InspectCell,Court::EditDoors),TEXT("campaign connection control")))return;break;
+                case 1:if(!Require(S.Wiring && Pointer(Screen(Court::Core(NewTrap))),TEXT("campaign click inner hall")))return;break;
+                case 2:if(!Require(S.WireFrom==NewTrap && Pointer(Screen(Court::Core(Dais))),TEXT("campaign select last link")))return;break;
+                case 3:
+                    if(!Require(S.Data.Joined(NewTrap,Dais) && S.Road.Num()>=5 && S.WireFrom<0,TEXT("cannot sever the last royal route")))return;
+                    Shot(TEXT("72a-only-road"));break;
+                case 4:Pointer(Screen(Court::Core(OldTrap)),true);break;
+                case 5:if(!Require(!S.Wiring && !S.Modal(),TEXT("right click leaves campaign edit")))return;break;
+                }
+                return;
+            }
             if(!Shot(TEXT("72-keep")))Command(Q::Visit,3);break;
         case 122:if(!Shot(TEXT("73-shop")))Command(Q::Buy,int(It::Gargoyle));break;
         case 123:Command(Q::ShopPage,1);break;
@@ -131,7 +148,19 @@
         case 129:
             if(!Require(Y.Page==Pg::Night && S.Data.Qty(It::WeakPotion)==BeforeBrew+1 && !Y.Lab.Jobs[3].Days,
                 TEXT("finish job overnight")))return;
-            if(!Shot(TEXT("75-night")))Command(Q::EndDay);break;
+            if(!Shot(TEXT("75-night")))
+            {
+                // Reproduce either visitor and the following two assaults.
+                // This input belongs to the automation driver, never to play.
+                int32 ReplaySeed=0;
+                if(Court::Linear() && FParse::Value(FCommandLine::Get(),TEXT("CourtDayTwoSeed="),ReplaySeed))
+                {
+                    S.Year.Rng.Initialize(ReplaySeed);
+                    UE_LOG(LogGuildTrial,Display,TEXT("Campaign replay | before day 2 seed=%d"),ReplaySeed);
+                }
+                Command(Q::EndDay);
+            }
+            break;
         case 130:
             if(!Require(Cx.Day==2 && S.Inn() && Y.Page==Pg::News,TEXT("next dawn")))return;
             if(!Shot(TEXT("76-trader")))Command(Q::Agree);break;
@@ -151,7 +180,7 @@
             if(!Shot(TEXT("81-guard")))Command(Q::Muster);break;
         case 141:if(!Shot(TEXT("82-muster")))Command(Q::Engage);break;
         case 142:
-            if(!Require(Y.InBattle() && Y.War.Waves==1 && Y.War.Living(true)==3,TEXT("first wave")))return;
+            if(!Require(!S.CanWire() && !S.Wiring && Y.InBattle() && Y.War.Waves==1 && Y.War.Living(true)==3,TEXT("first wave")))return;
             if(!Shot(TEXT("83-ready")))To(DragOver(It::Bomb,Screen(Cell(Gate))));break;
         case 143:
             if(!Require(!S.Have(It::Bomb) && Y.War.Rounds==0,TEXT("free active item")))return;
@@ -172,6 +201,13 @@
             const bool Large=Cx.Day==5;
             if(Y.InBattle())
             {
+                // A large raid can legitimately take longer than the idle
+                // watchdog. Require another resolved turn, not an animated frame.
+                if(Court::Active() && S.Speed>0 && LastMeasuredRound!=Y.War.Rounds)
+                {
+                    LastMeasuredRound=Y.War.Rounds;
+                    ProgressAt=Elapsed;
+                }
                 if(Y.War.Rounds>4 && Shot(Large?TEXT("90-battle"):TEXT("86-motion")))return;
                 if(Y.War.Waves>=2)Shot(Large?TEXT("90b-assault"):TEXT("86b-assault"));
                 return;

@@ -10,8 +10,40 @@
             if(!M.Node || !M.Node->IsVisible() || T.Clear->IsVisible()!=S.Data.Open(I))return false;
             if(!M.Node->GetRelativeLocation().Equals(Art::FDiorama::XYZ(Vault::Centre(I)),.001))return false;
             if(T.Debris && T.Debris->IsVisible()==T.Clear->IsVisible())return false;
-            if(!M.Surface || M.Surface->IsVisible()!=S.Data.Open(I) ||
-               M.Surface->GetStaticMesh()->GetName()!=FString::Printf(TEXT("SM_FG_V%02dFloor"),I+1))return false;
+            if(!M.Surface || !M.Surface->GetStaticMesh() || M.Surface->IsVisible()!=S.Data.Open(I))return false;
+            const bool Slate=FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")) &&
+                             FParse::Param(FCommandLine::Get(),TEXT("SlateRooms"));
+            if(Vault::Ash())
+            {
+                // Read the actual deck edges and camera schedule after every repair.
+                const UStaticMesh* Shape=M.Surface->GetStaticMesh();
+                const FBox Box=Shape->GetBoundingBox().TransformBy(M.Surface->GetRelativeTransform());
+                if(!FMath::IsNearlyEqual(Box.Min.X,-Vault::West(I),.03) ||
+                   !Box.Max.Equals({Vault::EastEdge(I),600.,0.},.03) || !FMath::IsNearlyEqual(Box.Min.Y,-600.,.03))return false;
+                if(Set.Ward.Cells[I].Lights.Num()!=5 || !M.Surface->GetMaterial(0) ||
+                   !M.Surface->GetMaterial(0)->GetName().StartsWith(TEXT("MI_AW_")))return false;
+                if(I!=Gate && I!=Dais && !M.BrokenFloor)return false;
+            }
+            else if(Slate)
+            {
+                // The practice set has two continuous receivers. Check the
+                // actual mesh, material, top plane and footprint on each visit.
+                const UStaticMesh* Deck=M.Surface->GetStaticMesh();
+                const FString Field=I==4?TEXT("SM_SC_WellField"):TEXT("SM_SC_Field");
+                const FBox Box=Deck->GetBoundingBox();
+                if(Deck->GetName()!=Field || !M.Surface->GetMaterial(0) ||
+                   M.Surface->GetMaterial(0)->GetName()!=TEXT("M_SC_Field") ||
+                   !Box.Max.Equals({412.5,212.5,0.},.01) || !Box.Min.Equals({-412.5,-212.5,-17.1},.01) ||
+                   !M.Surface->GetRelativeTransform().Equals(FTransform::Identity,.001))return false;
+                if(I!=Gate && I!=Dais)
+                {
+                    const bool Hole=I==1 || I==8 || I==10 || I==11;
+                    const FString Before=Hole?FString::Printf(TEXT("SM_FG_V%02dBreach"),I+1):Field;
+                    if(!M.BrokenFloor || !M.BrokenFloor->GetStaticMesh() ||
+                       M.BrokenFloor->GetStaticMesh()->GetName()!=Before)return false;
+                }
+            }
+            else if(M.Surface->GetStaticMesh()->GetName()!=FString::Printf(TEXT("SM_FG_V%02dFloor"),I+1))return false;
             if(M.BrokenFloor && M.BrokenFloor->IsVisible()==M.Surface->IsVisible())return false;
             if(M.Winch && M.Winch->IsVisible()!=(S.Data.Open(I) && !S.Data.Open(I+Cols)))return false;
             for(int D=0;D<4;++D)
@@ -24,6 +56,18 @@
                 if(!M.Leaf[D]->GetRelativeLocation().Equals(Sill,.01))return false;
                 const bool Through=S.Data.Open(I) && S.Data.Open(J);
                 if(Through && (M.Leaf[D]->IsVisible() || M.Header[D]->IsVisible()))return false;
+                if(Slate)
+                {
+                    int BackCount=0;
+                    for(USceneComponent* Child:M.Leaf[D]->GetAttachChildren())
+                    {
+                        auto* Plate=Cast<UStaticMeshComponent>(Child);
+                        if(!Plate || !Plate->GetStaticMesh() || Plate->GetStaticMesh()->GetName()!=TEXT("SM_SC_GateBack"))continue;
+                        if(Plate->IsVisible()!=M.Leaf[D]->IsVisible() || (Through && Plate->IsVisible()))return false;
+                        ++BackCount;
+                    }
+                    if(BackCount!=1)return false;
+                }
                 if((D==1 || D==2) && (!M.Return[D] || M.Return[D]->IsVisible()!=Through))return false;
             }
             if(I==Gate || I==Dais || !S.Data.Open(I))continue;
@@ -44,7 +88,8 @@
                 const V2 Mid=Vault::Socket(L,R);
                 const int Dir=R-L==Cols?2:L-R==Cols?0:R>L?1:3;
                 const V2 GatePoint=Vault::Centre(L)+Vault::Sill(L,Dir);
-                const double AtDoor=(Dir%2)?412.5/Vault::PitchX:212.5/Vault::PitchY;
+                const V2 Local=Vault::Sill(L,Dir);
+                const double AtDoor=(Dir%2)?FMath::Abs(Local.X)/Vault::PitchX:FMath::Abs(Local.Y)/Vault::PitchY;
                 const V2 Feet=Vault::Site(Vault::Walk(L,R,AtDoor,Lane));
                 if((GatePoint-Feet).Size()>68.)return false;
                 const V2 Mark=Vault::Site(Vault::Walk(L,R,.5,Lane));

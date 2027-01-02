@@ -134,8 +134,63 @@ struct FUnit
     int Stun=0,Bleed=0,Curse=0;
     uint8 Status=0;
     bool Held=false,Skipped=false,Reacted=false;
-    double Walk=0.,Slash=0.,Hit=0.,Fall=0.,Drop=0.,StepTime=0.;
+    double Walk=0.,Duration=.55,Slash=0.,Hit=0.,Fall=0.,Drop=0.,StepTime=0.;
     V2 Position=V2::ZeroVector,Origin=V2::ZeroVector,PriorSlot=V2::ZeroVector;
+    // Rules resolve a round immediately. Show the impact on the far
+    // side of the threshold instead of back in the previous room.
+    double HitWait=0.;
+    // Two abreast at the sill. The initiative order is stable for a whole
+    // crossing, so defeats and status changes never swap lanes mid-flight.
+    double Aisle=0.,GapBefore=0.,ColumnSpan=0.;
+    void Through(int Index,int Total)
+    {
+        const int Row=Index/2,Across=FMath::Min(2,Total-Row*2);
+        Aisle=((Index%2)-.5*(Across-1))*108.;
+        GapBefore=Row*86.;
+        ColumnSpan=(FMath::DivideAndRoundUp(Total,2)-1)*86.;
+    }
+    double AdvanceOn(double Distance,double Fraction)const
+    {
+        return Court::Linear()?FMath::Clamp(Fraction*(Distance+ColumnSpan)-GapBefore,0.,Distance):Fraction*Distance;
+    }
+    double Crossing()const
+    {
+        if(!Court::Active() || Walk<=0.)return 0.;
+        if(const auto* Road=Court::Edge(From,CellId))
+        {
+            if(Court::Linear())return FMath::Max(0.,Walk-Duration+
+                Duration*(FMath::Min(Road->Enter(From)+134.,Road->Length)+GapBefore)/(Road->Length+ColumnSpan));
+            const double Inside=Road->Length-Road->Enter(From);
+            return FMath::Max(0.,Walk-FMath::Max(0.,Inside-134.)/Court::RoundRun);
+        }
+        return CellId==Gate?FMath::Max(0.,Walk-466./Court::RoundRun):0.;
+    }
+    V2 TravelPoint(double Lane)const
+    {
+        if(Walk<=0.)return Position;
+        const double T=1.-Walk/Duration;
+        const auto* Road=Court::Edge(From,CellId);
+        if(!Road && Court::Linear() && CellId==Gate && From==Gate)
+        {
+            // The landing is four metres long. Fan out only after the sill.
+            const auto Forward=Court::Arrival();
+            const auto Centre=Court::Core(Gate);
+            const auto Before=V2::DotProduct(Centre-Origin,Forward);
+            const auto Distance=Before*T;
+            const double Final=FMath::Clamp((Distance-Before+312.)/312.,0.,1.);
+            return Origin+Forward*Distance+(Position-Origin-Forward*Before)*Final;
+        }
+        if(!Road)return FMath::Lerp(Origin,Position,T);
+        // Collapse the ranks before the actual sill. Some streets have
+        // long bridges, others only an arch between the two interiors.
+        const double Out=FMath::Min(Road->Length/3.,Road->Length-Road->Enter(CellId)-81.);
+        const double In=FMath::Min(Road->Length/3.,Road->Length-Road->Enter(From)-81.);
+        const double Travelled=AdvanceOn(Road->Length,T);
+        const double Start=FMath::Clamp(1.-Travelled/FMath::Max(1.,Out),0.,1.);
+        const double End=FMath::Clamp(1.-(Road->Length-Travelled)/FMath::Max(1.,In),0.,1.);
+        const V2 Near=Road->Sample(From,0.,Lane),Far=Road->Sample(From,Road->Length,Lane);
+        return Road->Sample(From,Travelled,Lane)+(Origin-Near)*Start+(Position-Far)*End;
+    }
     const FStats& Info()const{return Fighters[int(Type)];}
     bool Human()const{return Type<=EType::Priest;}
     bool Alive()const{return HP>0;}
@@ -179,10 +234,10 @@ struct FRoom
         }
     }
 };
-struct FZone { int Sand=0,Seal=0,NextTrap=0;bool Smoke=false,Acid=false;double Flash=0.,Spring=0.; };
+struct FZone { int Sand=0,Seal=0,NextTrap=0;bool Smoke=false,Acid=false;double Flash=0.,Spring=0.,Fuse=0.; };
 struct FReserve {I Id;int CellId;};
 struct FRecovery {I Id;int Days;};
-struct FAlert {int CellId;FString Caption;uint32 Tint;double Left=1.3;};
+struct FAlert {int CellId;FString Caption;uint32 Tint;double Left=1.3,Wait=0.;};
 struct FBattle
 {
     TArray<FUnit> Units;
@@ -230,7 +285,7 @@ struct FBattle
     void Say(int Room,const FString& Line,uint32 Tint=0xffd27e)
     {
         for(int J=Cues.Num()-1;J>=0;--J)if(Cues[J].CellId==Room)Cues.RemoveAt(J);
-        Cues.Add({Room,Line,Tint});
+        Cues.Add({Room,Line,Tint,1.3,Zones[Room].Fuse});
         Record(Room,Line);
     }
     FUnit& Spawn(EType Type,int Room,int Group=-1)
@@ -253,7 +308,16 @@ struct FBattle
             FUnit& U=Spawn(EType(Who),Gate);
             U.Status=SavedDoses.Take(Who);
             if(U.Status)Record(Gate,FString::Printf(TEXT("酒馆的加料餐点生效    %s   ·   %s"),U.Info().Title,*U.Ailments()));
-            U.Origin=Cell(Gate)+Vault::Ledger({-336.,-68.+21.*J});U.Walk=.55;
+            U.Origin=Court::Active()?Court::Entry(0.,FMath::Clamp(57.*(J-(Row.Size-1)*.5),-205.,205.)):
+                Cell(Gate)+Vault::Ledger({-336.,-68.+21.*J});
+            if(Court::Linear())
+            {
+                U.Through(J,Row.Size);
+                U.Origin=Court::Origin()+Court::Rail()*(U.Aisle*.61)-
+                    Court::Arrival()*FMath::Clamp(U.GapBefore-.5*U.ColumnSpan,-148.,148.);
+            }
+            U.Walk=U.Duration=Court::Active()?800./Court::RoundRun:.55;
+            if(Court::Active())Anim=FMath::Max(Anim,U.Walk);
         }
         Say(Gate,FString::Printf(TEXT("第 %d 波入侵  ·  %d 人"),Waves,Row.Size));
     }
@@ -304,7 +368,9 @@ struct FBattle
             }
             else Slot=V2((Team?-1.:1.)*(103.+File*94.),Y);
             if(U.Type==EType::Slime || U.Type==EType::Gargoyle)Slot=V2::ZeroVector;
-            const V2 NextSlot=Cell(Room)+Vault::Ledger(Slot);
+            const V2 NextSlot=Court::Active()?
+                ((U.Type==EType::Slime || U.Type==EType::Gargoyle)?Court::Nest(Room):Court::Formation(Room,Slot)):
+                Cell(Room)+Vault::Ledger(Slot);
             if(!NextSlot.Equals(U.Position,.01) && U.Walk<=0. && U.Drop<=0. && !U.Skipped)
             {U.PriorSlot=U.Position;U.StepTime=.41;}
             if(!U.Skipped || U.Walk>0.)U.Position=NextSlot;
@@ -315,9 +381,27 @@ struct FBattle
     {
         auto Fade=[Delta](double& Clock){Clock=FMath::Max(0.,Clock-Delta);};
         Fade(Anim);
-        for(auto& U:Units){Fade(U.Walk);Fade(U.Hit);Fade(U.Slash);Fade(U.Fall);Fade(U.Drop);Fade(U.StepTime);}
-        for(auto& Zone:Zones){Fade(Zone.Flash);Fade(Zone.Spring);}
-        for(auto& Cue:Cues)Fade(Cue.Left);
+        for(auto& U:Units)
+        {
+            if(U.Alive() || U.HitWait>0. || !Court::Active())Fade(U.Walk);
+            Fade(U.Slash);Fade(U.Drop);Fade(U.StepTime);
+            if(U.HitWait>0.)Fade(U.HitWait);
+            else {Fade(U.Hit);Fade(U.Fall);}
+        }
+        for(auto& Zone:Zones)
+        {
+            Fade(Zone.Flash);Fade(Zone.Spring);
+            if(Zone.Fuse>0.)
+            {
+                Fade(Zone.Fuse);
+                if(Zone.Fuse==0.)Zone.Flash=.53;
+            }
+        }
+        for(auto& Cue:Cues)
+        {
+            if(Cue.Wait>0.)Fade(Cue.Wait);
+            else Fade(Cue.Left);
+        }
         Cues.RemoveAll([](const FAlert& Cue){return Cue.Left<=0.;});
     }
     #include "GuildTrial/Campaign/Turns.inl"

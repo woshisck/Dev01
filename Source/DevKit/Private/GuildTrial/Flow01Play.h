@@ -233,6 +233,17 @@ struct FGame : TSharedFromThis<FGame>
         if(!Boom.IsValid() || !Lens.IsValid() || Ext.X<1 || Ext.Y<1)return;
         if(WatchingNest && !NestReady())WatchingNest=false;
         if(WatchingNest){ViewKey=INDEX_NONE;Lens->SetFieldOfView(S.Backstage?29.7f:36.87f);NurseryLens();return;}
+        if(Set.Watch.Active && Set.Watch.Close)
+        {
+            const auto& W=Set.Watch;
+            const FVector Target=Art::FDiorama::XYZ(Vault::Centre(W.Room()))+W.Focus();
+            const double Ratio=Ext.X/(1600.*Scale(Ext));
+            ViewKey=INDEX_NONE;Lens->SetFieldOfView(29.f);
+            Boom->SetWorldRotation(FRotator(-19.,-27.,0.));
+            Boom->TargetArmLength=W.Span()*Ratio/(2.*FMath::Tan(FMath::DegreesToRadians(.5*Lens->FieldOfView)));
+            Boom->TargetOffset=Set.WorldPos(V2(Target),Target.Z)-Pawn->GetActorLocation();
+            return;
+        }
         if(Set.GelPlay.Active())
         {
             const double Ratio=Ext.X/(1600.*Scale(Ext));
@@ -247,6 +258,16 @@ struct FGame : TSharedFromThis<FGame>
             // Perspective and centre of the original B three-quarter camera, in cm.
             const double Ratio=Ext.X/(1600.*Scale(Ext));
             const int I=S.RoomView;
+#if defined(YOG_SLATE_WARD)
+            if(Vault::Ash() && !Set.OldGallery)
+            {
+                if(ViewKey!=10+I)RoomPan=V2::ZeroVector;
+                const auto& CameraPose=Set.Ward.Cells[I];
+                const V2 XY=Vault::Centre(I)+RoomPan+V2(CameraPose.Target);
+                FrameView(10+I,Set.WorldPos(XY,CameraPose.Target.Z),CameraPose.Arm*RoomZoom*Ratio*LensScale(CameraPose.Field),CameraPose.Pitch,CameraPose.Yaw+45.,CameraPose.Field);
+                return;
+            }
+#endif
             const bool Special=!Set.OldGallery && (I==Gate || I==Dais || !S.Data.Open(I));
             const bool Crown=I==Dais || I==Gate;
             const FRotator Face(Special?-40.:-40.60,Special?-32.5:-22.67,0);
@@ -300,11 +321,15 @@ struct FGame : TSharedFromThis<FGame>
         Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
         Lens->SetConstraintAspectRatio(false);Lens->SetFieldOfView(29.f);
         if(FParse::Param(FCommandLine::Get(),TEXT("FrostgatePractice")))S.OpenPractice();else OpenAtelier();
+        if(S.Testing && Set.Watch.Active)Set.Watch.Select(S,Set.Watch.Shot);
         if(S.Testing && Set.StoryCast && !Set.OldGallery && FParse::Param(FCommandLine::Get(),TEXT("RavenGelPractice")))
         {
             S.InspectCell(OldTrap);
             if(S.RoomView==OldTrap && Set.Tile[OldTrap].Guard)Set.StartGelPractice(OldTrap);
         }
+#if defined(YOG_SLATE_WARD)
+        if(Vault::Ash())Art::AshWard::SetCamera(Lens.Get());
+#endif
         Boom->bDoCollisionTest=false;Camera();Set.Update(S,Yaw);
         if(Fusion())Set.FrameInn(S,Yaw,*Lens.Get());
         HUD=SNew(SStory,AsShared());
@@ -495,6 +520,7 @@ struct FGame : TSharedFromThis<FGame>
     }
     bool Down(V2 P,bool Right)
     {
+        if(Set.Watch.Active)return false;
         Hover(P);
         if(Set.GelPlay.Active())
         {
@@ -675,6 +701,27 @@ struct FGame : TSharedFromThis<FGame>
     void Keys(double Dt)
     {
         auto Key=[&](FKey K){return PC->WasInputKeyJustPressed(K);};
+        if(Set.Watch.Active)
+        {
+            auto& W=Set.Watch;
+            if(Key(EKeys::Escape))
+            {
+                W.Active=false;W.Cut=true;RoomZoom=1.;RoomPan=V2::ZeroVector;
+                ResetInput();return;
+            }
+            if(Key(EKeys::H))W.HUD=!W.HUD;
+            if(Key(EKeys::V)){W.Close=!W.Close;W.Cut=true;}
+            if(Key(EKeys::SpaceBar))W.Paused=!W.Paused;
+            if(!W.Paused)W.Time+=Dt;
+            const FKey Hot[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+            int Pick=INDEX_NONE;
+            if(Key(EKeys::Right))Pick=W.Shot+1;
+            if(Key(EKeys::Left))Pick=W.Shot+Art::WatchArt::Shots-1;
+            if(Key(EKeys::R))Pick=W.Shot;
+            for(int I=0;I<Art::WatchArt::Shots;++I)if(Key(Hot[I]))Pick=I;
+            if(Pick!=INDEX_NONE){W.Select(S,Pick);RoomZoom=1.;RoomPan=V2::ZeroVector;}
+            return;
+        }
         if(Set.GelPlay.Active())
         {
             auto& Play=Set.GelPlay;
@@ -790,7 +837,7 @@ struct FGame : TSharedFromThis<FGame>
         if(Case==TEXT("RavenGel"))ReplayGelAim();
 #endif
         Keys(Delta);
-        if(!Set.GelPlay.Active() && !Lesson && !bAwaitPlayer)S.Tick(Delta);
+        if(!Set.GelPlay.Active() && !Set.Watch.Active && !Lesson && !bAwaitPlayer)S.Tick(Delta);
         CheckFloor();Introduce();
         if(S.Bell>=0)
         {

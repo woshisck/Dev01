@@ -21,7 +21,8 @@
                 for(int J=0;J<4;++J)
                 {
                     auto& U=Spawn(EType::Assassin,Room,Gang);
-                    U.Origin=Cell(Room)+Vault::Ledger({J%2?269.:-269.,J<2?145.:-145.});
+                    const V2 Edge(J%2?269.:-269.,J<2?145.:-145.);
+                    U.Origin=Court::Active()?Court::Formation(Room,Edge):Cell(Room)+Vault::Ledger(Edge);
                     U.Walk=.55;
                 }
             }
@@ -69,8 +70,8 @@
         }
         else
         {
-            const int Next=Room+Steps[F.Direction];
-            const bool Clear=D.Open(Next) && (Cell(Next)-Cell(Room)).SizeSquared()<=Side*Side &&
+            const int Next=Court::Compass(Room,F.Direction);
+            const bool Clear=D.Open(Next) && !D.Shuttered(Room,Next) &&
                              !Zones[Room].Seal && !Zones[Next].Seal;
             TArray<int> Pool;
             for(int J=0;J<Units.Num();++J)if(Units[J].Human() && Units[J].CellId==Room && Units[J].Alive())Pool.Add(J);
@@ -82,7 +83,7 @@
                 Pool.RemoveAtSwap(Choice);
             }
             Say(Room,Clear?TEXT("悬木   ·   击退"):TEXT("悬木   ·   撞墙眩晕"));
-            if(Clear)Traps(Map,R);
+            if(Clear){ArrangePassage();Traps(Map,R);}
         }
         Zones[Room].Flash=.35;Lock();Arrange();return true;
     }

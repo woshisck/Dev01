@@ -3,7 +3,7 @@
     struct FSocketProp
     {
         EItem Kind=EItem::None;
-        USceneComponent* Handle=nullptr;
+        USceneComponent *Handle=nullptr,*Moving=nullptr;
         void Clear()
         {
             if(Handle)
@@ -13,7 +13,7 @@
                 for(int K=Children.Num()-1;K>=0;--K)Children[K]->DestroyComponent();
                 Handle->DestroyComponent();
             }
-            Handle=nullptr;Kind=EItem::None;
+            Handle=Moving=nullptr;Kind=EItem::None;
         }
     };
     FSocketProp Posts[Count],Mechanisms[Count];
@@ -24,7 +24,40 @@
         if(Placement==EItem::None || Placement==EItem::Fire || Placement==EItem::Slime)return;
         Socket.Kind=Placement;
         auto* Pivot=Socket.Handle=Group({},FloorNode);
-        if(Placement==EItem::Gargoyle)
+        if(Court::Active() && Dusk && Placement==EItem::Axe)
+        {
+            // Reap's ceiling anchor, bracket and blade share the original pivot.
+            for(int Index:{1013,1015})
+            {
+                auto* PieceModel=SixKit.FindRef(Index);
+                if(!PieceModel)continue;
+                auto Form=PieceModel->GetRelativeTransform();
+                Form.AddToTranslation(-XYZ(Court::Local({2255,-2600})));
+                TakeStone(PieceModel,Pivot,Form);
+            }
+            Socket.Moving=Group({0.,0.,460.},Pivot);
+            TakeStone(SixKit.FindRef(1017),Socket.Moving,
+                FTransform(FRotator(0.,-67.,0.),{0.,0.,-208.}));
+        }
+        else if(Court::Active() && Dusk && Placement==EItem::Cage)
+        {
+            for(int Sign:{-1,1})
+                TakeStone(Ironwork,Pivot,FTransform(FRotator(0.,Sign*72.,0.),{Sign*139.,-42.,166.}));
+        }
+        else if(Dusk && Placement==EItem::Axe)
+        {
+            // The ceiling clevis stays fixed while the steel blade pivots at
+            // its own spindle. Both belong to this one removable socket.
+            DuskPart(Pivot,TEXT("Pivot"),{8.,-47.,247.},8.);
+            Socket.Moving=Group({8.,-47.,247.},Pivot);
+            DuskPart(Socket.Moving,TEXT("Axe"));
+        }
+        else if(Dusk && Placement==EItem::Cage)
+        {
+            DuskPart(Pivot,TEXT("Bars"),{0.,-123.,3.},0.,FVector(1.),2);
+            DuskPart(Pivot,TEXT("Anchors"),{0.,0.,3.},0.,FVector(1.),2);
+        }
+        else if(Placement==EItem::Gargoyle)
         {
             if(auto* M=FrostPiece(Pivot,TEXT("VWing")))M->SetCastShadow(true);
         }
@@ -92,6 +125,14 @@
             }
             Show(Post.Handle,Visible);Show(Lever.Handle,Visible && (!Site.Used || Zone.Spring>0.));
             if(!Visible)continue;
+            const auto Offset=Court::Active()?XYZ(Court::Nest(J)-Court::Point(J)):FVector::ZeroVector;
+            if(Court::Active() && Post.Handle)
+            {
+                // The ceiling blade hangs over the pressure-plate lane;
+                // living sentries and cages use the clear defender strip.
+                if(Post.Kind==EItem::Axe)Post.Handle->SetRelativeLocation(XYZ(Court::Torch(J)-Court::Point(J)));
+                else if(Post.Kind!=EItem::Gargoyle)Post.Handle->SetRelativeLocation(Offset);
+            }
             if(Post.Handle && Post.Kind==EItem::Gargoyle)
             {
                 double Attack=0.;
@@ -101,14 +142,20 @@
                         Show(Post.Handle,U.Alive());
                         Attack=FMath::Sin(PI*U.Slash/.42);
                     }
-                Post.Handle->SetRelativeLocation({-87.*Attack,0.,63.*Attack});
+                Post.Handle->SetRelativeLocation(Offset+FVector(-87.*Attack,0.,63.*Attack));
                 Post.Handle->SetRelativeRotation(FRotator(15.*Attack,0.,0.));
             }
             if(Post.Handle && Post.Kind==EItem::Axe)
             {
                 const double Angle=Zone.Flash>0.?71.*FMath::Cos(PI*Zone.Flash/.53):63.;
-                Post.Handle->SetRelativeLocation({8.,-47.,247.});
-                Post.Handle->SetRelativeRotation(FRotator(Angle,8.,0.));
+                if(Post.Moving && Court::Active())Post.Moving->SetRelativeRotation(FRotator(
+                    Zone.Flash>0.?61.*FMath::Cos(PI*Zone.Flash/.53):7.,0.,0.));
+                else if(Post.Moving)Post.Moving->SetRelativeRotation(FRotator(Angle,8.,0.));
+                else
+                {
+                    Post.Handle->SetRelativeLocation({8.,-47.,247.});
+                    Post.Handle->SetRelativeRotation(FRotator(Angle,8.,0.));
+                }
             }
             if(!Lever.Handle)continue;
             const double T=FMath::Clamp(1.-Zone.Spring/.74,0.,1.);
@@ -118,6 +165,6 @@
                 Lever.Handle->SetRelativeRotation(FRotator(Site.Used?73.-146.*T:73.,90.*Site.Direction,0.));
             }
             if(Lever.Kind==EItem::Rocks)
-                Lever.Handle->SetRelativeLocation({-68.,-74.,Site.Used?204.*(1.-T*T):204.});
+                Lever.Handle->SetRelativeLocation({-68.,Court::Active()?0.:-74.,Site.Used?204.*(1.-T*T):204.});
         }
     }

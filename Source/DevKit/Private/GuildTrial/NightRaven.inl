@@ -151,6 +151,7 @@
     }
     void FrameInn(const FRun& S,double Orbit,UCameraComponent& Lens)
     {
+        if(Court::Active() && Dusk && S.Inn())GradeCourt(S,Lens);
         if(S.Inn()!=InSunlight)
         {
             InSunlight=S.Inn();
@@ -180,7 +181,7 @@
                 OutsideLook.Reset();
             }
         }
-        if(!InSunlight)return;
+        if(!InSunlight){if(Court::Active() && Dusk)GradeCourt(S,Lens);return;}
         const double Angle=FMath::DegreesToRadians(Orbit);
         Show(Vaults,FMath::Cos(Angle)>-.28);
         Show(LeftCasement,FMath::Sin(Angle)<.35);

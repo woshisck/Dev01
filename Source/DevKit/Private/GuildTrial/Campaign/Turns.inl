@@ -9,6 +9,8 @@
         const int Hit=FMath::Max(1,Power-Armor);
         Target.HP=FMath::Max(0,Target.HP-Hit);
         Target.Hit=.35;
+        Target.HitWait=Court::Linear() && Zones[Room].Fuse>0.?Target.Crossing():
+            FMath::Min(Target.Crossing(),Zones[Room].Fuse);
         if(Target.Alive())return;
         Target.Fall=.5;
         Say(Room,FString::Printf(TEXT("%s倒下"),Target.Info().Title),Target.Human()?0xfce38b:0xff8579);
@@ -71,7 +73,15 @@
             auto& Zone=Zones[J];
             const I Base=Map[J].Base;
             if((Base!=I::Fire && Base!=I::Axe) || Rounds<Zone.NextTrap || !Living(true,J))continue;
-            Zone.Flash=.53;
+            Zone.Fuse=0.;
+            if(Court::Active())
+            {
+                double Earliest=TNumericLimits<double>::Max();
+                for(const auto& U:Units)if(U.Alive() && U.Human() && U.CellId==J)
+                    Earliest=FMath::Min(Earliest,U.Crossing());
+                Zone.Fuse=Earliest;
+            }
+            if(Zone.Fuse<=0.)Zone.Flash=.53;
             if(Base==I::Fire)
             {
                 Say(J,TEXT("喷火器   ·   群体火伤"),0xffae67);
@@ -192,7 +202,30 @@
     void Relocate(FUnit& U,int To)
     {
         U.From=U.CellId;U.Origin=U.Position;U.CellId=To;
-        U.Walk=.55;U.StepTime=0.;U.Stride=0;U.Held=false;U.Charge=0;
+        const auto* Link=Court::Active()?Court::Edge(U.From,To):nullptr;
+        U.Walk=U.Duration=Link?Link->Length/Court::RoundRun:.55;
+        if(Link && Court::Linear())
+        {
+            U.Through(0,1);
+            U.Position=Court::Point(To);
+        }
+        if(Link)Anim=FMath::Max(Anim,U.Walk);
+        U.StepTime=0.;U.Stride=0;U.Held=false;U.Charge=0;
+    }
+    void ArrangePassage()
+    {
+        if(!Court::Linear())return;
+        for(auto& U:Units)if(U.Alive() && U.Walk>0. && U.From!=U.CellId && U.Walk==U.Duration)
+        {
+            int N=0,I=0;
+            for(const auto& V:Units)
+                if(V.Alive() && V.From==U.From && V.CellId==U.CellId && V.Walk>0. && V.Walk==V.Duration)
+                {
+                    if(&U==&V)I=N;
+                    ++N;
+                }
+            U.Through(I,N);
+        }
     }
     void March(const FState& D)
     {
@@ -209,6 +242,7 @@
             if(Route.Num()<2 || Zones[Route[1]].Seal)continue;
             Relocate(U,Route[1]);
         }
+        ArrangePassage();
     }
     void Round(const FState& D,const FRoom* Map,FRandomStream& R)
     {
@@ -228,5 +262,5 @@
         Lock();Arrange();
         for(auto& V:Cooling)if(V>0)--V;
         for(auto& Zone:Zones){if(Zone.Sand)--Zone.Sand;if(Zone.Seal)--Zone.Seal;}
-        Anim=.86;
+        Anim=Court::Active()?FMath::Max(.86,Anim):.86;
     }

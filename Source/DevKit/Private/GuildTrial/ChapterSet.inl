@@ -3,8 +3,38 @@
     FTile Hatchling;
     USceneComponent *SphereStand=nullptr,*Charged=nullptr,*Envelope=nullptr,*AudienceGate=nullptr;
     TArray<FStandIn> Patrol;
+    // Inline skinning on 5.8 can restore a mid-blink rig with a fresh pair
+    // of GPU buffers and an invalid previous sample. Let the body produce
+    // its first visible poses before re-enabling Blink and Focus. Keep each
+    // actor, its pose and the animation clock running across the transition.
+    uint64 CourtCurveFrame=0,ThroneCurveFrame=0;
+    void GuardFacialCurves(const FRun& S)
+    {
+        if(!Court::Active() || !StoryCast)return;
+        // The throne alternates its skinned actor with the strike pose.
+        // Avoid stale facial samples on the first normal pose after each hit.
+        if(S.Inn() || S.Combat() || (S.Formal() && S.Year.InBattle()) || S.KingStrike>0. || S.Dust>0.)
+            ThroneCurveFrame=GFrameCounter+6;
+        if(ThroneCurveFrame)
+        {
+            const bool Striking=GFrameCounter<ThroneCurveFrame;
+            for(auto* Rig:{&King,&Supervisor})
+                if(Rig->Person)Rig->Person->GetSkeletalMeshComponent()->bDisableMorphTarget=Striking;
+            if(!Striking)ThroneCurveFrame=0;
+        }
+        if(!S.Inn())CourtCurveFrame=GFrameCounter+6;
+        if(!CourtCurveFrame)return;
+        const bool Crossing=GFrameCounter<CourtCurveFrame;
+        for(auto* Rig:{&Player,&Dealer,&Assistant,&Visitor})
+            if(Rig->Person)Rig->Person->GetSkeletalMeshComponent()->bDisableMorphTarget=Crossing;
+        for(auto& Rig:Figures)
+            if(Rig.Person)Rig.Person->GetSkeletalMeshComponent()->bDisableMorphTarget=Crossing;
+        if(!Crossing)CourtCurveFrame=0;
+    }
+    #include "GuildTrial/Dusk/Interiors.inl"
     void ChapterProps()
     {
+        BuildDusk();
         if(!Fusion())return;
         Hatchling.Body=Group({});NewGuardian(Hatchling,.26);
         SphereStand=Group(XYZ(Vault::Site(FRun::OrbSpot()),2.));
@@ -57,6 +87,8 @@
     #include "GuildTrial/Campaign/Scene.inl"
     void ChapterPose(const FRun& S)
     {
+        DuskState(S);
+        GuardFacialCurves(S);
         if(!SphereStand)return;
         const bool Audience=S.Beat==EBeat::Audience;
         const bool Here=S.Chapter() && !S.Inn() && (S.RoomView<0 || S.RoomView==Dais);
@@ -99,7 +131,7 @@
             const V2 Spot=Plan(H.At)+Facing*(Swing*28.-Fall*52.);
             const auto LocalPoint=Spot-Vault::Centre(U.Room);
             const double Floor=U.Room==Dais?Vault::DaisZ(LocalPoint):
-                (LocalPoint.Y>45. && FMath::Abs(LocalPoint.X-Vault::Stair)<97. && S.Data.Open(U.Room+Cols)?14.:0.);
+                (!Court::Active() && LocalPoint.Y>45. && FMath::Abs(LocalPoint.X-Vault::Stair)<97. && S.Data.Open(U.Room+Cols)?14.:0.);
             Pose(M.Model,WorldPos(Spot,Floor+5.+Fall*22.),H.Turn,H.Alive() && !U.Melee,
                  H.Alive()?Rate*(U.Melee?1.f:H.Flee?.79f:.47f):0.f);
             M.Seated.Perform(false,!H.Flee,0.,Swing);

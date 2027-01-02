@@ -24,12 +24,20 @@
             auto& H=Heroes[I];H.Present=true;H.HP=Life(I);H.Sanity=I==C?5:-1;
             H.Potion=Again && !Testing && Data.Anchor && I==A;
             H.Weak=Again && Chapter() && !Testing && I==A && Accepted(A,EItem::WeakAle);
-            H.At=Inn()?(Fusion()?V2(I==A?-49:49,-523):V2(I==A?-80:80,623)):Cell(Gate)+V2(Lane(I),-161);
+            H.At=Inn()?(Fusion()?V2(I==A?-49:49,-523):V2(I==A?-80:80,623)):Court::Active()?Court::Entry(0.,Lane(I)):Cell(Gate)+V2(Lane(I),-161);
         }
     }
     double Lane(int I)const
     {
         return (Testing || Live)?(1-I)*88.:(I==A?62.:-62.);
+    }
+    // Stagger the second traveller along the same measured line. In
+    // particular a pair marching west should not share a silhouette or
+    // touch the pressure plate on the very same frame. Keep their pace.
+    double EscortDistance(int I,double Travel)const
+    {
+        if(I==A || Testing || Live || I<0 || I>2)return Travel;
+        return FMath::Max(-800.,Travel-94.);
     }
     int CountAlive(bool OnlyForward=false)const
     {
@@ -67,7 +75,7 @@
         if(Path.Num()<2){Note(TEXT("道路没有连通，请先修复房间。"));return;}
         Road=MoveTemp(Path);
         if(Testing){BeforeTest=Data;Spawn(false);EntryTime=1.3;}
-        for(int I=0;I<3;++I)if(Heroes[I].Present)Heroes[I].At=Cell(Gate)+V2(Lane(I),0);
+        for(int I=0;I<3;++I)if(Heroes[I].Present)Heroes[I].At=Court::Active()?Court::Entry(1.+EscortDistance(I,0.)/800.,Lane(I)):Cell(Gate)+V2(Lane(I),0);
         if(Chapter())
         {
             // Both authored boards have exactly one corridor. Draw separately
@@ -85,6 +93,7 @@
     V2 AlongRoad(double Distance,int I)const
     {
         const auto& Trail=I>=0 && I<3 && Heroes[I].Itinerary.Num()?Heroes[I].Itinerary:Road;
+        if(Court::Active())return Court::Follow(Trail,EscortDistance(I,Distance),Lane(I));
         if(Trail.Num()<2)return Cell(Gate);
         const double T=FMath::Clamp(Distance/Side,0.,double(Trail.Num()-1));
         const int K=FMath::Min(FMath::FloorToInt(T),Trail.Num()-2);
@@ -170,6 +179,8 @@
             if(CellId!=OldTrap && (H.Visited & (1<<OldTrap))!=0)H.Shield=false;
             const uint16 Mark=uint16(1<<CellId);
             if((H.Visited & Mark)!=0)continue;
+            if(Court::Active() && Data.Rooms[CellId].Fire() &&
+               !Court::InsideTrigger(H.Itinerary.Num()?H.Itinerary:Road,CellId,EscortDistance(I,Along)))continue;
             H.Visited|=Mark;
             if(RaidActive())MeetRoom(I,CellId);
             if(!Data.Rooms[CellId].Fire())continue;
@@ -315,12 +326,12 @@
         }
         else if(Heroes[C].Flee && !Heroes[C].Gone)
         {
-            RunBack=FMath::Max(-160.,RunBack-Dt*182.);
+            RunBack=FMath::Max(Court::Active()?-800.:-160.,RunBack-Dt*(Court::Active()?Court::Run:182.));
             auto& H=Heroes[C];
             const V2 Prev=H.At;
-            H.At=RunBack>=0?AlongRoad(RunBack,C):Cell(Gate)+V2(Lane(C),RunBack);
+            H.At=(Court::Active() || RunBack>=0)?AlongRoad(RunBack,C):Cell(Gate)+V2(Lane(C),RunBack);
             H.Turn=Angle(H.At-Prev);
-            if(RunBack<=-159.99){H.Gone=true;++Result.Escaped;}
+            if(RunBack<=(Court::Active()?-799.99:-159.99)){H.Gone=true;++Result.Escaped;}
         }
         if(Clash>=0)Fight(Dt);
         else if(CountAlive(true) && RoomIndex<Road.Num())
@@ -328,13 +339,13 @@
             // Stop just short of the remembered door only after the previous
             // room is clear. Drink once even if its contents have changed.
             const int Here=Road[RoomIndex];
-            const double NextDoor=(RoomIndex+.5)*Side;
+            const double NextDoor=Court::Active()?Court::Door(Road,RoomIndex):(RoomIndex+.5)*Side;
             const bool Danger=(Here==Dais || Monster[Here]>0);
-            const double Engage=RoomIndex*Side-(Testing || Live?109.:126.);
+            const double Engage=Court::Active()?Court::Stand(Road,RoomIndex):RoomIndex*Side-(Testing || Live?109.:126.);
             const bool Potion=!Live && Heroes[A].Forward() && Heroes[A].Potion && !Drank &&
                 Road.IsValidIndex(RoomIndex+1) && Road[RoomIndex+1]==OldTrap;
             const double Stop=Danger?Engage:Potion?NextDoor-94.:NextDoor;
-            Along=FMath::Min(Stop,Along+Dt*MarchSpeed);
+            Along=FMath::Min(Stop,Along+Dt*(Court::Active()?Court::Pace:MarchSpeed));
             MoveParty();CrossDoors();
             if(Along>=Stop-1.e-5)
             {
@@ -343,7 +354,7 @@
                     Clash=Here;EnemyClock=DefenderClock=0.;
                     for(auto& H:Heroes)if(H.Forward())
                     {
-                        const V2 Toward=Cell(Here)-H.At;
+                        const V2 Toward=(Court::Active()?Court::Nest(Here):Cell(Here))-H.At;
                         H.Turn=Angle(Vault::Enabled()?Vault::Site(Toward)+(Here==Dais?V2::ZeroVector:Vault::Guard()):Toward);
                     }
                 }
@@ -361,7 +372,7 @@
     void MoveGuests(double Dt)
     {
         EntryTime+=Dt;
-        const double T=FMath::Min(1.,EntryTime/(Inn()?4.2:1.4));
+        const double T=FMath::Min(1.,EntryTime/(Inn()?4.2:Court::Active()?800./Court::Pace:1.4));
         for(int I=0;I<3;++I)
         {
             auto& H=Heroes[I];if(!H.Present)continue;
@@ -380,6 +391,7 @@
                     FMath::Lerp(Mid,End,(T-.3)/.50):FMath::Lerp(End,Tavern().Seats[I],(T-.80)/.20);
                 H.Turn=T>=1.?-90.:Angle(P-H.At);H.At=P;
             }
+            else if(Court::Active()){H.At=Court::Entry(T*(1.+EscortDistance(I,0.)/800.),Lane(I));H.Turn=Court::Linear()?0.:-90.;}
             else H.At=Cell(Gate)+V2(Vault::Enabled()?Lane(I)*.73*Side/Vault::PitchX:Lane(I),-161.*(1.-T));
         }
         if(T>=1.)

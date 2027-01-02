@@ -80,6 +80,18 @@ class FMorning
             if((I==Gate)!=(Room==int(ERoom::Entry)) || (I==Dais)!=(Room==int(ERoom::Throne)))return false;
             if(Keep.Rooms[I]==ERoom::Treasure)++Chests;
         }
+        // Optional addition to format 1. Older mornings keep the direct road.
+        if(!Reading || Json->HasField(TEXT("court_doors")))
+            Number(TEXT("court_doors"),Keep.Doors,0,Court::AllRows);
+        else
+        {
+            Keep.Doors=Court::Spine;
+            if(Court::Linear() && Keep.Route().Num()<2)
+            {
+                // Earlier saves with only a side path must not be overwritten.
+                Keep.Doors=Court::AllRows;
+            }
+        }
         // Only the original twelve slots belong to the separate practice save.
         for(int I=0;I<=int(EItem::Coffer);++I)Number(FString::Printf(TEXT("hold_%d"),I),Keep.Goods[I]);
         if(!Valid || Chests+Keep.Qty(EItem::Coffer)>1 || Keep.Route().Num()<2)return false;

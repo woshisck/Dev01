@@ -1,10 +1,29 @@
     // Deliberately fixed event slots. The main replay never needs to force
     // random encounters; this one exercises every branch with known stock.
+    int CourtyardCuts=0;
     void CampaignScenarios()
     {
         using Q=Charter::ECall;using It=EItem;using Event=Charter::EEvent;using Pg=Charter::EPage;
         auto& Y=S.Year;
         auto& W=Y.War;
+        // The old shortcut at save ID 1 is now a western branch. Test
+        // knockback across the real south door of the first bridge turn.
+        const int FirstTurn=Court::Active()?4:1,Hatchery=Court::Active()?1:4;
+        if(Court::Active() && Phase==98 && W.Active && W.Rounds!=LastMeasuredRound)
+        {ProgressAt=Elapsed;LastMeasuredRound=W.Rounds;}
+        // Check repeated render-state recreation while a meal and a workshop
+        // order are in progress. Do not add any pause to real player input.
+        if(Phase==52 && Court::Linear() && FParse::Param(FCommandLine::Get(),TEXT("CourtCutTest")))
+        {
+            if(!Require(S.Inn()==((CourtyardCuts&1)==0) && Y.Lab.Jobs[2].Amount==2,
+                TEXT("switch did not restore the expected room and queue")))return;
+            if(CourtyardCuts<24)
+            {
+                static constexpr double Dwell[]={.2,.53,.8,.29,.42,1.05};
+                Tap(EKeys::Tab);Next=Elapsed+Dwell[CourtyardCuts%UE_ARRAY_COUNT(Dwell)];++CourtyardCuts;return;
+            }
+            UE_LOG(LogGuildTrial,Display,TEXT("Masonry transitions | %d toggles, inn and work preserved"),CourtyardCuts);
+        }
         auto StepBy=[&](bool Sent){if(Sent)++Phase;};
         auto HitButton=[&](Q Op,int Arg=0){StepBy(DayHit(Op,Arg));};
         auto KeyTap=[&](FKey K){Tap(K);++Phase;};
@@ -151,25 +170,32 @@
         case 57:HitButton(Q::Switch);break;
         case 58:StepBy(Pointer(Screen(Cell(1))));break;
         case 59:if(!Shot(TEXT("21-repair-room")))HitButton(Q::Fix,1);break;
-        case 60:DragTo(It::Axe,1);break;
+        case 60:DragTo(It::Axe,FirstTurn);break;
         case 61:HitButton(Q::Shelf,int(Charter::EShelf::Addition));break;
-        case 62:DragTo(It::Log,1);break;
-        case 63:if(!Shot(TEXT("22-direction")))HitButton(Q::Orient,2);break;
-        case 64:HitButton(Q::Collect,1);break;
+        case 62:DragTo(It::Log,FirstTurn);break;
+        case 63:if(!Shot(TEXT("22-direction")))HitButton(Q::Orient,Court::Active()?1:2);break;
+        case 64:HitButton(Q::Collect,FirstTurn);break;
         case 65:if(!Shot(TEXT("23-clear-warning")))HitButton(Q::Dismiss);break;
         case 66:HitButton(Q::CancelAim);break;
         case 67:HitButton(Q::Shelf,int(Charter::EShelf::Base));break;
-        case 68:DragTo(It::Nest,4);break;
+        case 68:DragTo(It::Nest,Hatchery);break;
         case 69:HitButton(Q::Shelf,int(Charter::EShelf::Addition));break;
-        case 70:DragTo(It::Rocks,4);break;
+        case 70:DragTo(It::Rocks,Hatchery);break;
         case 71:HitButton(Q::CancelAim);break;
         case 72:StepBy(Pointer(Screen(Cell(8))));break;
         case 73:HitButton(Q::Fix,8);break;
         case 74:HitButton(Q::Shelf,int(Charter::EShelf::Base));break;
-        case 75:DragTo(It::Cage,8);break;
+        case 75:
+            if(Court::Active())
+            {
+                const auto Target=Screen(Cell(8));
+                if(!Require(CellAt(Plane(Target))==8 && At(Target).Act==EAct::Nothing &&
+                    Y.CanDrop(S.Data,It::Cage,8),TEXT("blocked south aisle in beast court")))return;
+            }
+            DragTo(It::Cage,8);break;
         case 76:HitButton(Q::CancelAim);break;
         case 77:
-            if(!Require(Y.Rooms[8].Base==It::Cage && Y.Rooms[4].Extra==It::Rocks && Y.Rooms[1].Extra==It::Log,
+            if(!Require(Y.Rooms[8].Base==It::Cage && Y.Rooms[Hatchery].Extra==It::Rocks && Y.Rooms[FirstTurn].Extra==It::Log,
                         TEXT("accessories and cage")))return;
             if(!Shot(TEXT("24-built")))HitButton(Q::Muster);break;
         case 78:HitButton(Q::Engage);break;
@@ -192,12 +218,12 @@
         case 90:if(W.Rounds<4)DayHit(Q::Next);else ++Phase;break;
         case 91:
             if(W.Anim>0.)return;
-            if(!Require(W.Living(true,1)>0,TEXT("wave crosses repaired shortcut")))return;
-            if(!Shot(TEXT("28-contact")))HitButton(Q::Trigger,1);break;
+            if(!Require(W.Living(true,FirstTurn)>0,TEXT("wave reaches the armed turn")))return;
+            if(!Shot(TEXT("28-contact")))HitButton(Q::Trigger,FirstTurn);break;
         case 92:if(!Shot(TEXT("29-knock")))HitButton(Q::Order,2);break;
-        case 93:StepBy(Pointer(Screen(Cell(1))));break;
+        case 93:StepBy(Pointer(Screen(Cell(FirstTurn))));break;
         case 94:
-            if(!Require(!Y.Rooms[1].Used && W.Spent==1,TEXT("refresh a room")))return;
+            if(!Require(!Y.Rooms[FirstTurn].Used && W.Spent==1,TEXT("refresh a room")))return;
             HitButton(Q::Log);break;
         case 95:if(!Shot(TEXT("30-log")))HitButton(Q::Dismiss);break;
         case 96:StepBy(Click(EAct::Triple));break;

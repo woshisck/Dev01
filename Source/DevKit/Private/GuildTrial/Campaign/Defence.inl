@@ -62,6 +62,14 @@
         if(Year.InBattle())
         {
             Year.War.Animate(Dt);
+            if(Court::Active())
+            {
+                for(int J=0;J<Count;++J)if(Year.Rooms[J].Base==EItem::Fire)
+                {
+                    const auto& Z=Year.War.Zones[J];
+                    if(Z.Flash>0.)Jets[J]=FMath::Max(Jets[J],Z.Flash+.11);
+                }
+            }
             if(Year.War.Auto && Year.War.Anim<=0.)SpendRound();
         }
     }
@@ -81,7 +89,7 @@
         if(Id==EItem::Log){Y.Drop=Id;ShowDay(DayPage::Direction);return;}
         if(Charter::ShelfOf(Id)==Charter::EShelf::Base)Post.Base=Id;else Post.Extra=Id;
         --Data.Qty(Id);SetMapRoom(J);Y.Drop=EItem::None;
-        Note(FString::Printf(TEXT("第 %02d 室    已布置%s"),J+1,Charter::Name(Id)));
+        Note(Court::Active()?FString::Printf(TEXT("%s    已布置%s"),Court::Site(J).Name,Charter::Name(Id)):FString::Printf(TEXT("第 %02d 室    已布置%s"),J+1,Charter::Name(Id)));
     }
     void TargetRoom(int J)
     {
@@ -122,6 +130,7 @@
         }
         if(Act==Cmd::Engage && Y.Page==DayPage::Muster && Y.Date.Raid() && !Y.InBattle())
         {
+            EndWire();
             ShowDay(DayPage::Closed);Y.SetShelf(Charter::EShelf::Weapons);
             War.Open(Y.Date.Today,Data,Y.Rooms,Y.LineupSeed,Y.Doses);
             ShowPath=false;RoomView=-1;Bell=0;
@@ -155,9 +164,10 @@
             }
             return;
         }
-        if(Act==Cmd::Fix && Arg>=0 && Arg<Count && !Data.Open(Arg) && Data.Gold>=RepairCost)
+        if(Act==Cmd::Fix && Court::Listed(Arg) && !Data.Open(Arg) && Data.Gold>=RepairCost)
         {
-            Data.Gold-=RepairCost;SetMapRoom(Arg);Y.Area=Arg;Note(TEXT("已修复。把基础道具拖进空房间。"));return;
+            Data.Gold-=RepairCost;SetMapRoom(Arg);Y.Area=Arg;
+            Note(Court::Linear()?TEXT("已修复。按 L 连接相邻房间，再拖入布防道具。"):TEXT("已修复。把基础道具拖进空房间。"));return;
         }
         if(Act==Cmd::Collect){ClearPost(Arg,false);return;}
         if(Act==Cmd::ConfirmClear && Y.Page==DayPage::Clear){ClearPost(Y.Area,true);return;}

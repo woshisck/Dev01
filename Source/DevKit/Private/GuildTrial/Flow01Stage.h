@@ -3,6 +3,7 @@
 #include "GuildTrial/Flow01Run.h"
 #include "GuildTrial/Flow01Acting.h"
 #include "GuildTrial/RavenGel.h"
+#include "GuildTrial/CastleWatch.h"
 
 namespace GuildFlow01::Art
 {
@@ -163,6 +164,7 @@ struct FDiorama : FStage
     #include "GuildTrial/NightRavenCast.inl"
     #include "GuildTrial/Flow01Castle.inl"
     #include "GuildTrial/FrostgateSet.inl"
+    #include "GuildTrial/CastleWatch.inl"
     #include "GuildTrial/FusionSet.inl"
     #include "GuildTrial/Flow01Tavern.inl"
 
@@ -178,6 +180,7 @@ struct FDiorama : FStage
         DustMat=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Art/EnvironmentAsset/L1/Prop/WallBrick_01/MI_WallBrick_01.MI_WallBrick_01"));
         OldGallery=FParse::Param(FCommandLine::Get(),TEXT("MoonGallery"));
         if(OldGallery){CastleSet();MakeChamber();}else FrostBoard();
+        if(!OldGallery && !MakeWatch())return false;
         if(!TavernSet())return false;
         MakeEffects();ChapterProps();FinishPieces();
         if(!StoryCast)
@@ -203,7 +206,8 @@ struct FDiorama : FStage
             if(Type==ERoom::Broken)continue;
             T.Clear->SetRelativeLocation(FVector(0,0,S.Beat==EBeat::Spark && I==OldTrap?-87.*FMath::Max(0.,1.-S.Age/.84):0.));
             if(!T.Embers)continue;
-            Show(T.Embers,Type.Fire());Show(T.Moss,Type.Slime() && S.Monster[I]>0);
+            Show(T.Embers,Type.Fire());Show(T.Moss,!Watch.Active && Type.Slime() && S.Monster[I]>0);
+            if(Watch.Active)continue;
             if(Type.Fire())
             {
                 const double Burst=S.Jets[I];
@@ -213,6 +217,16 @@ struct FDiorama : FStage
             if(Type.Slime() && S.Monster[I]>0)
             {
                 if(T.Guard){GuardianBeat(T,I,S);continue;}
+                if(I==OldTrap && Watch.OriginalWing)
+                {
+                    // The Vesper alternate sculpt uses its own local wings
+                    // and claws. Do not run the legacy whole-body squash.
+                    const double Progress=FMath::Clamp(1.-S.Bounce[I]/.42,0.,1.);
+                    const double Flight=FMath::Sin(PI*Progress);
+                    T.Body->SetRelativeLocation({-44.*Flight,44.*Flight,2.+27.*Flight});
+                    Watch.Wing.Pose(Watch.Clock,Watch.Cut,false,Progress);
+                    continue;
+                }
                 const double AttackPhase=FMath::Sin(PI*S.Bounce[I]/.42);
                 const double Stretch=(S.TimeStopped()?0.:FMath::Sin(S.Time*3.1)*.047)+AttackPhase*.16;
                 T.Body->SetRelativeScale3D({1.-Stretch*.5,1.-Stretch*.5,1.+Stretch});
@@ -356,7 +370,11 @@ struct FDiorama : FStage
             if(Joined && S.RoomView>=0)
             {
                 const V2 Here=Mark-Vault::Centre(S.RoomView);
+#if defined(YOG_SLATE_WARD)
+                const bool InFrame=Vault::InsideCut(S.RoomView,Here);
+#else
                 const bool InFrame=FMath::Abs(Here.X)<453. && FMath::Abs(Here.Y)<317.;
+#endif
                 Show(Contact[I],InFrame);
                 if(!InFrame){F.Person->SetActorHiddenInGame(true);continue;}
                 Contact[I]->SetRelativeLocation({Here.X,Here.Y,2.1});
@@ -451,6 +469,7 @@ struct FDiorama : FStage
         }
         if(Fusion())UpdateShop(S);
         ChapterPose(S);
+        UpdateWatch(S);
         if(WasDetail)
         {
             for(int J=0;J<3;++J)if(!S.Combat() || !S.Heroes[J].Present || S.Heroes[J].Gone)Show(Contact[J],false);

@@ -180,6 +180,17 @@
         if(S.Formal()){SeasonOverlay();return true;}
         if(S.Shop){DealerBook();return true;}
         if(S.Beat==Step::Audience){Audience();return true;}
+        if(Court::Active() && S.Beat==Step::Explain)
+        {
+            Veil(Shadow,.38);Sheet(450,257,700,386);HeroStats(A,true);
+            Text(TEXT("他记住了横厅的喷火陷阱"),471,322,658,25,0x6d317a,1,true);
+            Line(496,363,608);
+            Text(TEXT("这名勇者会记住自己踩过陷阱的房间。"),483,409,634,17,Ink);
+            Text(TEXT("下次从折廊进入横厅前，他会先喝下火抗药水。"),483,454,634,17,Ink);
+            Text(TEXT("如果把喷火陷阱挪到内厅呢？"),483,498,634,17,Wine);
+            Btn(E::Next,TEXT("继续"),693,548,214,56,true);
+            return true;
+        }
         switch(S.Sheet)
         {
         case PageKind::Notes:RecipeNotebook();break;

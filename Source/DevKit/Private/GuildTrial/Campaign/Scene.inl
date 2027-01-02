@@ -1,6 +1,6 @@
     // Reuse the existing cast pool. Slots identify a persistent order/unit,
     // not a location, so a promoted backup or a dead unit cannot swap outfits.
-    FStandIn& GuestModel(int Id,int Outfit,double Scale=1.)
+    FStandIn& GuestModel(int Id,int Outfit,double Scale=1.,bool Formation=false)
     {
         while(Patrol.Num()<=Id)Patrol.AddDefaulted();
         auto& StageGuest=Patrol[Id];
@@ -11,6 +11,12 @@
         }
         else if(StageGuest.Model.Look!=Outfit && LoadLook(Outfit))
             Dress(StageGuest.Model,Outfit,&StageGuest.Seated);
+        // A tactical stand-in can change rig and alternate between skin
+        // and strike overlay in the same frame. In 5.8 inline GPU skinning,
+        // reusing a stale Blink/Focus morph buffer can assert on re-entry.
+        // These two facial curves are not used for the combat poses.
+        if(Court::Active() && StageGuest.Seated.Base)
+            StageGuest.Seated.Base->bDisableMorphTarget=Formation || GFrameCounter<CourtCurveFrame;
         if(StageGuest.Model.Person->GetActorScale3D().X!=Scale)
             StageGuest.Model.Person->SetActorScale3D(FVector(Scale));
         return StageGuest;
@@ -62,8 +68,8 @@
                 if((!U.Alive() && U.Fall<=0.) || (S.RoomView>=0 && S.RoomView!=U.CellId)){Hide(J);continue;}
                 const int LookId=U.Human()?Travellers[int(U.Type)]:
                     U.Type==Kind::Assassin?Pickpocket:U.Type==Kind::Imp?Lulu:Vigil;
-                auto& Extra=GuestModel(J,LookId,U.Human()?1.:U.Type==Kind::Knight?1.13:U.Type==Kind::Imp?1.32:.78);
-                const double T=Vault::Smooth(1.-U.Walk/.55);
+                auto& Extra=GuestModel(J,LookId,U.Human()?1.:U.Type==Kind::Knight?1.13:U.Type==Kind::Imp?1.32:.78,true);
+                const double T=Court::Active()?1.-U.Walk/U.Duration:Vault::Smooth(1.-U.Walk/.55);
                 V2 Spot=FMath::Lerp(U.Origin,U.Position,T);
                 double Turn=U.Human()?0.:180.;
                 if(U.Walk<=0. && U.StepTime>0.)
@@ -71,14 +77,21 @@
                     Spot=FMath::Lerp(U.PriorSlot,U.Position,Vault::Smooth(1.-U.StepTime/.41));
                     Turn=FRun::Angle(Plan(U.Position-U.PriorSlot));
                 }
-                if(U.Walk>0. && U.From!=U.CellId)
+                if(Court::Linear() && U.Walk>0. && U.CellId==Gate && U.From==Gate)
+                    Spot=U.TravelPoint(U.Aisle);
+                else if(U.Walk>0. && U.From!=U.CellId)
                 {
-                    const double Lane=(J%3-1)*32.;
+                    const double Lane=Court::Linear()?U.Aisle:(J%3-1)*32.;
                     Spot=Vault::Walk(U.From,U.CellId,T,Lane);
                     const auto Near=Vault::Walk(U.From,U.CellId,0.,Lane);
                     const auto Far=Vault::Walk(U.From,U.CellId,1.,Lane);
-                    Spot+=(U.Origin-Near)*FMath::Max(0.,1.-3.*T)+(U.Position-Far)*FMath::Max(0.,3.*T-2.);
-                    Turn=FRun::Angle(Plan(Cell(U.CellId)-Cell(U.From)));
+                    if(Court::Active())Spot=U.TravelPoint(Lane);
+                    else Spot+=(U.Origin-Near)*FMath::Max(0.,1.-3.*T)+(U.Position-Far)*FMath::Max(0.,3.*T-2.);
+                    const auto* Link=Court::Linear()?Court::Edge(U.From,U.CellId):nullptr;
+                    const double Progress=Link?U.AdvanceOn(Link->Length,T)/Link->Length:T;
+                    const auto Tangent=Court::Active()?Vault::Walk(U.From,U.CellId,Progress+.008,Lane)-
+                        Vault::Walk(U.From,U.CellId,Progress-.008,Lane):Cell(U.CellId)-Cell(U.From);
+                    Turn=FRun::Angle(Plan(Tangent));
                 }
                 else
                 {
@@ -91,15 +104,15 @@
                     }
                 }
                 const double Swing=FMath::Sin(PI*U.Slash/.42);
-                const double Hit=FMath::Sin(PI*U.Hit/.35);
+                const double Hit=U.HitWait>0.?0.:FMath::Sin(PI*U.Hit/.35);
                 const double Fall=U.Alive()?0.:1.-U.Fall/.50;
                 const V2 Feet=Plan(Spot)+V2(1.,0.).GetRotated(Turn)*(43.*Swing-17.*Hit-Fall*42.);
                 const V2 Offset=Feet-Vault::Centre(U.CellId);
                 const double Height=U.CellId==Dais?Vault::DaisZ(Offset):
-                    (Offset.Y>45. && FMath::Abs(Offset.X-Vault::Stair)<97. && S.Data.Open(U.CellId+Cols)?14.:0.);
+                    (!Court::Active() && Offset.Y>45. && FMath::Abs(Offset.X-Vault::Stair)<97. && S.Data.Open(U.CellId+Cols)?14.:0.);
                 const double Descent=U.Drop/.52;
                 Pose(Extra.Model,WorldPos(Feet,Height+4.+Fall*24.+219.*Descent*Descent),Turn,
-                     U.Walk>0. || U.StepTime>0.,U.Alive() && !U.Stun?Rate:0.f);
+                     U.Walk>0. || U.StepTime>0.,(U.Alive() || U.HitWait>0.) && !U.Stun?Rate:0.f);
                 Extra.Seated.Perform(false,true,0.,Swing);
                 if(Fall>0 || Swing>0 || Hit>0)
                     Extra.Model.Person->SetActorRotation(FRotator(0,Turn-45.,-Fall*86.+Swing*13.-Hit*18.));

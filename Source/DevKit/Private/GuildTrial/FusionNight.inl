@@ -70,7 +70,7 @@
             if(O.Paid && O.Want==InnB::Sword){T.Blade=O.Special;T.Damage+=O.Special?2:1;}
             if(O.Paid && O.Want==InnB::Coat){T.Buckle=O.Special;T.Armour=O.Special?2:1;}
             auto& H=Heroes[Actor];H.Present=true;H.HP=T.HP;H.Sanity=Actor==C?5:-1;
-            H.At=Cell(Gate)+V2(Lane(Actor),0);H.Turn=90;H.Potion=T.Memory>=0;
+            H.At=Court::Active()?Court::Entry(1.,Lane(Actor)):Cell(Gate)+V2(Lane(Actor),0);H.Turn=Court::Active()?-90:90;H.Potion=T.Memory>=0;
         }
     }
     int FullLife(int I)const{return RaidActive() && I>=0 && I<3?FMath::Max(1,RaidGuest[I].HP):Life(I);}
@@ -123,10 +123,10 @@
         for(int I=0;I<3;++I)
         {
             auto& H=Heroes[I];if(!H.Alive() || !H.Flee)continue;
-            auto& T=RaidGuest[I];T.Retreat=FMath::Max(-160.,T.Retreat-Dt*232.);
-            const V2 Prev=H.At;H.At=T.Retreat>=0?AlongRoad(T.Retreat,I):Cell(Gate)+V2(Lane(I),T.Retreat);
+            auto& T=RaidGuest[I];T.Retreat=FMath::Max(Court::Active()?-800.:-160.,T.Retreat-Dt*(Court::Active()?Court::Run:232.));
+            const V2 Prev=H.At;H.At=(Court::Active() || T.Retreat>=0)?AlongRoad(T.Retreat,I):Cell(Gate)+V2(Lane(I),T.Retreat);
             H.Turn=Angle(H.At-Prev);
-            if(T.Retreat<=-159.99)
+            if(T.Retreat<=(Court::Active()?-799.99:-159.99))
             {
                 H.Gone=true;++Result.Escaped;
                 if(T.Loot){Night.Reputation+=2;++Pub.Guild.RichReturns;Pub.BonusGuest=1;}

@@ -6,8 +6,8 @@
         const double X=P.Screen(Cell(I),100).X>800?20:1334,Y=Campaign?251:217;
         const double H=Campaign?362.:305.;
         Sheet(X,Y,246,H);Hit(E::Block,X,Y,246,H);
-        Text(RoomName(Room),X+20,Y+33,130,17,Ink,0,true);
-        Text(FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+157,Y+33,68,14,Umber,2,true);
+        Text(Court::Active()?Court::Site(I).Name:RoomName(Room),X+20,Y+33,130,17,Ink,0,true);
+        Text(Court::Active()?FString::Printf(TEXT("%.0f×%.0fm"),Court::Site(I).Half.X/50.,Court::Site(I).Half.Y/50.):FString::Printf(TEXT("(%d, %d)"),I/Cols,I%Cols),X+157,Y+33,68,14,Umber,2,true);
         Line(X+18,Y+58,210);
         auto Row=[&](It Item,bool Equipped,double T)
         {
@@ -27,9 +27,50 @@
 
     // Twelve direct destinations. The small floorplan also shows which of the
     // adjacent rooms have become connected after an in-place repair.
+    // World-proportional navigation. Draw the actual polyline under each room,
+    // including the west bend and the joint approach at the throne door.
+    void CourtIndex(int Selected)
+    {
+        constexpr uint32 Brass=0xe3c28d,IceEdge=0x87c1d0;
+        const double ScaleMap=Court::Linear()?.028:.0247;
+        auto MapPoint=[&](V2 Pos){return V2(1462.,117.)+Pos*ScaleMap;};
+        Box(1340,17,241,223,0x4f606a,.87,7);
+        Box(1341,18,239,221,0x0a1424,.96,7);
+        for(const auto& Edge:Court::Links())
+        {
+            const bool On=S.Data.Open(Edge.A) && S.Data.Open(Edge.B) && !S.Data.Shuttered(Edge.A,Edge.B);
+            if(Court::Linear() && !On)continue;
+            TArray<V2> Way;
+            for(int J=0;J<Edge.N;++J)Way.Add(MapPoint(Edge.Nodes[J]));
+            Path(Way,On?IceEdge:0x3c4a56,On?3.:2.,.92);
+        }
+        int Pointed=Selected;
+        for(int I=0;I<Count;++I)
+        {
+            if(!Court::Listed(I))continue;
+            const V2 Mid=MapPoint(Court::Core(I)),Half=Court::Site(I).Half*ScaleMap;
+            const V2 L=Mid-Half,R=Half*2.;
+            const bool On=S.Data.Open(I),Hot=Hit(E::InspectCell,L.X,L.Y,R.X,R.Y,I);
+            if(Hot)Pointed=I;
+            const uint32 Stroke=I==Selected || Hot?Brass:On?IceEdge:0x505564;
+            Box(L.X+1,L.Y+1,R.X-2,R.Y-2,Stroke,1.,3);
+            Box(L.X+2.5,L.Y+2.5,R.X-5,R.Y-5,I==Selected?0x745638:On?0x254359:0x161f30,1.,2);
+            if(I==Gate || I==Dais)
+                Text(I==Gate?TEXT("入"):TEXT("王"),L.X,Mid.Y-1,R.X,12,0xffe5b3,1,true);
+            else if(On)
+            {
+                const auto& Chamber=S.Data.Rooms[I];
+                if(Chamber.Slime())Box(Mid.X-(Chamber.Mixed()?7.:3.),Mid.Y-3,6,6,0x84edd4,1.,2);
+                if(Chamber.Fire())Box(Mid.X+(Chamber.Mixed()?1.:-3.),Mid.Y-3,6,6,0xff9857,1.,2);
+            }
+        }
+        Text(FString::Printf(TEXT("%s   ·   %s"),Court::Site(Pointed).Name,*Court::Dimension(Pointed)),
+             1347.,215.,227.,14,Pointed==Selected?IceEdge:Brass,1,true);
+    }
     void VaultIndex(int Selected)
     {
         if(P.Set.OldGallery || S.Combat() || !S.CanView(Selected))return;
+        if(Court::Active()){CourtIndex(Selected);return;}
         constexpr double X=1412,Y=34,DX=38,DY=27;
         constexpr uint32 GoldLeaf=0xe0c190,IceEdge=0x82bacd,ColdInk=0x101b2c;
         Box(X-12,Y-12,174,128,0x42536a,.79,7);
@@ -60,7 +101,7 @@
             }
         }
         const int View=Pointed<0?Selected:Pointed;
-        Text(FString::Printf(TEXT("%02d   %s"),View+1,Vault::Name(View,S.Data.Rooms[View])),
+        Text(FString::Printf(TEXT("%02d   %s"),View+1,(P.Set.Dusk && S.Data.Open(View)?P.Set.Interior(View).Name:Vault::Name(View,S.Data.Rooms[View]))),
             X-3,Y+97,154,13,Pointed>=0?GoldLeaf:IceEdge,1,true);
     }
     bool CastlePractice()const
@@ -77,7 +118,7 @@
         Box(23,719,1554,1,0x7e8fa3,.57);
         const int Room=S.Focus>=0?S.Focus:CellAt(P.Plane(P.Mouse));
         const bool Pointing=Room>=0 && Room<Count;
-        Text(Pointing?Vault::Name(Room,S.Data.Rooms[Room]):TEXT("魔王城  ·  霜门"),469,758,242,23,0xf1d29c,0,true);
+        Text(Pointing?(P.Set.Dusk && S.Data.Open(Room)?P.Set.Interior(Room).Name:Vault::Name(Room,S.Data.Rooms[Room])):TEXT("魔王城  ·  霜门"),469,758,242,23,0xf1d29c,0,true);
         Text(FString::Printf(TEXT("通路  %d 间    /    废墟  %d 间"),OpenCount,Count-OpenCount),700,757,242,15,0x93c1d2,0,true);
         const TCHAR* Hint=Pointing && !S.Data.Open(Room)?TEXT("修复废墟后，通往相邻房间的门将自动打开。"):
             Pointing && Room==Gate?TEXT("勇者从这里出发，跟随地上的箭头前往王座。"):
@@ -108,8 +149,9 @@
         const double Y=776;
         const int Prev=S.Neighbour(-1),NextRoom=S.Neighbour(1);
         Notelet(22,Y,440,95);
-        Text(Vault::Name(I,R),40,Y+25,93,17,SealInk(),0,true);
-        Text(FString::Printf(TEXT("(%d, %d)   %s  ·  %s"),I/Cols,I%Cols,RoomName(R),
+        Text((P.Set.Dusk && S.Data.Open(I)?P.Set.Interior(I).Name:Vault::Name(I,R)),40,Y+25,93,17,SealInk(),0,true);
+        Text(Court::Active()?FString::Printf(TEXT("%s   %s  ·  %s"),*Court::Dimension(I),RoomName(R),
+            S.Road.Contains(I)?TEXT("入侵路线"):TEXT("支路")):FString::Printf(TEXT("(%d, %d)   %s  ·  %s"),I/Cols,I%Cols,RoomName(R),
             S.Road.Contains(I)?TEXT("入侵路线"):TEXT("支路")),135,Y+25,305,14,Ink,2,true);
         Key(E::InspectCell,-1,TEXT("返回总览"),38,Y+46,147,37,HazeBlue);
         if(S.Testing && S.Combat())
@@ -147,8 +189,8 @@
         {
             const bool Broken=R==ERoom::Broken,Cache=R==ERoom::Treasure;
             int Openings=0;
-            for(int J:{I-1,I+1,I-Cols,I+Cols})
-                Openings+=S.Data.Open(J) && (J/Cols==I/Cols || J%Cols==I%Cols);
+            for(int J:Court::Exits(I))
+                Openings+=S.Data.Open(J) && !S.Data.Shuttered(I,J);
             const TCHAR* Hint=Broken?TEXT("废墟封路，修复后可放置机关和怪物。"):
                 I==Gate?TEXT("讨伐队在门下集结，沿连通的房间前往王座。"):
                 I==Dais?TEXT("魔王驻守于此。进入王座厅的勇者会向魔王发起挑战。"):

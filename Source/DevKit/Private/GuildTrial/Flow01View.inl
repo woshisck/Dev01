@@ -360,6 +360,22 @@ struct FDraw
 #if !(UE_BUILD_SHIPPING || UE_BUILD_TEST)
         if(P.FittingPage>=0)return Layer;
 #endif
+        if(P.Set.Watch.Active)
+        {
+            const auto& W=P.Set.Watch;
+            if(W.HUD)
+            {
+                Box(32,30,361,58,0x0d1727,.92,11);
+                Box(47,45,46,28,0x283449,1.,5);
+                Text(FString::Printf(TEXT("%02d"),W.Shot+1),47,59,46,16,0xffda89,1,true);
+                Text(Art::WatchArt::Title(W.Shot),110,59,226,17,0xffecd0,0,true);
+                Text(W.Paused?TEXT("暂停"):TEXT("夜巡"),320,59,58,14,W.Paused?0xffcf79:0x93e8d2,1,true);
+                Box(227,817,1146,53,0x0d1727,.92,13);
+                Text(TEXT("1–9  选动作      ←  →  换场      V  远近镜头      空格  暂停      R  重放      H  隐藏提示      Esc  回到房间"),
+                     242,843,1116,16,0xf7ebd7,1,true);
+            }
+            return Layer;
+        }
         if(P.Set.GelPlay.Active())
         {
             const auto& View=P.Set.GelPlay;

@@ -7,10 +7,28 @@
         if(S.Beat==Step::Pause)return TEXT("点击右上角「暂停」，再把鼠标移到勇者身上。");
         if(S.Beat==Step::Spark)return TEXT("道路已连通。点击「路线预览」可查看门与门之间的通路。");
         if(S.Data.Summoned)return TEXT("点击大大魔王，查看可以用灵魂换取的守卫。");
-        if(S.Beat==Step::Sandbox)return TEXT("拖动守卫和陷阱布防。测试时每 5 秒来一队，共 5 队。");
+        if(S.Beat==Step::Sandbox)
+        {
+            if(Court::Linear())
+            {
+                if(S.Wiring)return S.WireFrom>=0?TEXT("再点相邻房间。已有门会补墙，空墙会开门。"):TEXT("先点一间房，再点它的邻室。右键取消。");
+                if(P.DuskCourse==4)return TEXT("点「连接房间」或按 L，试着把内厅和下方的直廊连起来。");
+                if(P.DuskCourse==1)return TEXT("中排直达王座。可直接开战观察行军，也可先放置陷阱。");
+                if(P.DuskCourse==2)return TEXT("沿上排走，锁书阁设有喷火陷阱。点「开始测试战斗」观察过门。");
+                if(P.DuskCourse==3)return TEXT("沿下排走，直廊有史莱姆。勇者会从直廊北门进入内厅。");
+            }
+            if(Court::Active() && P.DuskCourse==3 && S.Data.Rooms[11].Empty())
+                return TEXT("分岔廊有五队来袭。可以在兽门廊补一道喷火陷阱。");
+            return TEXT("拖动守卫和陷阱布防。测试时每 5 秒来一队，共 5 队。");
+        }
         if(S.Beat==Step::March && S.Testing)
         {
             if(S.CanCast())return TEXT("勇者攻进王座厅了！按 R 致盲厅内所有敌人。");
+            if(S.Speed && Court::Active() && P.DuskCourse>=1 && P.DuskCourse<=3 && S.RoomView<0)
+            {
+                if(P.CourtHand)return TEXT("自由视角。按 Home 重新跟随前队。");
+                if(S.WaveTime<16.)return TEXT("正在跟随前队。用 WASD 移动镜头，按 Home 恢复跟随。");
+            }
             return S.Speed?TEXT("每名勇者独立选路。法师目睹同伴阵亡时会逃跑。"):TEXT("已暂停。按空格继续测试。");
         }
         if(S.Beat==Step::March && !S.Second && S.Road.IsValidIndex(S.RoomIndex) && S.Road[S.RoomIndex]==OldTrap)
@@ -56,10 +74,53 @@
         const TCHAR* Stage=Test?TEXT("沙盒模式"):Free?TEXT("测试流程结束"):
             Town?TEXT("阶段三   ·   初次营业"):(S.Second || S.Beat==Step::Audience)?TEXT("阶段四   ·   再度讨伐"):
             S.Beat<Step::Arrive?TEXT("阶段一   ·   首次布防"):TEXT("阶段二   ·   初次遇袭");
-        Notelet(20,19,316,78);Hit(E::Block,20,19,316,78);
-        Badge(Town?InnB::TavernArt:InnB::Fortress,33,28,58,58);
-        Text(Place,101,44,210,19,SealInk(),0,true);
-        Text(Stage,102,71,214,14,Umber,0);
+        const bool CastleHeader=P.Set.Dusk && !Town;
+        const TCHAR* RouteName[]={Court::Active()?TEXT("石桥与横厅"):TEXT("折廊换防"),TEXT("锁书阁侧路"),
+            Court::Active()?TEXT("兽门捷径"):TEXT("横厅巡防"),Court::Active()?TEXT("九室三廊"):TEXT("十二室练习")};
+        if(Court::Linear())
+        {
+            RouteName[0]=TEXT("中庭直路");RouteName[1]=TEXT("书阁与牢庭");RouteName[2]=TEXT("直廊北门");RouteName[3]=TEXT("九宫布防");
+        }
+        const bool HasCourse=Test && P.DuskCourse>=1 && P.DuskCourse<=4;
+        const bool WavePanel=CastleHeader && Test && S.Combat();
+        if(WavePanel)
+        {
+            // Two lines under the west rampart keep the gate clear, even when
+            // three health bars cross it. The tutorial strip owns the middle.
+            Plate(22,685,398,94);Hit(E::Block,22,685,398,94);
+            Badge(InnB::Fortress,31,696,55,55);
+            FString Header=HasCourse?RouteName[P.DuskCourse-1]:Stage;
+            if(P.FollowingDrill())
+            {
+                const int Lead=P.FrontScout();
+                if(Lead>=0)
+                {
+                    const int Floor=CellAt(S.Invaders[Lead].H.At);
+                    Header+=TEXT("   ·   ");
+                    Header+=Floor>=0 && Floor<Count?Court::Site(Floor).Name:TEXT("通道");
+                }
+            }
+            Text(Header,98,708,292,16,Sun,0,true);
+            Text(FString::Printf(TEXT("第 %d / 5 队     场内 %d     击败 %d"),S.Teams,S.WaveAlive(),S.Result.Kills),
+                98,737,300,15,Ivory,0,true);
+            Gauge(39,760,364,FMath::Min(1.,S.WaveTime/20.),Jade);
+        }
+        else if(CastleHeader)
+        {
+            // Reserve the middle of the north gate for the arriving party.
+            // Keep the original screen-space anchors for time and inventory.
+            Notelet(19,16,225,73);Hit(E::Block,19,16,225,73);
+            Badge(InnB::Fortress,26,27,49,49);
+            Text(Place,80,39,148,18,SealInk(),0,true);
+            Text(HasCourse?RouteName[P.DuskCourse-1]:Stage,81,65,153,13,Umber,0);
+        }
+        else
+        {
+            Notelet(20,19,316,78);Hit(E::Block,20,19,316,78);
+            Badge(Town?InnB::TavernArt:InnB::Fortress,33,28,58,58);
+            Text(Place,101,44,210,19,SealInk(),0,true);
+            Text(Stage,102,71,214,14,Umber,0);
+        }
         const double X=1260.;
         Plate(X,20,320,Rate?107:59);Hit(E::Block,X,20,320,Rate?107:59);
         Badge(InnB::Coin,X+11,29,39,39);
@@ -96,7 +157,7 @@
             Box(600,188,400,58,Shadow,.74*Alpha,8.);
             Text(TEXT("小股勇者即将抵达！"),606,216,388,23,Sun,1,true,Alpha,true);
         }
-        if(Test && S.Combat())
+        if(!WavePanel && Test && S.Combat())
         {
             Plate(22,108,304,58);
             Text(FString::Printf(TEXT("第 %d / 5 队     场内 %d     击败 %d"),S.Teams,S.WaveAlive(),S.Result.Kills),26,132,296,15,Ivory,1,true);
@@ -105,6 +166,7 @@
     }
     void JourneyControls()
     {
+        Architect();
         if(S.Formal())return;
         if(S.ShowHP && S.Beat!=Step::TestEnd)
         {
@@ -254,19 +316,78 @@
     }
     void ChapterCastle()
     {
-        if(S.CrystalHere() && !S.Combat() && !S.Modal() && !S.Held() && S.Beat!=Step::TestEnd)
+        if(S.CrystalHere() && (!Court::Active() || !S.Building) && !S.Combat() && !S.Modal() && !S.Held() && S.Beat!=Step::TestEnd)
         {
             const auto Orb=P.Screen(FRun::OrbSpot(),129.);
             const bool Charged=S.Endless && !S.Data.CrystalRaids;
             if(!S.Data.Summoned)
                 Btn(E::Crystal,Charged?TEXT("召唤大大魔王"):FString::Printf(TEXT("水晶球   %d / 2"),2-S.Data.CrystalRaids),
-                    FMath::Clamp(Orb.X-72.,10.,1434.),FMath::Clamp(Orb.Y-56.,151.,638.),153,39,Charged,!S.Building,-1,14);
+                    FMath::Clamp(Orb.X+(Court::Active()?93.:-72.),10.,1434.),FMath::Clamp(Orb.Y-56.,151.,638.),153,39,Charged,!S.Building,-1,14);
             if(S.PatronHere())
             {
                 const auto Q=P.Screen(FRun::VisitorSpot(),218.);
                 if(S.Data.Summoned)Btn(E::Patron,TEXT("大大魔王"),Q.X-72,Q.Y-59,144,45,true,true,-1,15);
                 else Callout(Q-V2(0,44),TEXT("哼！"),89,Lilac,19);
             }
+        }
+        if(Court::Active() && !S.Invaders.IsEmpty())
+        {
+            // Fan out close squad labels in screen order instead of moving
+            // a later bar on top of a bar that was already placed.
+            struct FRaidTag { V2 Head,At;int Person; };
+            TArray<FRaidTag,TInlineAllocator<15>> Tags;
+            for(int K=0;K<S.Invaders.Num();++K)
+            {
+                const auto& Unit=S.Invaders[K];
+                if(!Unit.H.Alive())continue;
+                const V2 Head=P.Screen(Unit.H.At,244.);
+                if(Head.X<-22. || Head.X>1622. || Head.Y<-12. || Head.Y>910.)continue;
+                Tags.Add(FRaidTag{Head,Head,K});
+            }
+            for(int I=0;I<Tags.Num();++I)
+            {
+                auto& Tag=Tags[I];
+                const auto& Unit=S.Invaders[Tag.Person];
+                int NearCount=0,Rank=0;
+                double Mean=0.,TopY=Tag.Head.Y;
+                for(const auto& Peer:Tags)
+                {
+                    const auto& Other=S.Invaders[Peer.Person];
+                    if(Unit.Team!=Other.Team || FMath::Abs(Peer.Head.X-Tag.Head.X)>130. ||
+                        FMath::Abs(Peer.Head.Y-Tag.Head.Y)>89.)continue;
+                    const int L=FMath::RoundToInt(Peer.Head.X),R=FMath::RoundToInt(Tag.Head.X);
+                    if(L<R || (L==R && Peer.Person<Tag.Person))++Rank;
+                    Mean+=Peer.Head.X;TopY=FMath::Min(TopY,Peer.Head.Y);++NearCount;
+                }
+                if(NearCount>1)Tag.At=V2(Mean/NearCount+(Rank-(NearCount-1)*.5)*58.,TopY);
+                auto Overlap=[&](V2 Spot)
+                {
+                    for(int J=0;J<I;++J)
+                        if(FMath::Abs(Spot.X-Tags[J].At.X)<56. && FMath::Abs(Spot.Y-Tags[J].At.Y)<33.)return true;
+                    return false;
+                };
+                // The four candidate rows also handle teams converging at
+                // the dais. A small label always has a lead to its own model.
+                if(Overlap(Tag.At))
+                {
+                    const V2 Start=Tag.At;
+                    for(int T=1;T<20;++T)
+                    {
+                        static constexpr int Shift[]={0,-1,1,-2,2};
+                        Tag.At=Start+V2(58.*Shift[T%5],-35.*(T/5));
+                        if(!Overlap(Tag.At))break;
+                    }
+                }
+                if((Tag.At-Tag.Head).SizeSquared()>64.)
+                    Path({Tag.At+V2(0.,8.),Tag.Head+V2(0.,14.)},Light,1.,.56);
+            }
+            for(const auto& Tag:Tags)
+            {
+                const auto& Unit=S.Invaders[Tag.Person];
+                Health(Tag.At,Unit.H.HP/double(Life(Unit.Kind)),Unit.H.Flee?Blue:Unit.H.Blind>0.?Lilac:Red,48);
+                Text(FString::Printf(TEXT("%c%d"),TCHAR('A'+Unit.Kind),Unit.Team+1),Tag.At.X-25,Tag.At.Y-14,50,12,Light,1,true,1.,true);
+            }
+            return;
         }
         TArray<V2,TInlineAllocator<15>> Positions;
         for(const auto& Unit:S.Invaders)if(Unit.H.Alive())

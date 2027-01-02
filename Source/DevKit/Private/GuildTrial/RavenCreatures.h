@@ -12,15 +12,26 @@ namespace RavenCast
 // own material history and springs, even when it shares a room with other gel.
 struct FGelKit
 {
-    TStrongObjectPtr<UStaticMesh> JadeMesh,GroundPlane;
+    TStrongObjectPtr<UStaticMesh> JadeMesh,SentryMesh,ScoutMesh,GroundPlane;
     TStrongObjectPtr<UMaterialInterface> GroundPaint;
+    UStaticMesh* Emerald(int Variant)const
+    {
+        return Variant==2?ScoutMesh.Get():Variant==1?SentryMesh.Get():JadeMesh.Get();
+    }
     bool LoadGel()
     {
-        JadeMesh.Reset(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Building/HarborKit/RavenActors/SM_NR_Gel.SM_NR_Gel")));
+        JadeMesh.Reset(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Building/HarborKit/RavenActors/CastleWatch/SM_NR_EmeraldQueen.SM_NR_EmeraldQueen")));
+        SentryMesh.Reset(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Building/HarborKit/RavenActors/CastleWatch/SM_NR_EmeraldSentry.SM_NR_EmeraldSentry")));
+        ScoutMesh.Reset(LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Building/HarborKit/RavenActors/CastleWatch/SM_NR_EmeraldScout.SM_NR_EmeraldScout")));
         GroundPlane.Reset(LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Plane.Plane")));
         GroundPaint.Reset(LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Building/HarborKit/RavenActors/M_NR_GelContact.M_NR_GelContact")));
-        if(!JadeMesh.IsValid() || JadeMesh->GetStaticMaterials().Num()!=2 ||
-           !GroundPlane.IsValid() || !GroundPaint.IsValid())return false;
+        if(!GroundPlane.IsValid() || !GroundPaint.IsValid())return false;
+        for(int Form=0;Form<3;++Form)
+        {
+            auto* Mesh=Emerald(Form);
+            if(!Mesh || Mesh->GetStaticMaterials().Num()!=2 || Mesh->GetMaterial(0)!=JadeMesh->GetMaterial(0)
+                || Mesh->GetMaterial(1)!=JadeMesh->GetMaterial(1))return false;
+        }
 #if WITH_EDITOR
         GroundPaint->EnsureIsComplete();
 #endif
@@ -32,15 +43,17 @@ struct FGelKit
             Material->EnsureIsComplete();
 #endif
         }
+        UE_LOG(LogTemp,Display,TEXT("CastleWatch Emerald | 13A | queen, sentry, scout | 96 frames | task springs"));
         return true;
     }
     UStaticMeshComponent* SpawnGel(AActor* Owner,USceneComponent* Body,GuildFlow01::Art::FGelResponse& Gel,
-                                   double Size,bool Cellar=false)
+                                   double Size,bool Cellar=false,int Variant=INDEX_NONE,UStaticMesh* Companion=nullptr)
     {
         auto* Part=NewObject<UStaticMeshComponent>(Owner);
         Part->SetupAttachment(Body);
         Part->SetMobility(EComponentMobility::Movable);
-        Part->SetStaticMesh(JadeMesh.Get());
+        Gel.Form=Variant!=INDEX_NONE?Variant:Size<.54?2:Size<.74?1:0;
+        Part->SetStaticMesh(Companion?Companion:Emerald(Gel.Form));
         Part->SetCanEverAffectNavigation(false);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Part->SetCastShadow(false);
